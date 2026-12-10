@@ -13,6 +13,7 @@ This is a personal fork. It will become Claude Code-only and eventually be renam
 | D3 | Rename depth: option A, brand rename (see below). | "Y vamos con  A. Renombre de marca" | decided: A |
 | D4 | Renaming the GitHub repository is a remote action and needs separate explicit authorization. | rule | decided as a rule |
 | D5 | Every harness change is measured with `evals/harness` before and after, cost and success, one change at a time. | rule | decided |
+| D6 | Remove GGA (Gentleman Guardian Angel) from the fork. | "quita GGA" | decided |
 
 D3 options (A chosen; B is out of scope):
 
@@ -34,7 +35,7 @@ D3 options (A chosen; B is out of scope):
 
 - **Goal:** remove every non-Claude runtime from code, tests, docs, CI and installers.
 - **Feature:** [claude-only-fork](tasks/claude-only-fork.md), steps C0-C6.
-- **Scope:** C0 asset-dependency check and baseline snapshot, C1 shell and docs, C2 isolated runtime packages, C3 per-runtime branches, C4 adapters and parity tests, C5 CI/release/installers, C6 rename (last).
+- **Scope:** C0 asset-dependency check and baseline snapshot (done), C1 shell and docs (rescoped: no `.upstream/`, the embedded gentle-shell scripts and `internal/shellinstaller` go together), C2 isolated runtime packages, C3 per-runtime branches, C4 adapters and parity tests, C5 CI/release/installers, C6 rename (last).
 - **Exit:** `go test ./...` and `go vet ./...` green, and the `~/.claude` output is unchanged against the C0 snapshot (S2).
 
 ### Phase 2: rename (option A, per D3)
