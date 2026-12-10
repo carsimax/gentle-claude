@@ -7,7 +7,8 @@
   {
     "id": "feature",
     "prompt": "Add a `--format json` option to the `list` command of the ledger CLI that prints the entries as a JSON array. Keep the default text output unchanged. Add tests and document the option in README.md.",
-    "checker": "feature"
+    "checker": "feature",
+    "go_test_args": ["-skip", "^TestBalance$"]
   },
   {
     "id": "question",

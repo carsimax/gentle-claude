@@ -35,6 +35,16 @@ temp fixtures and prints their paths.
   `CLAUDECODE` env vars are stripped from the child.
 - `snapshot-home` reads only CLAUDE.md, agents/*.md, output-styles/*.md and
   the `outputStyle` and gentle-ai hooks from settings.json. Nothing else.
+- This is not a sandbox. The child keeps your real HOME and every credential
+  in its environment, and `--dangerously-skip-permissions` lets the model run
+  commands unsandboxed with your privileges. Only settings, MCP servers and
+  the gentle-ai home are isolated. Run it only on a machine and account where
+  that is acceptable.
+- The installed gentle-ai hooks may create files such as `.atl/` in the
+  fixture. They are ignored when checking for model edits and listed in the
+  record's `harness_artifacts` field.
+- Runs with no `result` message count as failed (`has_result: false`), are
+  shown in the report's `no_result` column and are excluded from the medians.
 - Side effects: session transcripts still land in `~/.claude/projects`, and
   the model runs cost real money.
 

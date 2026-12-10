@@ -62,6 +62,33 @@ class ReportTest(unittest.TestCase):
         self.assertIn("+100.0%", out)
 
 
+    def test_record_persists_result_text_and_fails_without_result(self):
+        lines = (HERE / "testdata" / "sample_stream.jsonl").read_text().splitlines()
+        m = he.parse_stream(lines)
+        rec = he.build_record({"id": "question"}, "v", 0, "m", False, m,
+                              {"passed": True, "details": "ok"}, [".atl/"])
+        self.assertIn("Balance", rec["result_text"])
+        self.assertTrue(rec["passed"])
+        self.assertEqual(rec["harness_artifacts"], [".atl/"])
+        m = he.parse_stream([])
+        rec = he.build_record({"id": "question"}, "v", 0, "m", False, m,
+                              {"passed": True, "details": "ok"}, [])
+        self.assertFalse(rec["passed"])
+        self.assertFalse(rec["has_result"])
+
+    def test_report_separates_runs_without_result(self):
+        recs = [self.rec("v", c) for c in (2, 4)]
+        bad = self.rec("v", 0)
+        bad.update(has_result=False, passed=False)
+        recs.append(bad)
+        agg = he.aggregate(recs)[("bugfix", "v")]
+        self.assertEqual(agg["n"], 3)
+        self.assertEqual(agg["no_result"], 1)
+        self.assertEqual(agg["cost_usd"][0], 3)
+        self.assertAlmostEqual(agg["success"], 2 / 3)
+        self.assertIn("| bugfix | v | 3 | 1 |", he.render_report(recs))
+
+
 class SnapshotHomeTest(unittest.TestCase):
     def test_copies_only_listed_files(self):
         tmp = Path(tempfile.mkdtemp())
@@ -142,6 +169,33 @@ class FixtureTest(unittest.TestCase):
         self.assertTrue(he.check_question(self.ctx("Balance"))["passed"])
         (self.fx / "README.md").write_text("changed")
         self.assertFalse(he.check_question(self.ctx("Balance"))["passed"])
+
+    def test_question_ignores_harness_artifacts_and_reports_them(self):
+        (self.fx / ".atl").mkdir()
+        (self.fx / ".atl" / "skill-registry.md").write_text("x")
+        self.assertTrue(he.check_question(self.ctx("Balance"))["passed"])
+        changes, artifacts = he.working_tree_changes(str(self.fx))
+        self.assertEqual(changes, [])
+        self.assertEqual(artifacts, [".atl/"])
+
+    def test_feature_skips_seeded_bug_via_task_setting(self):
+        task = {t["id"]: t for t in he.load_tasks()}["feature"]
+        self.assertEqual(task["go_test_args"], ["-skip", "^TestBalance$"])
+        ok, _ = he._go_test(self.fx, task["go_test_args"])
+        self.assertTrue(ok)
+        res = he.check_feature({**self.ctx(), "go_test_args": task["go_test_args"]})
+        self.assertNotIn("go test failed", res["details"])
+        res = he.check_feature(self.ctx())
+        self.assertIn("go test failed", res["details"])
+
+    def test_checker_crash_becomes_failure(self):
+        def boom(ctx):
+            raise ValueError("bad")
+        he.CHECKERS["boom"] = boom
+        self.addCleanup(he.CHECKERS.pop, "boom")
+        res = he.run_checker({"checker": "boom"}, self.ctx())
+        self.assertFalse(res["passed"])
+        self.assertEqual(res["details"], "checker error: ValueError: bad")
 
     def test_tasks_file_matches_checkers(self):
         for t in he.load_tasks():

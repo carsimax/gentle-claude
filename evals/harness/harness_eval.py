@@ -164,8 +164,8 @@ def _sh(cmd, cwd, timeout=300):
         return 99, "", str(e)
 
 
-def _go_test(cwd):
-    rc, out, err = _sh(["go", "test", "./..."], cwd)
+def _go_test(cwd, extra_args=()):
+    rc, out, err = _sh(["go", "test", *extra_args, "./..."], cwd)
     return rc == 0, (out + err)[-400:]
 
 
@@ -181,7 +181,7 @@ def check_bugfix(ctx):
 
 def check_feature(ctx):
     cwd = ctx["cwd"]
-    ok, det = _go_test(cwd)
+    ok, det = _go_test(cwd, ctx.get("go_test_args") or ())
     if not ok:
         return {"passed": False, "details": "go test failed: " + det}
     entries = json.loads((Path(cwd) / "entries.json").read_text())
@@ -203,9 +203,33 @@ def check_feature(ctx):
     return {"passed": True, "details": "ok"}
 
 
+# The variant install dir is written by the harness itself; HARNESS_ARTIFACTS are
+# created by the installed gentle-ai hooks (e.g. the skill registry), not the model.
+INSTALL_DIRS = (".claude/",)
+HARNESS_ARTIFACTS = (".atl/",)
+
+
+def _under(path, prefixes):
+    return any(path == p.rstrip("/") or path.startswith(p) for p in prefixes)
+
+
+def working_tree_changes(cwd):
+    """Return (model_changes, harness_artifacts) from git status --porcelain."""
+    _, out, _ = _sh(["git", "status", "--porcelain"], cwd)
+    changes, artifacts = [], []
+    for line in out.splitlines():
+        path = line[3:].strip().strip('"')
+        if _under(path, INSTALL_DIRS):
+            continue
+        if _under(path, HARNESS_ARTIFACTS):
+            artifacts.append(path)
+        else:
+            changes.append(line)
+    return changes, artifacts
+
+
 def check_question(ctx):
-    rc, out, _ = _sh(["git", "status", "--porcelain"], ctx["cwd"])
-    dirty = [l for l in out.splitlines() if ".claude/" not in l]
+    dirty, _ = working_tree_changes(ctx["cwd"])
     if dirty:
         return {"passed": False, "details": f"working tree changed: {dirty}"}
     if "Balance" not in (ctx.get("result_text") or ""):
@@ -214,6 +238,14 @@ def check_question(ctx):
 
 
 CHECKERS = {"bugfix": check_bugfix, "feature": check_feature, "question": check_question}
+
+
+def run_checker(task, ctx):
+    try:
+        res = CHECKERS[task["checker"]](ctx)
+        return {"passed": bool(res["passed"]), "details": str(res["details"])}
+    except Exception as e:  # a checker bug must not abort the whole run
+        return {"passed": False, "details": f"checker error: {type(e).__name__}: {e}"}
 
 
 # ------------------------------------------------------------------ run
@@ -255,6 +287,14 @@ def prepare_fixture(root):
     return fx, sha.strip(), golden
 
 
+def build_record(task, vname, rep, model, timed_out, metrics, check, artifacts):
+    ok = metrics["has_result"]
+    return {"task": task["id"], "variant": vname, "rep": rep, "model": model,
+            "timed_out": timed_out, "passed": bool(check["passed"] and ok),
+            "check_details": check["details"] if ok else "no result message in stream; " + check["details"],
+            "harness_artifacts": artifacts, **metrics}
+
+
 def run_one(task, vname, vdir, rep, args, raw_dir):
     root = tempfile.mkdtemp(prefix="harness-eval-")
     scratch = Path(root) / "gentle-home"
@@ -278,12 +318,11 @@ def run_one(task, vname, vdir, rep, args, raw_dir):
     raw_path.write_text(stream)
     metrics = parse_stream(stream.splitlines())
     ctx = {"cwd": str(fx), "baseline": baseline, "golden": golden,
-           "result_text": metrics.get("result_text", "")}
-    check = CHECKERS[task["checker"]](ctx)
-    record = {"task": task["id"], "variant": vname, "rep": rep, "model": args.model,
-              "timed_out": timed_out, "passed": check["passed"],
-              "check_details": check["details"], **metrics}
-    record.pop("result_text", None)
+           "result_text": metrics.get("result_text", ""),
+           "go_test_args": task.get("go_test_args", [])}
+    check = run_checker(task, ctx)
+    _, artifacts = working_tree_changes(str(fx))
+    record = build_record(task, vname, rep, args.model, timed_out, metrics, check, artifacts)
     if args.keep:
         print(f"kept: {root}", file=sys.stderr)
     else:
@@ -340,9 +379,11 @@ def aggregate(records):
         groups.setdefault((r["task"], r["variant"]), []).append(r)
     agg = {}
     for key, rs in groups.items():
-        row = {"n": len(rs), "success": sum(1 for r in rs if r.get("passed")) / len(rs)}
+        with_result = [r for r in rs if r.get("has_result", True)]
+        row = {"n": len(rs), "no_result": len(rs) - len(with_result),
+               "success": sum(1 for r in rs if r.get("passed") and r.get("has_result", True)) / len(rs)}
         for m in METRICS:
-            row[m] = median_iqr([r.get(m, 0) for r in rs])
+            row[m] = median_iqr([r.get(m, 0) for r in with_result])
         agg[key] = row
     return agg
 
@@ -353,12 +394,12 @@ def fmt(mi):
 
 def render_report(records, baseline=None):
     agg = aggregate(records)
-    lines = ["## Per task x variant (median (IQR))", "",
-             "| task | variant | n | success | " + " | ".join(METRICS) + " |",
-             "|" + "---|" * (4 + len(METRICS))]
+    lines = ["## Per task x variant (median (IQR); runs without a result message count as failed and are excluded from medians)", "",
+             "| task | variant | n | no_result | success | " + " | ".join(METRICS) + " |",
+             "|" + "---|" * (5 + len(METRICS))]
     for (task, variant) in sorted(agg):
         r = agg[(task, variant)]
-        lines.append(f"| {task} | {variant} | {r['n']} | {r['success']:.0%} | "
+        lines.append(f"| {task} | {variant} | {r['n']} | {r['no_result']} | {r['success']:.0%} | "
                      + " | ".join(fmt(r[m]) for m in METRICS) + " |")
     if baseline:
         lines += ["", f"## Delta vs baseline `{baseline}` (median change, percent)", "",
