@@ -32,7 +32,7 @@ func TestGentleAIWindowsUpgradeFailsClosedToSourceInstall(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := update.UpdateResult{
 				Tool: update.ToolInfo{
-					Name:          "gentle-ai",
+					Name:          "gentle-claude",
 					Owner:         "Gentleman-Programming",
 					Repo:          "gentle-ai",
 					InstallMethod: update.InstallBinary,
@@ -52,7 +52,7 @@ func TestGentleAIWindowsUpgradeFailsClosedToSourceInstall(t *testing.T) {
 			}
 			for _, required := range []string{
 				"Windows binary distribution and Scoop are temporarily unavailable",
-				"go install " + update.ModulePathForVersion("github.com/gentleman-programming/gentle-ai/cmd/gentle-ai", "gentle-ai", tc.latestVersion) + tc.wantTarget,
+				"go install " + update.ModulePathForVersion("github.com/gentleman-programming/gentle-ai/cmd/gentle-claude", "gentle-ai", tc.latestVersion) + tc.wantTarget,
 			} {
 				if !strings.Contains(hint, required) {
 					t.Errorf("manual hint is missing %q: %s", required, hint)
@@ -74,11 +74,11 @@ func TestGentleAIWindowsUpgradeFailsClosedToSourceInstall(t *testing.T) {
 }
 
 func TestWindowsBetaSourceRecoveryIsPinned(t *testing.T) {
-	tool := update.ToolInfo{Name: "gentle-ai", Owner: "Gentleman-Programming", Repo: "gentle-ai"}
+	tool := update.ToolInfo{Name: "gentle-claude", Owner: "Gentleman-Programming", Repo: "gentle-ai"}
 	sha := "972997650b51abcdef0123456789abcdef012345"
 	result := update.UpdateResult{Tool: tool, LatestVersion: "main@" + sha[:12], BetaCommit: sha, BetaModulePath: "github.com/gentleman-programming/gentle-ai/v4"}
 	hint := gentleAIWindowsSourceInstallHint(result)
-	want := "go install github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-ai@" + sha
+	want := "go install github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-claude@" + sha
 	if !strings.Contains(hint, want) || strings.Contains(hint, "@main") {
 		t.Fatalf("Windows recovery command not pinned: %s", hint)
 	}
@@ -96,7 +96,7 @@ func TestWindowsBetaGentleAIUpgradeUsesShippedRegistryGoTarget(t *testing.T) {
 
 	var tool update.ToolInfo
 	for _, candidate := range update.Tools {
-		if candidate.Name == "gentle-ai" {
+		if candidate.Name == "gentle-claude" {
 			tool = candidate
 			break
 		}
@@ -106,7 +106,7 @@ func TestWindowsBetaGentleAIUpgradeUsesShippedRegistryGoTarget(t *testing.T) {
 	}
 
 	gobin := t.TempDir()
-	destination := writeFakeBinary(t, gobin, "gentle-ai.exe")
+	destination := writeFakeBinary(t, gobin, "gentle-claude.exe")
 	originalLookPath := lookPathFn
 	t.Cleanup(func() { lookPathFn = originalLookPath })
 	lookPathFn = func(string) (string, error) { return destination, nil }
@@ -132,7 +132,7 @@ func TestWindowsBetaGentleAIUpgradeUsesShippedRegistryGoTarget(t *testing.T) {
 		t.Fatalf("runStrategy beta Windows self-upgrade: %v", err)
 	}
 
-	wantTarget := module + "/cmd/gentle-ai@" + mainSHA
+	wantTarget := module + "/cmd/gentle-claude@" + mainSHA
 	if gotName != "go" || len(gotArgs) != 2 || gotArgs[0] != "install" || gotArgs[1] != wantTarget {
 		t.Fatalf("go command = %q %v, want go install %s", gotName, gotArgs, wantTarget)
 	}

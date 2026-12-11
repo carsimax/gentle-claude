@@ -305,7 +305,7 @@ func doGitHubRequest(ctx context.Context, url string) (*http.Response, error) {
 	}
 
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "gentle-ai-update-check")
+	req.Header.Set("User-Agent", "gentle-claude-update-check")
 
 	if token := resolveGitHubToken(); token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)

@@ -105,7 +105,7 @@ func Download(ctx context.Context, r update.UpdateResult, profile system.Platfor
 	}
 
 	// Resolve the current binary path from PATH.
-	binaryPath, err := lookPathFn(r.Tool.Name)
+	binaryPath, err := lookPathFn(installedName(r.Tool))
 	if err != nil {
 		return fmt.Errorf("locate %q binary: %w", r.Tool.Name, err)
 	}
@@ -132,7 +132,7 @@ func Download(ctx context.Context, r update.UpdateResult, profile system.Platfor
 	}
 
 	// Download only after the signed manifest has been authenticated.
-	tmpDir, err := os.MkdirTemp("", "gentle-ai-upgrade-*")
+	tmpDir, err := os.MkdirTemp("", "gentle-claude-upgrade-*")
 	if err != nil {
 		return fmt.Errorf("create temp dir: %w", err)
 	}
@@ -169,11 +169,24 @@ func Download(ctx context.Context, r update.UpdateResult, profile system.Platfor
 	return nil
 }
 
+const (
+	// productRepository is the upstream GitHub repository of the product.
+	productRepository = "gentle-ai"
+	// productArchivePrefix is the release archive name prefix, which follows
+	// the GoReleaser project name.
+	productArchivePrefix = "gentle-claude"
+)
+
 // resolveArchiveName returns the GoReleaser archive filename for the given
 // repo/version/os/arch combination.
 //
-// Convention: {repo}_{version}_{os}_{arch}.tar.gz
+// Convention: {repo}_{version}_{os}_{arch}.tar.gz. The product repository
+// (still named gentle-ai on its upstream channel) publishes its archives under
+// the product name gentle-claude, so that repository maps to that prefix.
 func resolveArchiveName(repo, version, goos, goarch string) string {
+	if repo == productRepository {
+		repo = productArchivePrefix
+	}
 	return fmt.Sprintf("%s_%s_%s_%s.tar.gz", repo, version, goos, goarch)
 }
 

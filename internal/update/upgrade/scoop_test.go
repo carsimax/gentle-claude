@@ -437,7 +437,7 @@ func TestRenderUpgradeReportShowsScoopCommandInDryRun(t *testing.T) {
 	report := UpgradeReport{
 		DryRun: true,
 		Results: []ToolUpgradeResult{{
-			ToolName:   "gentle-ai",
+			ToolName:   "gentle-claude",
 			OldVersion: "2.1.3",
 			NewVersion: "2.1.4",
 			Method:     update.InstallScoop,

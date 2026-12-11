@@ -40,7 +40,7 @@ jobs:
           New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
           foreach ($arch in @('amd64', 'arm64')) {
             $env:GOARCH = $arch
-            go build -trimpath -ldflags='-s -w -X main.version=signpath-test' -o (Join-Path $dir "gentle-ai-windows-$arch.exe") ./cmd/gentle-ai
+            go build -trimpath -ldflags='-s -w -X main.version=signpath-test' -o (Join-Path $dir "gentle-claude-windows-$arch.exe") ./cmd/gentle-claude
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
       - name: Test verifier
@@ -79,7 +79,7 @@ jobs:
           New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
           foreach ($arch in @('amd64', 'arm64')) {
             $env:GOARCH = $arch
-            go build -trimpath -ldflags='-s -w -X main.version=signpath-test' -o (Join-Path $dir "gentle-ai-windows-$arch.exe") ./cmd/gentle-ai
+            go build -trimpath -ldflags='-s -w -X main.version=signpath-test' -o (Join-Path $dir "gentle-claude-windows-$arch.exe") ./cmd/gentle-claude
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
       - name: Test verifier

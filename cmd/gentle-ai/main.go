@@ -1,3 +1,6 @@
+// Command gentle-ai is the deprecated compatibility name of gentle-claude.
+// It runs the exact same entrypoint so existing scripts and hooks that call
+// `gentle-ai` keep working. New installs should call `gentle-claude`.
 package main
 
 import (

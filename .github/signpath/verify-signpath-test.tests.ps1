@@ -89,16 +89,16 @@ try {
     $unsigned = New-CaseDirectory 'unsigned' $UnsignedDirectory
     Invoke-Case 'unsigned' $unsigned $fingerprint 'Missing embedded Authenticode signature'
     $missing = New-CaseDirectory 'missing' $signed
-    Remove-Item -LiteralPath (Join-Path $missing 'gentle-ai-windows-arm64.exe')
+    Remove-Item -LiteralPath (Join-Path $missing 'gentle-claude-windows-arm64.exe')
     Invoke-Case 'missing' $missing $fingerprint 'Expected exactly two files'
     $extra = New-CaseDirectory 'extra' $signed
     [IO.File]::WriteAllText((Join-Path $extra 'extra.txt'), 'extra')
     Invoke-Case 'extra' $extra $fingerprint 'Expected exactly two files'
     $wrongArchitecture = New-CaseDirectory 'architecture' $signed
-    Copy-Item -LiteralPath (Join-Path $signed 'gentle-ai-windows-arm64.exe') -Destination (Join-Path $wrongArchitecture 'gentle-ai-windows-amd64.exe') -Force
+    Copy-Item -LiteralPath (Join-Path $signed 'gentle-claude-windows-arm64.exe') -Destination (Join-Path $wrongArchitecture 'gentle-claude-windows-amd64.exe') -Force
     Invoke-Case 'incorrect architecture' $wrongArchitecture $fingerprint 'Incorrect PE architecture'
     $tampered = New-CaseDirectory 'tampered' $signed
-    $path = Join-Path $tampered 'gentle-ai-windows-amd64.exe'
+    $path = Join-Path $tampered 'gentle-claude-windows-amd64.exe'
     $bytes = [IO.File]::ReadAllBytes($path)
     $bytes[512] = $bytes[512] -bxor 1
     [IO.File]::WriteAllBytes($path, $bytes)

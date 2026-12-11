@@ -156,9 +156,9 @@ func TestWindowsInstallScriptBetaGoInstallPreservesGoProxyBypassEnv(t *testing.T
 	script := string(content)
 	for _, want := range []string{
 		`$goPackage = "github.com/$($GITHUB_OWNER.ToLower())/$GITHUB_REPO/v5/cmd/$BINARY_NAME@$version"`,
-		"Add-GoEnvPattern -Name \"GONOSUMDB\" -Pattern \"github.com/carsimax/gentle-claude/v5\"",
-		"Add-GoEnvPattern -Name \"GOPRIVATE\" -Pattern \"github.com/carsimax/gentle-claude/v5\"",
-		"Add-GoEnvPattern -Name \"GONOPROXY\" -Pattern \"github.com/carsimax/gentle-claude/v5\"",
+		"Add-GoEnvPattern -Name \"GONOSUMDB\" -Pattern \"github.com/gentleman-programming/gentle-ai/v5\"",
+		"Add-GoEnvPattern -Name \"GOPRIVATE\" -Pattern \"github.com/gentleman-programming/gentle-ai/v5\"",
+		"Add-GoEnvPattern -Name \"GONOPROXY\" -Pattern \"github.com/gentleman-programming/gentle-ai/v5\"",
 		"& go install $goPackage",
 	} {
 		if !strings.Contains(script, want) {
@@ -167,9 +167,9 @@ func TestWindowsInstallScriptBetaGoInstallPreservesGoProxyBypassEnv(t *testing.T
 	}
 
 	for _, clobber := range []string{
-		"$env:GONOSUMDB = \"github.com/carsimax/gentle-claude/v5\"",
-		"$env:GOPRIVATE = \"github.com/carsimax/gentle-claude/v5\"",
-		"$env:GONOPROXY = \"github.com/carsimax/gentle-claude/v5\"",
+		"$env:GONOSUMDB = \"github.com/gentleman-programming/gentle-ai/v5\"",
+		"$env:GOPRIVATE = \"github.com/gentleman-programming/gentle-ai/v5\"",
+		"$env:GONOPROXY = \"github.com/gentleman-programming/gentle-ai/v5\"",
 	} {
 		if strings.Contains(script, clobber) {
 			t.Fatalf("scripts/install.ps1 clobbers existing user env with %q; beta proxy bypass must preserve existing patterns", clobber)

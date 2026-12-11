@@ -56,7 +56,7 @@ type strategyOutcome struct {
 //   - brew profile → brewUpgrade (regardless of tool's declared method)
 //   - go-install method + apt/pacman/other → goInstallUpgrade
 //   - binary method + linux/darwin → binaryUpgrade
-//   - binary method + windows → manualFallback (gentle-ai explains the signed-distribution hold)
+//   - binary method + windows → manualFallback (gentle-claude explains the signed-distribution hold)
 //   - script method + linux/darwin + other → scriptUpgrade (curl | bash install.sh)
 //   - script method + windows → manualFallback
 //   - unknown method → manualFallback with explicit message
@@ -64,7 +64,7 @@ func runStrategy(ctx context.Context, r update.UpdateResult, profile system.Plat
 	ownership := update.HomebrewNone
 	if profile.PackageManager == "brew" {
 		var err error
-		ownership, err = homebrewOwnershipDetector(r.Tool.Name)
+		ownership, err = homebrewOwnershipDetector(installedName(r.Tool))
 		if err != nil {
 			return false, fmt.Errorf("detect Homebrew ownership for %s: %w", r.Tool.Name, err)
 		}
@@ -109,13 +109,13 @@ func runStrategyWithOutcome(ctx context.Context, r update.UpdateResult, profile 
 // network), the upgrade is still attempted using the existing cache — a stale
 // cache is better than no upgrade at all.
 func brewUpgrade(ctx context.Context, r update.UpdateResult, ownership update.HomebrewOwnership) error {
-	toolName := r.Tool.Name
+	toolName := installedName(r.Tool)
 	flag := "--" + string(ownership)
 	// Ensure the Gentleman-Programming homebrew tap is present before upgrading.
 	// Non-fatal: brew tap is a no-op when already present; if it fails for any other
 	// reason, the subsequent brew upgrade will surface the real error. See issue #455:
 	// without this, a lost tap (untap, machine swap, brew cleanup) makes upgrades fail
-	// with "No available formula" for engram/gga/gentle-ai.
+	// with "No available formula" for engram/gga/gentle-claude.
 	tapCmd := execCommand("brew", "tap", "Gentleman-Programming/homebrew-tap")
 	tapCmd.Stdin = nil
 	_ = tapCmd.Run()
@@ -273,7 +273,7 @@ func goInstallUpgrade(ctx context.Context, r update.UpdateResult, profile system
 }
 
 func preflightWindowsGentleAIGoInstall(r update.UpdateResult, profile system.PlatformProfile) (string, error) {
-	if profile.OS != "windows" || r.Tool.Name != "gentle-ai" {
+	if profile.OS != "windows" || r.Tool.Name != "gentle-claude" {
 		return "", nil
 	}
 	destDir, destErr := goInstallDestinationDir()
@@ -291,7 +291,7 @@ func firstString(values []string) string {
 }
 
 func preflightWindowsGentleAIGoInstallWithDestination(r update.UpdateResult, profile system.PlatformProfile, destDir string, destErr error) error {
-	if profile.OS != "windows" || r.Tool.Name != "gentle-ai" {
+	if profile.OS != "windows" || r.Tool.Name != "gentle-claude" {
 		return nil
 	}
 	if destErr != nil {
@@ -314,9 +314,9 @@ func gentleAIWindowsGoInstallProvenanceHint(r update.UpdateResult, destination, 
 	details := "could not determine the Go installation destination"
 	switch {
 	case destination != "" && active == "":
-		details = fmt.Sprintf("could not resolve the active gentle-ai executable before Go would write to %s", destination)
+		details = fmt.Sprintf("could not resolve the active gentle-claude executable before Go would write to %s", destination)
 	case destination != "" && active != "":
-		details = fmt.Sprintf("resolves gentle-ai to %s, but Go would write to %s", active, destination)
+		details = fmt.Sprintf("resolves gentle-claude to %s, but Go would write to %s", active, destination)
 	}
 
 	hint := fmt.Sprintf("Windows self-upgrade %s. No files were changed. ", details)
@@ -335,13 +335,13 @@ func gentleAIWindowsGoInstallProvenanceHint(r update.UpdateResult, destination, 
 		hint += update.GentleAISourceInstallCommand(r.LatestVersion)
 	}
 	if destination != "" {
-		hint += fmt.Sprintf("\nAfter a successful migration, ensure only %s resolves for gentle-ai on PATH.", destination)
+		hint += fmt.Sprintf("\nAfter a successful migration, ensure only %s resolves for gentle-claude on PATH.", destination)
 	}
 	return hint
 }
 
 func isBetaGentleAIUpgrade(r update.UpdateResult) bool {
-	return r.Tool.Name == "gentle-ai" &&
+	return r.Tool.Name == "gentle-claude" &&
 		strings.EqualFold(r.Tool.Owner, "Gentleman-Programming") &&
 		r.Tool.Repo == "gentle-ai" &&
 		strings.HasPrefix(strings.TrimSpace(r.LatestVersion), "main@")
@@ -425,7 +425,7 @@ func binaryUpgrade(ctx context.Context, r update.UpdateResult, profile system.Pl
 	if needsSourceBuildManualUpgrade(r, profile) {
 		return &ManualFallbackError{Hint: gentleAISourceBuildUpgradeHint(r)}
 	}
-	if profile.OS == "windows" && r.Tool.Name == "gentle-ai" {
+	if profile.OS == "windows" && r.Tool.Name == "gentle-claude" {
 		return &ManualFallbackError{Hint: gentleAIWindowsSourceInstallHint(r)}
 	}
 
@@ -459,7 +459,7 @@ func isUnanchoredSourceBuild(profile system.PlatformProfile) bool {
 }
 
 func needsSourceBuildManualUpgrade(r update.UpdateResult, profile system.PlatformProfile) bool {
-	return r.Tool.Name == "gentle-ai" && isUnanchoredSourceBuild(profile) &&
+	return r.Tool.Name == "gentle-claude" && isUnanchoredSourceBuild(profile) &&
 		!isBetaGentleAIUpgrade(r) && effectiveMethod(r.Tool, profile) == update.InstallBinary &&
 		(!profile.GoAvailable || r.Tool.GoImportPath == "")
 }

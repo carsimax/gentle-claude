@@ -16,7 +16,7 @@ import (
 var updateChannelEnv = os.Getenv
 
 // CheckAll runs update checks for all registered tools concurrently.
-// currentVersion is the build-time version of gentle-ai (from app.Version).
+// currentVersion is the build-time version of gentle-claude (from app.Version).
 // profile determines platform-specific update instructions.
 func CheckAll(ctx context.Context, currentVersion string, profile system.PlatformProfile) []UpdateResult {
 	return CheckFiltered(ctx, currentVersion, profile, nil)
@@ -63,7 +63,7 @@ func checkSingleTool(ctx context.Context, tool ToolInfo, currentBuildVersion str
 	homebrewOwnership := HomebrewNone
 	if profile.PackageManager == "brew" {
 		var err error
-		homebrewOwnership, err = homebrewOwnershipDetector(tool.Name)
+		homebrewOwnership, err = homebrewOwnershipDetector(InstalledExecutableName(tool))
 		if err != nil {
 			result.Status = CheckFailed
 			result.Err = fmt.Errorf("detect Homebrew ownership for %s: %w; inspect `brew list --formula --full-name`, `brew list --cask --full-name`, and `command -v %s`", tool.Name, err, tool.Name)
@@ -152,7 +152,7 @@ func checkSingleTool(ctx context.Context, tool ToolInfo, currentBuildVersion str
 	// Determine status based on local version.
 	if localVersion == "" {
 		if tool.DetectCmd == nil {
-			// gentle-ai with no build version (shouldn't happen, but handle gracefully).
+			// gentle-claude with no build version (shouldn't happen, but handle gracefully).
 			result.Status = VersionUnknown
 		} else {
 			// Binary not found on PATH.
@@ -188,7 +188,7 @@ func usesBetaMainHeadCheck(tool ToolInfo, currentVersion string) bool {
 }
 
 func isGentleAIRepo(tool ToolInfo) bool {
-	return tool.Name == "gentle-ai" && strings.EqualFold(tool.Owner, "Gentleman-Programming") && tool.Repo == "gentle-ai"
+	return tool.Name == "gentle-claude" && strings.EqualFold(tool.Owner, "Gentleman-Programming") && tool.Repo == "gentle-ai"
 }
 
 func isBetaUpdateChannel() bool {

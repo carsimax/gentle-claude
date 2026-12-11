@@ -39,8 +39,8 @@ func ModulePathForVersion(base, repo, version string) string {
 // segment, right after the owner. Earlier occurrences of "/<repo>" would be
 // substring matches inside the owner (e.g. "guardian-angel" inside
 // "gentleman-guardian-angel"), and later occurrences are subpath components
-// that happen to share the repo name (e.g. the final "/gentle-ai" in
-// ".../cmd/gentle-ai").
+// that happen to share the repo name (e.g. the final "/gentle-claude" in
+// ".../cmd/gentle-claude").
 func repoSegmentInsertPoint(base, repo string) int {
 	if repo == "" {
 		return -1

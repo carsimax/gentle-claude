@@ -15,7 +15,7 @@ func TestIssueTaxonomyForms(t *testing.T) {
 		name, kind, ids, controlsHash string
 		required                      int
 	}{
-		{"bug_report", "bug", "preflight description steps expected actual version os agent area logs context", "d974833daa89e19e931d205bc5f527a0921b420b14e21f55fdbf709a12295218", 10},
+		{"bug_report", "bug", "preflight description steps expected actual version os agent area logs context", "38564b5e51ddfa13533e22043e99b6d34983fc71103d8b2f9bbe837446c18b88", 10},
 		{"feature_request", "feature", "preflight area problem solution alternatives context", "20a1357018c6013dcff2487f3f27dc7034af8273193df928eb601e6502587e37", 5},
 	} {
 		t.Run(form.name, func(t *testing.T) {

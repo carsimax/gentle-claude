@@ -41,7 +41,7 @@ func TestSignPathFixturesExcludedFromModuleZip(t *testing.T) {
 		t.Fatal(err)
 	}
 	prefix := m.Path + "@" + m.Version + "/"
-	if _, err := fs.Stat(archive, prefix+"cmd/gentle-ai/main.go"); err != nil {
+	if _, err := fs.Stat(archive, prefix+"cmd/gentle-claude/main.go"); err != nil {
 		t.Fatalf("CLI entry point missing from module ZIP: %v", err)
 	}
 	for _, entry := range archive.File {
