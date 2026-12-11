@@ -19,7 +19,7 @@ The registry is an **index** of skill names, triggers, scopes, and exact `SKILL.
 Resolution order:
 
 1. Read the current `.atl/skill-registry.md` disk index. Do not substitute a stale Engram or session copy.
-2. No disk index found → proceed without project skills and warn the user to run `gentle-ai skill-registry refresh`.
+2. No disk index found → proceed without project skills and warn the user to run `gentle-claude skill-registry refresh`.
 
 ### Step 2: Match Relevant Skills
 

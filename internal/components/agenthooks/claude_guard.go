@@ -16,25 +16,44 @@ import (
 // ClaudeGuardCommand is the bare-name form of the PreToolUse hook command of
 // the yolo permission mode. It is only used when no absolute binary path can
 // be resolved, and it is what earlier versions installed.
-const ClaudeGuardCommand = "gentle-ai claude-guard pre-tool-use"
+const ClaudeGuardCommand = "gentle-claude claude-guard pre-tool-use"
 
 const claudeGuardCommandSuffix = "claude-guard pre-tool-use"
 
-// guardBinaryPath resolves the gentle-ai binary the hook should run. A bare
-// name fails open when the hook shell's PATH lacks gentle-ai, so prefer an
-// absolute path: the stable PATH entry (for example a package-manager
-// symlink), else the running executable. Tests replace it.
+// guardBinaryPath resolves the gentle-claude binary the hook should run. A
+// bare name fails open when the hook shell's PATH lacks gentle-claude, so
+// prefer an absolute path: the stable PATH entry (for example a
+// package-manager symlink), else the running executable. The older
+// `gentle-ai` name is still accepted as a compatibility alias. Tests replace
+// it.
 var guardBinaryPath = func() string {
-	if found, err := exec.LookPath("gentle-ai"); err == nil {
-		if abs, err := filepath.Abs(found); err == nil {
-			return abs
+	return resolveGuardBinary(exec.LookPath, os.Executable)
+}
+
+// guardBinaryNames lists the executable names IsClaudeGuardCommand
+// recognizes, preferred name first.
+var guardBinaryNames = []string{"gentle-claude", "gentle-ai"}
+
+func isGuardBinaryBase(base string) bool {
+	for _, name := range guardBinaryNames {
+		if base == name || base == name+".exe" {
+			return true
+		}
+	}
+	return false
+}
+
+func resolveGuardBinary(lookPath func(string) (string, error), executable func() (string, error)) string {
+	for _, name := range guardBinaryNames {
+		if found, err := lookPath(name); err == nil {
+			if abs, err := filepath.Abs(found); err == nil {
+				return abs
+			}
 		}
 	}
 	// Only record a name IsClaudeGuardCommand can recognize again later.
-	if exe, err := os.Executable(); err == nil {
-		if base := filepath.Base(exe); base == "gentle-ai" || base == "gentle-ai.exe" {
-			return exe
-		}
+	if exe, err := executable(); err == nil && isGuardBinaryBase(filepath.Base(exe)) {
+		return exe
 	}
 	return ""
 }
@@ -55,7 +74,7 @@ var safeShellWord = regexp.MustCompile(`^[A-Za-z0-9_./+@%:,=-]+$`)
 
 // IsClaudeGuardCommand reports whether command is exactly
 // `<exe> claude-guard pre-tool-use` where <exe>, once unquoted (bare,
-// single-quoted or the older double-quoted form), is a gentle-ai binary.
+// single-quoted or the older double-quoted form), is a gentle-claude binary or its gentle-ai alias.
 // Wrappers, other binaries and extra arguments never match, so user hooks
 // are left alone.
 func IsClaudeGuardCommand(command string) bool {
@@ -68,7 +87,7 @@ func IsClaudeGuardCommand(command string) bool {
 		return false
 	}
 	base := path[strings.LastIndexAny(path, `/\`)+1:]
-	return base == "gentle-ai" || base == "gentle-ai.exe"
+	return isGuardBinaryBase(base)
 }
 
 // unquoteShellWord decodes one POSIX shell word made of bare, single-quoted

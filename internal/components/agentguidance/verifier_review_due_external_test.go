@@ -21,7 +21,7 @@ func TestVerifierReviewDueContract(t *testing.T) {
 				t.Fatal(err)
 			}
 			if a.ID != model.AgentClaudeCode {
-				for _, bad := range []string{"review_due", "gentle-ai review mode", "Medium/high relays"} {
+				for _, bad := range []string{"review_due", "gentle-claude review mode", "Medium/high relays"} {
 					if strings.Contains(text, bad) {
 						t.Errorf("non-RDD guidance carries %q", bad)
 					}

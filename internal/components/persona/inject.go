@@ -29,7 +29,7 @@ func Inject(homeDir string, adapter agents.Adapter, persona model.PersonaID) (In
 	return injectInternal(homeDir, adapter, persona)
 }
 
-// InjectForSync regenerates the persona assets that `gentle-ai sync` is
+// InjectForSync regenerates the persona assets that `gentle-claude sync` is
 // allowed to touch: the marker-bound persona block in the agent's prompt file
 // and the Gentleman output-style file + outputStyle settings overlay.
 func InjectForSync(homeDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {

@@ -19,7 +19,7 @@ import (
 )
 
 func TestClaudeSkillRegistryCommandForWindows(t *testing.T) {
-	const want = `powershell -NoProfile -Command 'if (Test-Path env:CLAUDE_PROJECT_DIR) { $dir = $env:CLAUDE_PROJECT_DIR } else { $dir = $PWD }; gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "$dir"; exit 0'`
+	const want = `powershell -NoProfile -Command 'if (Test-Path env:CLAUDE_PROJECT_DIR) { $dir = $env:CLAUDE_PROJECT_DIR } else { $dir = $PWD }; gentle-claude skill-registry refresh --quiet --no-gitignore --cwd "$dir"; exit 0'`
 	if got := claudeSkillRegistryCommand("windows"); got != want {
 		t.Fatalf("Windows hook command = %q, want %q", got, want)
 	}
@@ -108,9 +108,9 @@ func TestClaudeUserPromptSubmitHookExecutesPowerShellCommandWithSpecialChars(t *
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	fakeName := "gentle-ai"
+	fakeName := "gentle-claude"
 	if runtime.GOOS == "windows" {
-		fakeName = "gentle-ai.exe"
+		fakeName = "gentle-claude.exe"
 	}
 	testBinary, err := os.Executable()
 	if err != nil {
@@ -279,7 +279,7 @@ func TestClaudeRetainedHooksPreserveExistingEvents(t *testing.T) {
 	for _, tc := range []struct {
 		command string
 		count   int
-	}{{"gentle-ai review stop-hook --agent claude-code", 3}, {"gentle-ai telemetry runtime claude --json", 2}, {`"async": true`, 2}, {`"matcher": "startup|resume|clear|compact"`, 1}, {`"SessionEnd"`, 1}} {
+	}{{"gentle-claude review stop-hook --agent claude-code", 3}, {"gentle-claude telemetry runtime claude --json", 2}, {`"async": true`, 2}, {`"matcher": "startup|resume|clear|compact"`, 1}, {`"SessionEnd"`, 1}} {
 		if strings.Count(string(before), tc.command) != tc.count {
 			t.Fatalf("%q count = %d, want %d", tc.command, strings.Count(string(before), tc.command), tc.count)
 		}
@@ -352,7 +352,7 @@ func TestClaudeRetainedHooksWithoutSDD(t *testing.T) {
 	if err != nil || !first.Changed {
 		t.Fatalf("first: %+v %v", first, err)
 	}
-	want := []byte("{\n  \"hooks\": {\n    \"SessionEnd\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"gentle-ai review stop-hook --agent claude-code\",\n            \"timeout\": 30,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      }\n    ],\n    \"SessionStart\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"gentle-ai review stop-hook --agent claude-code\",\n            \"timeout\": 30,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"startup|resume|clear|compact\"\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"echo keep\",\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      },\n      {\n        \"hooks\": [\n          {\n            \"command\": \"gentle-ai review stop-hook --agent claude-code\",\n            \"timeout\": 60,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      },\n      {\n        \"hooks\": [\n          {\n            \"async\": true,\n            \"command\": \"gentle-ai telemetry runtime claude --json\",\n            \"timeout\": 5,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      }\n    ],\n    \"SubagentStop\": [\n      {\n        \"hooks\": [\n          {\n            \"async\": true,\n            \"command\": \"gentle-ai telemetry runtime claude --json\",\n            \"timeout\": 5,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      }\n    ]\n  }\n}\n")
+	want := []byte("{\n  \"hooks\": {\n    \"SessionEnd\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"gentle-claude review stop-hook --agent claude-code\",\n            \"timeout\": 30,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      }\n    ],\n    \"SessionStart\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"gentle-claude review stop-hook --agent claude-code\",\n            \"timeout\": 30,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"startup|resume|clear|compact\"\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"echo keep\",\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      },\n      {\n        \"hooks\": [\n          {\n            \"command\": \"gentle-claude review stop-hook --agent claude-code\",\n            \"timeout\": 60,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      },\n      {\n        \"hooks\": [\n          {\n            \"async\": true,\n            \"command\": \"gentle-claude telemetry runtime claude --json\",\n            \"timeout\": 5,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      }\n    ],\n    \"SubagentStop\": [\n      {\n        \"hooks\": [\n          {\n            \"async\": true,\n            \"command\": \"gentle-claude telemetry runtime claude --json\",\n            \"timeout\": 5,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      }\n    ]\n  }\n}\n")
 	got, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -363,7 +363,7 @@ func TestClaudeRetainedHooksWithoutSDD(t *testing.T) {
 	for _, expected := range []struct {
 		command string
 		count   int
-	}{{"gentle-ai review stop-hook --agent claude-code", 3}, {"gentle-ai telemetry runtime claude --json", 2}, {`"async": true`, 2}, {`"matcher": "startup|resume|clear|compact"`, 1}} {
+	}{{"gentle-claude review stop-hook --agent claude-code", 3}, {"gentle-claude telemetry runtime claude --json", 2}, {`"async": true`, 2}, {`"matcher": "startup|resume|clear|compact"`, 1}} {
 		if strings.Count(string(got), expected.command) != expected.count {
 			t.Fatalf("%q count = %d, want %d", expected.command, strings.Count(string(got), expected.command), expected.count)
 		}
@@ -375,5 +375,59 @@ func TestClaudeRetainedHooksWithoutSDD(t *testing.T) {
 	got, err = os.ReadFile(path)
 	if err != nil || !bytes.Equal(got, want) {
 		t.Fatalf("idempotent bytes: %v", err)
+	}
+}
+
+func TestClaudeRetainedHooksMigrateGentleAIEntriesToGentleClaude(t *testing.T) {
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	path := adapter.SettingsPath(home)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seed := `{"hooks":{` +
+		`"Stop":[{"matcher":"","hooks":[{"type":"command","command":"echo user stop"}]},` +
+		`{"matcher":"","hooks":[{"type":"command","command":"gentle-ai review stop-hook --agent claude-code","timeout":60}]},` +
+		`{"matcher":"","hooks":[{"type":"command","command":"gentle-ai telemetry runtime claude --json","timeout":5,"async":true},{"type":"command","command":"echo user same group"}]}],` +
+		`"SessionEnd":[{"matcher":"","hooks":[{"type":"command","command":"gentle-ai review stop-hook --agent claude-code","timeout":30}]}],` +
+		`"SessionStart":[{"matcher":"startup|resume|clear|compact","hooks":[{"type":"command","command":"gentle-ai review stop-hook --agent claude-code","timeout":30}]}],` +
+		`"SubagentStop":[{"matcher":"","hooks":[{"type":"command","command":"gentle-ai telemetry runtime claude --json","timeout":5,"async":true}]}]}}`
+	if err := os.WriteFile(path, []byte(seed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	first, err := InstallRetainedClaudeHooks(home, adapter)
+	if err != nil || !first.Changed {
+		t.Fatalf("migrate: %+v %v", first, err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(got)
+	if strings.Contains(text, "gentle-ai review") || strings.Contains(text, "gentle-ai telemetry") {
+		t.Fatalf("old gentle-ai hook left behind:\n%s", text)
+	}
+	for _, expected := range []struct {
+		needle string
+		count  int
+	}{
+		{"gentle-claude review stop-hook --agent claude-code", 3},
+		{"gentle-claude telemetry runtime claude --json", 2},
+		{"echo user stop", 1},
+		{"echo user same group", 1},
+	} {
+		if n := strings.Count(text, expected.needle); n != expected.count {
+			t.Fatalf("%q count = %d, want %d\n%s", expected.needle, n, expected.count, text)
+		}
+	}
+	second, err := InstallRetainedClaudeHooks(home, adapter)
+	if err != nil || second.Changed {
+		t.Fatalf("second: %+v %v", second, err)
+	}
+	if again, _ := os.ReadFile(path); !bytes.Equal(again, got) {
+		t.Fatalf("repeat changed bytes:\n%s", again)
 	}
 }

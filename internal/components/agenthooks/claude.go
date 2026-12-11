@@ -43,7 +43,13 @@ func InstallRetainedClaudeHooks(homeDir string, adapter agents.Adapter) (Result,
 	if !ok {
 		hooks = map[string]any{}
 	}
-	command := fmt.Sprintf("gentle-ai review stop-hook --agent %s", adapter.Agent())
+	// Earlier releases installed the same hooks under the gentle-ai name.
+	// Drop those exact commands so a sync leaves one entry per hook.
+	legacyCommands := map[string]bool{
+		fmt.Sprintf("gentle-ai review stop-hook --agent %s", adapter.Agent()): true,
+		"gentle-ai telemetry runtime claude --json":                           true,
+	}
+	command := fmt.Sprintf("gentle-claude review stop-hook --agent %s", adapter.Agent())
 	entries := []struct {
 		key, matcher, command string
 		timeout               int
@@ -52,8 +58,8 @@ func InstallRetainedClaudeHooks(homeDir string, adapter agents.Adapter) (Result,
 		{"Stop", "", command, 60, false},
 		{"SessionEnd", "", command, 30, false},
 		{"SessionStart", "startup|resume|clear|compact", command, 30, false},
-		{"SubagentStop", "", "gentle-ai telemetry runtime claude --json", 5, true},
-		{"Stop", "", "gentle-ai telemetry runtime claude --json", 5, true},
+		{"SubagentStop", "", "gentle-claude telemetry runtime claude --json", 5, true},
+		{"Stop", "", "gentle-claude telemetry runtime claude --json", 5, true},
 	}
 	changed := false
 	for _, e := range entries {
@@ -61,6 +67,14 @@ func InstallRetainedClaudeHooks(homeDir string, adapter agents.Adapter) (Result,
 		list, ok := raw.([]any)
 		if exists && !ok {
 			return Result{}, fmt.Errorf("Claude settings %q has unsupported hooks.%s shape: want array", path, e.key)
+		}
+		if pruned, did := pruneClaudeHookCommands(list, legacyCommands); did {
+			list, changed = pruned, true
+			if len(list) == 0 {
+				delete(hooks, e.key)
+			} else {
+				hooks[e.key] = list
+			}
 		}
 		if claudeHookListContains(list, e.command) {
 			continue
@@ -84,6 +98,45 @@ func InstallRetainedClaudeHooks(homeDir string, adapter agents.Adapter) (Result,
 		return Result{}, err
 	}
 	return Result{Changed: wr.Changed, Files: []string{path}}, nil
+}
+
+// pruneClaudeHookCommands removes the hooks whose command is in commands,
+// keeps every other hook and drops only the matcher groups it empties.
+func pruneClaudeHookCommands(entries []any, commands map[string]bool) ([]any, bool) {
+	var kept []any
+	changed := false
+	for _, entry := range entries {
+		item, ok := entry.(map[string]any)
+		hooks, hasHooks := item["hooks"].([]any)
+		if !ok || !hasHooks {
+			kept = append(kept, entry)
+			continue
+		}
+		var remaining []any
+		for _, hook := range hooks {
+			if h, ok := hook.(map[string]any); ok {
+				if command, _ := h["command"].(string); commands[command] {
+					changed = true
+					continue
+				}
+			}
+			remaining = append(remaining, hook)
+		}
+		if len(remaining) == len(hooks) {
+			kept = append(kept, entry)
+			continue
+		}
+		if len(remaining) == 0 {
+			continue
+		}
+		copyItem := make(map[string]any, len(item))
+		for k, v := range item {
+			copyItem[k] = v
+		}
+		copyItem["hooks"] = remaining
+		kept = append(kept, copyItem)
+	}
+	return kept, changed
 }
 
 func claudeHookListContains(entries []any, command string) bool {

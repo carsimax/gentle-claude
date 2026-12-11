@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Claude invariance snapshot (claude-only-fork, spec S2).
 #
-# Builds gentle-ai from this worktree, installs + syncs agent claude-code into
+# Builds gentle-claude from this worktree, installs + syncs agent claude-code into
 # a throwaway fake HOME and prints a manifest of every rendered file:
 #   <sha256>  <mode>  <path relative to fake HOME>
 #   link  <target>  <path>             (symlinks)
@@ -11,7 +11,7 @@
 # Usage: claude-invariance-snapshot.sh [--keep] [--check <baseline-file>]
 #
 # ISOLATION (by construction): HOME, GENTLE_AI_HOME and XDG_* are all set to
-# paths inside a fresh mktemp -d directory, and every gentle-ai invocation
+# paths inside a fresh mktemp -d directory, and every gentle-claude invocation
 # runs through `env -i`, so nothing from the caller's environment (real HOME,
 # CLAUDE_CODE*, CLAUDECODE, GENTLE_AI_* ...) reaches the binary. The only
 # thing inherited is a PATH, plus a stub engram placed first in it. The real
@@ -61,7 +61,7 @@ BIN="$TMP/bin"
 FAKE="$TMP/home"
 mkdir -p "$BIN" "$FAKE/.xdg/config" "$FAKE/.xdg/state" "$FAKE/.xdg/cache"
 
-(cd "$ROOT" && go build -o "$BIN/gentle-ai" ./cmd/gentle-ai) >&2
+(cd "$ROOT" && go build -o "$BIN/gentle-claude" ./cmd/gentle-claude) >&2
 
 printf '#!/bin/sh\necho "engram 1.0.0"\n' > "$BIN/engram"
 chmod +x "$BIN/engram"
@@ -77,7 +77,7 @@ run() {
     GENTLE_AI_ENGRAM_BIN="$BIN/engram" \
     PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" \
     LANG=C.UTF-8 \
-    "$BIN/gentle-ai" "$@"
+    "$BIN/gentle-claude" "$@"
 }
 
 # SEEDED STATE (minimum), copied from the maintainer's real state.json (read-only, 2026-12-10):

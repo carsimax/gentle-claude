@@ -175,7 +175,7 @@ func TestCompleteUninstallKeepsExecutableRemovalAction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "To completely remove gentle-ai from your system, delete the executable (e.g., rm -f $(which gentle-ai))"
+	want := "To completely remove gentle-claude from your system, delete the executable (e.g., rm -f $(which gentle-claude))"
 	if !slices.Contains(result.ManualActions, want) {
 		t.Fatalf("ManualActions = %v, want %q", result.ManualActions, want)
 	}
@@ -1252,4 +1252,58 @@ func withoutComponent(componentIDs []model.ComponentID, excluded model.Component
 		}
 	}
 	return kept
+}
+
+func TestFullAgentClaudeRemovesManagedHooksWrittenUnderEitherExecutableName(t *testing.T) {
+	for _, name := range []string{"gentle-ai", "gentle-claude"} {
+		t.Run(name, func(t *testing.T) {
+			homeDir := t.TempDir()
+			svc, err := NewService(homeDir, t.TempDir(), "dev")
+			if err != nil {
+				t.Fatalf("NewService() error = %v", err)
+			}
+			adapter, ok := svc.registry.Get(model.AgentClaudeCode)
+			if !ok {
+				t.Fatal("claude adapter not found in registry")
+			}
+			settingsPath := adapter.SettingsPath(homeDir)
+			if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			initial := `{"hooks":{` +
+				`"UserPromptSubmit":[{"matcher":"","hooks":[{"type":"command","command":"` + name + ` skill-registry refresh --quiet --no-gitignore --cwd \"${CLAUDE_PROJECT_DIR:-$PWD}\" || true"},{"type":"command","command":"echo keep prompt"}]}],` +
+				`"Stop":[{"matcher":"","hooks":[{"type":"command","command":"` + name + ` review stop-hook --agent claude-code","timeout":60},{"type":"command","command":"` + name + ` telemetry runtime claude --json","async":true},{"type":"command","command":"echo keep stop"}]}],` +
+				`"SessionStart":[{"matcher":"startup","hooks":[{"type":"command","command":"` + name + ` review stop-hook --agent claude-code"}]}],` +
+				`"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"` + name + ` claude-guard pre-tool-use"},{"type":"command","command":"echo keep pre"}]}]}}`
+			if err := os.WriteFile(settingsPath, []byte(initial), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			built, err := svc.buildPlan([]model.AgentID{adapter.Agent()}, withoutComponent(fullAgentRemovalComponents, model.ComponentSDD))
+			if err != nil {
+				t.Fatalf("buildPlan() error = %v", err)
+			}
+			for _, op := range built.operations {
+				if op.typeID == opRewriteFile && op.path == settingsPath {
+					if _, _, err := op.apply(op.path); err != nil {
+						t.Fatalf("settings rewrite op.apply() error = %v", err)
+					}
+				}
+			}
+			raw, err := os.ReadFile(settingsPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := string(raw)
+			for _, gone := range []string{"skill-registry refresh", "review stop-hook", "telemetry runtime", "claude-guard"} {
+				if strings.Contains(text, gone) {
+					t.Fatalf("managed %q hook written as %s survived:\n%s", gone, name, text)
+				}
+			}
+			for _, kept := range []string{"echo keep prompt", "echo keep stop", "echo keep pre"} {
+				if !strings.Contains(text, kept) {
+					t.Fatalf("user hook %q lost:\n%s", kept, text)
+				}
+			}
+		})
+	}
 }

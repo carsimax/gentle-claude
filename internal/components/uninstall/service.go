@@ -291,7 +291,7 @@ func (s *Service) CompleteUninstall() (Result, error) {
 		return result, err
 	}
 
-	result.ManualActions = append(result.ManualActions, "To completely remove gentle-ai from your system, delete the executable (e.g., rm -f $(which gentle-ai))")
+	result.ManualActions = append(result.ManualActions, "To completely remove gentle-claude from your system, delete the executable (e.g., rm -f $(which gentle-claude))")
 	return result, nil
 }
 
@@ -664,9 +664,9 @@ func failureManualActions(failures []operationFailure, batch []model.AgentID, ho
 		if location == "" {
 			location = homeDir
 		}
-		command := "gentle-ai uninstall --all --yes"
+		command := "gentle-claude uninstall --all --yes"
 		if len(retry) > 0 {
-			command = "gentle-ai uninstall " + strings.Join(retry, " ") + " --yes"
+			command = "gentle-claude uninstall " + strings.Join(retry, " ") + " --yes"
 		}
 		actions = append(actions, fmt.Sprintf(
 			"Uninstall did not complete for %s at %s: %v. Those agents are still recorded in %s. Resolve the file, then rerun `%s`.",
@@ -1057,8 +1057,14 @@ func rewriteSkillRegistryHook(path string) operation {
 }
 
 // Only exact installed commands are removed; arbitrary user commands remain intact.
+// Both executable names are recognized: hooks written by earlier releases use
+// `gentle-ai`, current ones use `gentle-claude`.
 func managedRetainedHookCommand(cmd string) bool {
-	return cmd == `gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "${CLAUDE_PROJECT_DIR:-$PWD}" || true` ||
+	return cmd == `gentle-claude skill-registry refresh --quiet --no-gitignore --cwd "${CLAUDE_PROJECT_DIR:-$PWD}" || true` ||
+		cmd == `gentle-claude skill-registry refresh --quiet --no-gitignore --cwd "$PWD" || true` ||
+		cmd == "gentle-claude review stop-hook --agent "+string(model.AgentClaudeCode) ||
+		cmd == "gentle-claude telemetry runtime claude --json" ||
+		cmd == `gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "${CLAUDE_PROJECT_DIR:-$PWD}" || true` ||
 		cmd == `gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "$PWD" || true` ||
 		cmd == "gentle-ai review stop-hook --agent "+string(model.AgentClaudeCode) ||
 		agenthooks.IsClaudeGuardCommand(cmd) ||

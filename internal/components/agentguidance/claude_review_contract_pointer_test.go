@@ -52,7 +52,7 @@ func TestClaudeOrchestratorPointsToReviewContractFile(t *testing.T) {
 	if entry := contractEntryRule(t, contract); !strings.Contains(rendered, entry) {
 		t.Errorf("Claude orchestrator lost the entry rule verbatim:\n%s", entry)
 	}
-	for _, want := range []string{claudeReviewContractFile, "gentle-ai sync", "gentle-ai review assess --cwd <repo> --agent claude-code --json"} {
+	for _, want := range []string{claudeReviewContractFile, "gentle-claude sync", "gentle-claude review assess --cwd <repo> --agent claude-code --json"} {
 		if !strings.Contains(rendered, want) {
 			t.Errorf("Claude orchestrator pointer is missing %q", want)
 		}

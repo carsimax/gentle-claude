@@ -22,8 +22,8 @@ import (
 // binding/context comparison remains.
 var installedHashes = map[model.AgentID]map[string]string{
 	model.AgentClaudeCode: {
-		"gentle-ai-explore.md": "dec5e46ad4d854dcae47d076f12f650529ea623e08b8c42e36ee141ee4182d0e", "gentle-ai-verify.md": "c21674d3c3fdeda776c5686940fc8c8cf35078d62c17c224746111df7e2b9d17", "gentle-ai-worker.md": "e82146e47e9eff9da592f80bc85177532d39bee2157da499205e077098496acd",
-		"jd-fix-agent.md": "dabc4eec0f53ce13f7ee6849ff324b570c6c9b23cbf07e185b02a5350c2b3054", "jd-judge-a.md": "c6c52c7c5d225bed42219bceb882abca42f04539aef86abdb97882037a55cd3d", "jd-judge-b.md": "ffae6d38e72f421316b7d3bbe8e44badab8c42bf39f5f8d0c54554d72610c601", "review-readability.md": "034fdaba72070638660f18487cce6bdfb66426153a9ba963525d3729db6c35ec", "review-refuter.md": "3890aee11298498200cad7ce87ac248e615a6da4134498e7e2598279fad1827c", "review-reliability.md": "bb31bed09411c5ab3683247ff0726d6ece616890003ced78c4b04870edf8c156", "review-resilience.md": "f8b33c03137b525d41f6f08231e0cdf174914c77786b8009644a6461960a7c9d", "review-risk.md": "b3a15deba6a04ad8c60e1c61c43a9c2cc54f2c0c445041d073a15c41aa3781ea",
+		"gentle-ai-explore.md": "44f8302b651693dc8695dc7c909204ded9b263f88f4ecac518f8ec77e90dfdd7", "gentle-ai-verify.md": "c21674d3c3fdeda776c5686940fc8c8cf35078d62c17c224746111df7e2b9d17", "gentle-ai-worker.md": "e82146e47e9eff9da592f80bc85177532d39bee2157da499205e077098496acd",
+		"jd-fix-agent.md": "dabc4eec0f53ce13f7ee6849ff324b570c6c9b23cbf07e185b02a5350c2b3054", "jd-judge-a.md": "25b9d9c86234a311236ca699913b84eeffb7b5b741d5aa679ef9600d21a4936f", "jd-judge-b.md": "ea66f786781ac20a2be02c5050b4bbe173a530bb1544d90ee2394079dad20c09", "review-readability.md": "034fdaba72070638660f18487cce6bdfb66426153a9ba963525d3729db6c35ec", "review-refuter.md": "3890aee11298498200cad7ce87ac248e615a6da4134498e7e2598279fad1827c", "review-reliability.md": "bb31bed09411c5ab3683247ff0726d6ece616890003ced78c4b04870edf8c156", "review-resilience.md": "f8b33c03137b525d41f6f08231e0cdf174914c77786b8009644a6461960a7c9d", "review-risk.md": "b3a15deba6a04ad8c60e1c61c43a9c2cc54f2c0c445041d073a15c41aa3781ea",
 	},
 }
 

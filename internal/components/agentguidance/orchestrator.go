@@ -156,7 +156,7 @@ func claudeReviewContractPointer(contract string) (string, error) {
 		return "", fmt.Errorf("review contract %q section is empty", reviewContractEntryRule)
 	}
 	instruction := "Before running any review lifecycle command (status, start, capture, acknowledge, recover, abandon), read `" + ClaudeReviewContractFile +
-		"` from the runtime's installed skills directory and follow it. If that file is not installed, do not start a review and tell the user to run `gentle-ai sync`."
+		"` from the runtime's installed skills directory and follow it. If that file is not installed, do not start a review and tell the user to run `gentle-claude sync`."
 	return reviewContractTitle + "\n\n" + reviewContractEntryRule + "\n\n" + entry + "\n\n" + instruction, nil
 }
 
