@@ -177,6 +177,9 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	if input.DryRun {
 		return result, nil
 	}
+	if err := rejectRetiredRuntimes(input.Selection.Agents); err != nil {
+		return result, err
+	}
 	if err := validateCallerEngramRuns(resolved.OrderedComponents); err != nil {
 		return result, err
 	}

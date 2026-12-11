@@ -197,7 +197,7 @@ func TestRunCommandSequenceWithProgressStopsAfterFailedCommand(t *testing.T) {
 
 func TestRunInstallRollsBackOnComponentFailure(t *testing.T) {
 	home := t.TempDir()
-	settingsPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	settingsPath := filepath.Join(home, ".claude", "settings.json")
 	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
@@ -231,7 +231,7 @@ func TestRunInstallRollsBackOnComponentFailure(t *testing.T) {
 	// makes the before/after comparison fail even when the pipeline rollback
 	// works correctly. Context7 rollback is tracked separately.
 	_, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
+		[]string{"--agent", "claude-code", "--component", "engram"},
 		system.DetectionResult{},
 	)
 	if err == nil {
@@ -501,7 +501,7 @@ func TestRunInstallLinuxArchWithEngramUsesDirectDownload(t *testing.T) {
 
 func TestRunInstallLinuxRollsBackOnComponentFailure(t *testing.T) {
 	home := t.TempDir()
-	settingsPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	settingsPath := filepath.Join(home, ".claude", "settings.json")
 	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
@@ -534,7 +534,7 @@ func TestRunInstallLinuxRollsBackOnComponentFailure(t *testing.T) {
 	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
 	// Exclude context7 — it has no rollback and taints the settings file.
 	_, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
+		[]string{"--agent", "claude-code", "--component", "engram"},
 		detection,
 	)
 	if err == nil {
@@ -602,7 +602,7 @@ func TestRunInstallWorkspaceScopeRollback_SurfacesRealError(t *testing.T) {
 
 	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
 	_, err = RunInstall(
-		[]string{"--scope", "workspace", "--agent", "opencode", "--component", "engram"},
+		[]string{"--scope", "workspace", "--agent", "claude-code", "--component", "engram"},
 		detection,
 	)
 	if err == nil {
@@ -829,7 +829,7 @@ func TestRunInstallMacOSVerificationMatchesPreLinuxBehavior(t *testing.T) {
 
 func TestRunInstallMacOSRollbackStillWorks(t *testing.T) {
 	home := t.TempDir()
-	settingsPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	settingsPath := filepath.Join(home, ".claude", "settings.json")
 	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
@@ -861,7 +861,7 @@ func TestRunInstallMacOSRollbackStillWorks(t *testing.T) {
 	detection := macOSDetectionResult()
 	// Exclude context7 — it has no rollback and taints the settings file.
 	_, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
+		[]string{"--agent", "claude-code", "--component", "engram"},
 		detection,
 	)
 	if err == nil {

@@ -26,8 +26,8 @@ func TestParseSetupModeValues(t *testing.T) {
 	if got := ParseSetupMode("supported"); got != SetupModeSupported {
 		t.Fatalf("ParseSetupMode(supported) = %q, want %q", got, SetupModeSupported)
 	}
-	if got := ParseSetupMode("opencode"); got != SetupModeSupported {
-		t.Fatalf("ParseSetupMode(opencode) = %q, want the supported default %q", got, SetupModeSupported)
+	if got := ParseSetupMode("opencode"); got != SetupModeOpenCode {
+		t.Fatalf("ParseSetupMode(opencode) = %q, want the legacy %q mode", got, SetupModeOpenCode)
 	}
 }
 
@@ -159,5 +159,31 @@ func TestProbeProtocolFlagCommandUsesProvidedBinary(t *testing.T) {
 	}
 	if gotCommand != "/tmp/beta/engram" {
 		t.Fatalf("probe command = %q, want beta binary path", gotCommand)
+	}
+}
+
+// TestShouldAttemptSetupClaudeDecisionPerMode pins Claude's setup decision for
+// every mode string the pre-fork parser recognized. The legacy "opencode" mode
+// skipped Claude setup and must keep doing so.
+func TestShouldAttemptSetupClaudeDecisionPerMode(t *testing.T) {
+	tests := []struct {
+		value string
+		want  bool
+	}{
+		{"", true},
+		{"supported", true},
+		{"SUPPORTED", true},
+		{"off", false},
+		{" Off ", false},
+		{"opencode", false},
+		{"OpenCode", false},
+		{"bogus", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.value, func(t *testing.T) {
+			if got := ShouldAttemptSetup(ParseSetupMode(tt.value), model.AgentClaudeCode); got != tt.want {
+				t.Fatalf("ShouldAttemptSetup(ParseSetupMode(%q), claude-code) = %v, want %v", tt.value, got, tt.want)
+			}
+		})
 	}
 }

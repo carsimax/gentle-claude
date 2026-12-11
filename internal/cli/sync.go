@@ -1685,6 +1685,9 @@ func RunSync(args []string) (SyncResult, error) {
 		return result, nil
 	}
 
+	if err := rejectRetiredRuntimes(agentIDs); err != nil {
+		return SyncResult{Agents: agentIDs, Selection: selection}, err
+	}
 	result, err := runSyncWithSelectionScope(homeDir, selection, scope, persistedState, persistedStateErr)
 	if err != nil {
 		return finishPartialSync(result, err, nil)

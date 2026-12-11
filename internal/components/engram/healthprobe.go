@@ -382,6 +382,11 @@ func ReadPersistedStdioCommands(homeDir string, installedAgentIDs []string) ([]S
 	seenCommands := make(map[string]struct{}, len(installedAgentIDs))
 
 	for _, agentID := range installedAgentIDs {
+		if model.AgentID(agentID) != model.AgentClaudeCode {
+			// Retired runtimes may linger in persisted state; their configs are
+			// not JSON and are not probed.
+			continue
+		}
 		adapter, err := agents.NewAdapter(model.AgentID(agentID))
 		if err != nil || !adapter.SupportsMCP() {
 			continue

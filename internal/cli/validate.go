@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -270,6 +271,22 @@ func defaultAgentsFromDetection(detection system.DetectionResult) []model.AgentI
 // value like `cluade` previously converted silently and was later dropped
 // without any error, so `gentle-ai sync --agent cluade` reported success
 // having synced nothing).
+// errUnsupportedRuntime rejects every runtime other than Claude Code. The text
+// matches the error the guidance renderer returns for the same condition.
+var errUnsupportedRuntime = errors.New("unsupported runtime: only claude-code is supported") // refusal:by-design operator-knowledge: only the caller can choose a supported runtime, and claude-code is the only one
+
+// rejectRetiredRuntimes fails when a mutating install or sync selects any
+// runtime other than Claude Code, before a file is written. Dry runs only
+// preview and stay permissive.
+func rejectRetiredRuntimes(agents []model.AgentID) error {
+	for _, id := range agents {
+		if id != model.AgentClaudeCode {
+			return fmt.Errorf("%w: %q", errUnsupportedRuntime, string(id))
+		}
+	}
+	return nil
+}
+
 func asAgentIDs(values []string) ([]model.AgentID, error) {
 	supported := catalog.AllAgents()
 	allowed := make(map[model.AgentID]struct{}, len(supported))

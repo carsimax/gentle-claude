@@ -781,3 +781,25 @@ func TestReadPersistedStdioCommands_PreservesConfiguredCommandAndArguments(t *te
 		})
 	}
 }
+
+func TestReadPersistedStdioCommandsIgnoresRetiredCodexToml(t *testing.T) {
+	home := t.TempDir()
+	claudePath := filepath.Join(home, ".claude.json")
+	if err := os.WriteFile(claudePath, []byte(`{"mcpServers":{"engram":{"command":"engram","args":["mcp","--tools=agent"]}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".codex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	toml := "model = \"gpt-5\"\n[mcp_servers.engram]\ncommand = \"engram\"\n"
+	if err := os.WriteFile(filepath.Join(home, ".codex", "config.toml"), []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmds, err := ReadPersistedStdioCommands(home, []string{"claude-code", "codex"})
+	if err != nil {
+		t.Fatalf("ReadPersistedStdioCommands error = %v", err)
+	}
+	if len(cmds) != 1 || cmds[0].Source != claudePath {
+		t.Fatalf("commands = %+v, want exactly the claude one from %s", cmds, claudePath)
+	}
+}

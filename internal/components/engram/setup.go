@@ -84,12 +84,17 @@ type SetupMode string
 const (
 	SetupModeOff       SetupMode = "off"
 	SetupModeSupported SetupMode = "supported"
+	// SetupModeOpenCode is a legacy value: it restricted setup to OpenCode, so
+	// it now skips every remaining agent (Claude Code included).
+	SetupModeOpenCode SetupMode = "opencode"
 )
 
 func ParseSetupMode(value string) SetupMode {
 	switch strings.TrimSpace(strings.ToLower(value)) {
 	case string(SetupModeOff):
 		return SetupModeOff
+	case string(SetupModeOpenCode):
+		return SetupModeOpenCode
 	case "", string(SetupModeSupported):
 		return SetupModeSupported
 	default:
