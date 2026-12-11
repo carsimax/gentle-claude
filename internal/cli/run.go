@@ -29,17 +29,13 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agenthooks"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/antigravityrules"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/geminimodules"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/legacyassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mcp"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodeagents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodeplugin"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencoderuntimeplugins"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/permissions"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
@@ -97,14 +93,9 @@ var (
 	pathEnvEntries                  = func(profile system.PlatformProfile) []string {
 		return splitPathForOS(os.Getenv("PATH"), profile.OS)
 	}
-	addUserPath          = system.AddToUserPath
-	ensureUserPathFirst  = system.PrioritizeUserPath
-	userPathEntries      = system.UserPathEntries
-	cleanupGGAInstallDir = gga.CleanupInstallDir
-
-	// ggaAvailableCheck is an optional override for ggaAvailable behavior.
-	// When set, it is called instead of the default filesystem check.
-	ggaAvailableCheck func(system.PlatformProfile) bool
+	addUserPath         = system.AddToUserPath
+	ensureUserPathFirst = system.PrioritizeUserPath
+	userPathEntries     = system.UserPathEntries
 
 	// engramDownloadFn is the function used to download the engram binary on non-brew platforms.
 	// Package-level var for testability — tests can replace this to avoid real HTTP calls.
@@ -310,14 +301,10 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	result.Execution = orchestrator.Execute(stagePlan)
 	// Keep notices visible even if a later pipeline step failed. The shared
 	// component records them without writing to TUI stderr.
-	writeGGAProviderNotices(os.Stderr, runtime.state.ggaNotices)
 	if result.Execution.Err != nil {
 		return result, fmt.Errorf("execute install pipeline: %w", result.Execution.Err)
 	}
 	result.PiCodeGraph = runtime.state.piCodeGraph
-	if runtime.state.ggaInstallDeferred {
-		result.ManualActions = append(result.ManualActions, GGAHomebrewDeferredAction)
-	}
 	result.ManualActions = append(result.ManualActions, runtime.state.nativeReviewActions...)
 	result.ManualActions = append(result.ManualActions, runtime.state.retiredSDDActions...)
 	result.Verify = runPostApplyVerification(postApplyVerificationInput{
@@ -328,7 +315,7 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 		Resolved:     resolved,
 		State:        runtime.state,
 	})
-	result.Verify = withPostInstallNotes(result.Verify, resolved, runtime.state.ggaInstallDeferred)
+	result.Verify = withPostInstallNotes(result.Verify, resolved)
 	if backgroundActivation != nil {
 		// Notes describe the applied outcome, not the prepared prediction.
 		background.Activation = backgroundActivation.Report()
@@ -540,12 +527,9 @@ func mergeExplicitAgentInstallState(homeDir string, newState state.InstallState,
 	return merged, nil
 }
 
-func withPostInstallNotes(report verify.Report, resolved planner.ResolvedPlan, ggaInstallDeferred bool) verify.Report {
+func withPostInstallNotes(report verify.Report, resolved planner.ResolvedPlan) verify.Report {
 	report = withReadyAgentRunNote(report, resolved)
 	report = withFailedVerificationNote(report, resolved)
-	if hasComponent(resolved.OrderedComponents, model.ComponentGGA) && report.Ready && !ggaInstallDeferred {
-		report.FinalNote = report.FinalNote + "\n\nGGA is now installed globally. To enable project hooks, run in each repo:\n- gga init\n- gga install"
-	}
 	report = withGoInstallPathNote(report, resolved)
 	return report
 }
@@ -818,9 +802,6 @@ type runtimeState struct {
 	nativeReviewActions      []string
 	retiredSDDActions        []string
 	compatibilityTransaction compatibilityRefreshTransaction
-	ggaConfigCreationSkipped bool
-	ggaNotices               []string
-	ggaInstallDeferred       bool
 
 	// engramVersionResolved, engramVersion, and engramVersionErr cache the
 	// single `engram version` invocation performed by componentApplyStep.Run
@@ -834,45 +815,6 @@ type runtimeState struct {
 	// codexServiceTier is the tier the global engram injection left in Codex's
 	// config.toml (nil = not written); state records it as the managed tier.
 	codexServiceTier *string
-}
-
-// recordGGAInjection carries the actual write decision into verification. Agent
-// selection alone cannot excuse a missing config that should have been written.
-func (s *runtimeState) recordGGAInjection(result gga.InjectionResult) {
-	if s != nil {
-		s.ggaConfigCreationSkipped = result.ConfigCreationSkipped
-		s.ggaNotices = append([]string(nil), result.Notices...)
-	}
-}
-
-func (s *runtimeState) recordGGAInstallDeferred() {
-	if s != nil {
-		s.ggaInstallDeferred = true
-	}
-}
-
-// ggaManualActions returns the completion actions owed by the GGA steps.
-func (s *runtimeState) ggaManualActions() []string {
-	if s == nil {
-		return nil
-	}
-	actions := append([]string(nil), s.ggaNotices...)
-	if s.ggaInstallDeferred {
-		actions = append(actions, GGAHomebrewDeferredAction)
-	}
-	return actions
-}
-
-// deferredComponents returns the components whose install was deferred.
-func (s *runtimeState) deferredComponents() []model.ComponentID {
-	if s == nil || !s.ggaInstallDeferred {
-		return nil
-	}
-	return []model.ComponentID{model.ComponentGGA}
-}
-
-func (s *runtimeState) skipsGGAConfigVerification(homeDir string, component model.ComponentID, path string) bool {
-	return s != nil && s.ggaConfigCreationSkipped && component == model.ComponentGGA && path == gga.ConfigPath(homeDir)
 }
 
 func (s *runtimeState) cleanupRollbackSnapshot() {
@@ -984,9 +926,6 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 	if r.piBackgroundProjection != nil {
 		apply = append(apply, piBackgroundProjectionStep{id: "pi:background-projection", plan: r.piBackgroundProjection})
 	}
-	// Before every prompt writer.
-	apply = append(apply, geminiLegacyRootSteps("agent:gemini-legacy-root", r.homeDir, r.workspaceDir, r.scope, r.resolved.Agents, nil)...)
-
 	// Before installing components, ensure modular agents have their system prompt hub.
 	// This ensures that SDD or Engram can inject their modules even if Persona is skipped.
 	for _, agent := range r.resolved.Agents {
@@ -1071,10 +1010,6 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 	for _, tool := range r.selection.CommunityTools {
 		apply = append(apply, communityToolInstallStep{id: "community-tool:" + string(tool), tool: tool, workspaceDir: r.workspaceDir, homeDir: r.homeDir, agents: r.resolved.Agents, state: r.state, forceCommunityTools: r.forceCommunityTools})
 	}
-
-	// After every prompt writer, including community-tool guidance.
-	apply = append(apply, geminiModulesSteps("agent:gemini-modules", r.homeDir, r.workspaceDir, r.scope, r.resolved.Agents, nil)...)
-	apply = append(apply, antigravityRulesSteps("agent:antigravity-rules", r.homeDir, r.workspaceDir, r.scope, r.resolved.Agents, nil)...)
 
 	if needsCompatibilitySkillsRefresh(r.resolved.OrderedComponents) {
 		apply = append(apply, compatibilitySkillsRefreshStep{
@@ -2729,110 +2664,6 @@ func managedOrchestratorPromptFromSettings(raw []byte) (string, bool) {
 	return prompt, ok
 }
 
-// publishedGuidanceStep runs a publisher whose output file names depend on
-// the guidance the prompt writers staged, which does not exist when the run's
-// backup is taken. It snapshots exactly what the publisher may touch right
-// before it runs and restores that on rollback: files this run created are
-// removed, previous ones come back byte for byte, and an emptied directory
-// this run created is removed.
-type publishedGuidanceStep struct {
-	id           string
-	dir          string
-	paths        func() []string
-	publish      func() ([]string, error)
-	changedFiles *[]string
-	before       map[string]syncFileSnapshot
-	createdDir   bool
-}
-
-func (s *publishedGuidanceStep) ID() string { return s.id }
-
-func (s *publishedGuidanceStep) Run() (runErr error) {
-	if _, err := os.Lstat(s.dir); os.IsNotExist(err) {
-		s.createdDir = true
-	}
-	before, err := snapshotSyncFiles(s.paths())
-	if err != nil {
-		return fmt.Errorf("snapshot %s: %w", s.id, err)
-	}
-	s.before = before
-	defer func() {
-		if runErr != nil {
-			runErr = errors.Join(runErr, s.Rollback())
-		}
-	}()
-
-	files, err := s.publish()
-	if err != nil {
-		return err
-	}
-	if s.changedFiles != nil {
-		*s.changedFiles = append(*s.changedFiles, files...)
-	}
-	return nil
-}
-
-func (s *publishedGuidanceStep) Rollback() error {
-	err := restoreSyncFiles(s.before)
-	if s.createdDir {
-		// Only an emptied directory this run created is removed.
-		_ = os.Remove(s.dir)
-	}
-	return err
-}
-
-// antigravityRulesSteps schedules the publisher once when Antigravity is
-// selected; it writes beside the scoped prompt the writers staged. It
-// publishes the staged guidance as size-capped agy rule files, then retires
-// the sections older releases appended to the GEMINI.md agy also loads
-// (#5676, #1989, #5608).
-func antigravityRulesSteps(id, homeDir, workspaceDir string, scope InstallScope, agentIDs []model.AgentID, changedFiles *[]string) []pipeline.Step {
-	if !containsAgent(agentIDs, model.AgentAntigravity) {
-		return nil
-	}
-	baseDir := ResolveAgentConfigDir(scope, homeDir, workspaceDir)
-	return []pipeline.Step{&publishedGuidanceStep{
-		id:           id,
-		dir:          antigravityrules.RulesDir(baseDir),
-		paths:        func() []string { return antigravityRulesBackupPaths(homeDir, workspaceDir, scope, agentIDs) },
-		changedFiles: changedFiles,
-		publish: func() ([]string, error) {
-			published, err := antigravityrules.Publish(baseDir)
-			if err != nil {
-				return nil, fmt.Errorf("publish Antigravity rules: %w", err)
-			}
-			geminiCLIManaged := antigravityrules.GeminiCLIManaged(homeDir, agentIDs)
-			migrated, err := antigravityrules.MigrateLegacyPrompt(baseDir, geminiCLIManaged)
-			files := append(published.Files, migrated.Files...)
-			if err != nil {
-				return files, fmt.Errorf("retire Antigravity sections from GEMINI.md: %w", err)
-			}
-			if geminiCLIManaged {
-				return files, nil
-			}
-			// Without a managed Gemini CLI nothing imports the modules an
-			// earlier install published; they are Gentle AI's own leftovers.
-			retired, err := geminimodules.Retire(baseDir)
-			if err != nil {
-				return files, fmt.Errorf("retire Gemini CLI guidance modules: %w", err)
-			}
-			return append(files, retired.Files...), nil
-		},
-	}}
-}
-
-// antigravityRulesBackupPaths lists the rule files the publisher may write or
-// remove, the legacy GEMINI.md it may rewrite, and the Gemini CLI modules it
-// may retire.
-func antigravityRulesBackupPaths(homeDir, workspaceDir string, scope InstallScope, agentIDs []model.AgentID) []string {
-	if !containsAgent(agentIDs, model.AgentAntigravity) {
-		return nil
-	}
-	baseDir := ResolveAgentConfigDir(scope, homeDir, workspaceDir)
-	paths := append(antigravityrules.ManagedPaths(baseDir), antigravityrules.LegacyPromptPath(baseDir))
-	return append(paths, geminimodules.ManagedPaths(baseDir)...)
-}
-
 type piCodeGraphReconcileStep struct {
 	id, homeDir, workspaceDir string
 	selected                  bool
@@ -3068,7 +2899,7 @@ func codexRollbackRoot(homeDir string, agents []model.AgentID) string {
 // write within them is not wider than what this run could already do.
 //
 // The product config directories this run's snapshot targets live under
-// (%APPDATA%\gga redirected outside the profile, issue #6030) come from
+// (redirected outside the profile, issue #6030) come from
 // backup.WithConfigRoots, shared with the uninstall and standalone restores;
 // the targets only select which of those process-derived directories apply.
 func rollbackRoots(homeDir, workspaceDir string, targets []string) []string {
@@ -3657,66 +3488,6 @@ func (s componentApplyStep) Run() error {
 			}
 		}
 		return nil
-	case model.ComponentGGA:
-		installGGA := !ggaAvailable(s.profile)
-		if installGGA && s.profile.PackageManager == "brew" && !homebrewAvailable() {
-			// Missing Homebrew is an optional prerequisite, not a failed install
-			// (#3018): record a manual action and still apply the GGA
-			// configuration below. A present Homebrew that fails still fails.
-			s.state.recordGGAInstallDeferred()
-			installGGA = false
-		}
-		if installGGA {
-			// GGA not found on any known PATH — install it.
-			if s.profile.OS == "windows" {
-				if err := cleanupGGAInstallDir(); err != nil {
-					return err
-				}
-			}
-			commands, err := gga.InstallCommand(s.profile)
-			if err != nil {
-				return fmt.Errorf("resolve install command for component %q: %w", s.component, err)
-			}
-			installErr := runCommandSequence(withResolvedBrewCommand(commands))
-			if installErr != nil {
-				if ggaAvailable(s.profile) {
-					// The GGA install script uses `set -e` and `read -p` for
-					// the "already installed" confirmation. Without a TTY
-					// (common in automated/re-run scenarios), `read` fails
-					// with exit code 1 and `set -e` kills the script before
-					// it can exit 0. If GGA is actually available after the
-					// script ran, the install succeeded functionally — treat
-					// as success but warn the user.
-					fmt.Fprintf(os.Stderr, "WARNING: gga install command reported an error but gga is available — continuing. Error was: %v\n", installErr)
-				} else {
-					return installErr
-				}
-			}
-		}
-		if err := gga.EnsureRuntimeAssets(s.homeDir); err != nil {
-			return fmt.Errorf("ensure gga runtime assets: %w", err)
-		}
-		if runtime.GOOS == "windows" {
-			if err := gga.EnsurePowerShellShim(s.homeDir); err != nil {
-				return fmt.Errorf("ensure gga powershell shim: %w", err)
-			}
-			if err := gga.EnsureCommandShim(s.homeDir); err != nil {
-				return fmt.Errorf("ensure gga command shim: %w", err)
-			}
-			// Add GGA bin dir to the user PATH persistently on Windows.
-			// GGA's install.sh drops the binary into ~/bin which is not on PATH by default.
-			ggaBinDir := filepath.Join(s.homeDir, "bin")
-			if err := addUserPath(ggaBinDir); err != nil {
-				// Non-fatal: warn but continue — GGA was installed successfully.
-				fmt.Fprintf(os.Stderr, "WARNING: could not add %s to PATH: %v\n", ggaBinDir, err)
-			}
-		}
-		res, err := gga.Inject(s.homeDir, s.agents)
-		if err != nil {
-			return fmt.Errorf("inject gga config: %w", err)
-		}
-		s.state.recordGGAInjection(res)
-		return nil
 	case model.ComponentTheme:
 		for _, adapter := range adapters {
 			var err error
@@ -3737,24 +3508,8 @@ func (s componentApplyStep) Run() error {
 			}
 		}
 		return nil
-	case model.ComponentOpenCodeGentleLogo:
-		if !containsAgent(s.agents, model.AgentOpenCode) {
-			return nil
-		}
-		if _, err := opencodeplugin.Install(s.homeDir, model.OpenCodePluginGentleLogo); err != nil {
-			return fmt.Errorf("install OpenCode Gentle Logo plugin: %w", err)
-		}
-		return nil
 	default:
 		return fmt.Errorf("component %q is not supported in install runtime", s.component)
-	}
-}
-
-// writeGGAProviderNotices keeps installation skips visible without treating
-// missing inference or conservative preservation as an installation failure.
-func writeGGAProviderNotices(w io.Writer, notices []string) {
-	for _, notice := range notices {
-		fmt.Fprintf(w, "WARNING: %s\n", notice)
 	}
 }
 
@@ -3844,8 +3599,6 @@ func executeTUIInstall(homeDir string, selection model.Selection, resolved plann
 	runtime.piBackgroundProjection = preparePiBackgroundProjection(homeDir, &piBackgroundResolution, containsAgent(resolved.Agents, model.AgentPi))
 	orchestrator := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy(), pipeline.WithFailurePolicy(pipeline.ContinueOnError), pipeline.WithProgressFunc(onProgress), pipeline.WithTerminalCleanup(runtime.state.cleanupRollbackSnapshot))
 	result := orchestrator.Execute(tuiInstallStagePlan(runtime))
-	result.ManualActions = append(result.ManualActions, runtime.state.ggaManualActions()...)
-	result.DeferredComponents = runtime.state.deferredComponents()
 	if runtime.state.piCodeGraph != nil {
 		result.ManualActions = append(result.ManualActions, runtime.state.piCodeGraph.ManualActions...)
 	}
@@ -3878,48 +3631,6 @@ func ResolveInstallProfile(detection system.DetectionResult) system.PlatformProf
 		PackageManager: "brew",
 		Supported:      true,
 	}
-}
-
-// ggaAvailable reports whether the gga binary is reachable. gga is often
-// installed to ~/.local/bin (the default for install.sh on Linux and macOS)
-// or ~/bin (the default for install.sh on Windows), which may not be on PATH.
-// On macOS with Homebrew, gga may be in /opt/homebrew/bin or /usr/local/bin.
-// We check the filesystem directly to avoid spawning a subprocess and to work
-// regardless of whether the install directory has been added to PATH.
-func ggaAvailable(profile system.PlatformProfile) bool {
-	// Allow test override.
-	if ggaAvailableCheck != nil {
-		return ggaAvailableCheck(profile)
-	}
-	if _, err := cmdLookPath("gga"); err == nil {
-		return true
-	}
-	homeDir, err := osUserHomeDir()
-	if err != nil {
-		return false
-	}
-	if _, err := osStat(filepath.Join(homeDir, ".local", "bin", "gga")); err == nil {
-		return true
-	}
-	// Check well-known Homebrew prefixes for macOS (arm64 and x86).
-	// gga may be installed via brew but not yet in the shell PATH
-	// (e.g. new terminal session, Rosetta environment mismatch).
-	if profile.OS == "darwin" || profile.PackageManager == "brew" {
-		for _, brewBin := range []string{
-			"/opt/homebrew/bin/gga",
-			"/usr/local/bin/gga",
-		} {
-			if _, err := osStat(brewBin); err == nil {
-				return true
-			}
-		}
-	}
-	if profile.OS == "windows" {
-		if _, err := osStat(filepath.Join(homeDir, "bin", "gga")); err == nil {
-			return true
-		}
-	}
-	return false
 }
 
 func isExecutableFile(path string) bool {
@@ -3961,11 +3672,6 @@ func resolveEngramInstalledPath(profile system.PlatformProfile) (string, bool) {
 	}
 	return "", false
 }
-
-// GGAHomebrewDeferredAction is the manual action recorded when a GGA install is
-// skipped because Homebrew is not available. Completion renderers use it to
-// avoid reporting that GGA was installed.
-const GGAHomebrewDeferredAction = "gga was not installed because Homebrew is not available. Install Homebrew (https://brew.sh), then run `gentle-ai install --component gga`."
 
 // homebrewAvailable reports whether brew is on PATH or at a standard Homebrew
 // prefix, the same locations resolveBrewCommand uses.
@@ -4203,12 +3909,6 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 		paths[path] = struct{}{}
 	}
 	for _, path := range retiredSDDAssetBackupPaths(homeDir, workspaceDir, scope, resolved.Agents) {
-		paths[path] = struct{}{}
-	}
-	for _, path := range antigravityRulesBackupPaths(homeDir, workspaceDir, scope, resolved.Agents) {
-		paths[path] = struct{}{}
-	}
-	for _, path := range geminiModulesBackupPaths(homeDir, workspaceDir, scope, resolved.Agents) {
 		paths[path] = struct{}{}
 	}
 	for _, adapter := range adapters {
@@ -4584,9 +4284,6 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 			if p != "" {
 				paths = append(paths, p)
 			}
-		case model.ComponentGGA:
-			paths = append(paths, gga.ConfigPath(homeDir))
-			paths = append(paths, gga.AgentsTemplatePath(homeDir))
 		case model.ComponentTheme:
 			p := adapter.SettingsPath(homeDir)
 			if adapter.Agent() == model.AgentOpenCode {
@@ -4597,19 +4294,6 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 			}
 		case model.ComponentClaudeTheme:
 			paths = append(paths, theme.VisualThemePaths(homeDir, adapter)...)
-		case model.ComponentOpenCodeGentleLogo:
-			if adapter.Agent() != model.AgentOpenCode {
-				break
-			}
-			// OpenCode 2.x omits the logo (opencodeplugin.UnsupportedLogoError),
-			// so there are no logo files to back up or verify.
-			if major, err := opencodeactivation.DetectRuntimeMajor(context.Background()); err == nil && major == opencodeactivation.RuntimeV2 {
-				break
-			}
-			paths = append(paths,
-				filepath.Join(homeDir, ".config", "opencode", "tui-plugins", "gentle-logo.tsx"),
-				filepath.Join(homeDir, ".config", "opencode", "tui.json"),
-			)
 		}
 	}
 
@@ -4876,7 +4560,7 @@ func runPostApplyVerification(input postApplyVerificationInput) verify.Report {
 			continue
 		}
 		for _, path := range verificationComponentPaths(input.HomeDir, input.WorkspaceDir, input.Scope, input.Selection, adapters, component) {
-			if path == "" || input.State.skipsGGAConfigVerification(input.HomeDir, component, path) {
+			if path == "" {
 				continue
 			}
 			if _, dup := seenPath[path]; dup {

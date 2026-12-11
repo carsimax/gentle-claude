@@ -25,10 +25,8 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mcp"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodeplugin"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencoderuntimeplugins"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/permissions"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
@@ -311,7 +309,7 @@ OPENCODE REFERENCES
 
 // BuildSyncSelection builds a model.Selection for the sync command.
 //
-// Default sync scope: Engram, Context7, GGA, Skills, Persona.
+// Default sync scope: Engram, Context7, Skills, Persona.
 // Excluded by default: Permissions, Theme (no markers; managed via JSON
 // overlays where user customization cannot be safely diff-merged).
 // Permissions and Theme can be opted-in via flags.
@@ -333,7 +331,6 @@ func BuildSyncSelection(flags SyncFlags, agentIDs []model.AgentID) model.Selecti
 		model.ComponentPersona,
 		model.ComponentEngram,
 		model.ComponentContext7,
-		model.ComponentGGA,
 		model.ComponentSkills,
 	}
 
@@ -625,9 +622,6 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 	if r.piBackgroundProjection != nil {
 		apply = append(apply, piBackgroundProjectionStep{id: "sync:pi:background-projection", plan: r.piBackgroundProjection})
 	}
-	// Before every prompt writer.
-	apply = append(apply, geminiLegacyRootSteps("sync:agent:gemini-legacy-root", r.homeDir, r.workspaceDir, r.scope, r.agentIDs, &r.changedFiles)...)
-
 	for _, component := range installOrderedComponents(r.selection.Components) {
 		apply = append(apply, componentSyncStep{
 			id:               "sync:component:" + string(component),
@@ -750,10 +744,6 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 		})
 		apply = append(apply, piCodeGraphSyncStep{id: "sync:community-tool:pi-codegraph", homeDir: r.homeDir, workspaceDir: r.workspaceDir, changedFiles: &r.changedFiles, manualActions: &r.piCodeGraphActions})
 	}
-
-	// After every prompt writer, including CodeGraph guidance.
-	apply = append(apply, geminiModulesSteps("sync:agent:gemini-modules", r.homeDir, r.workspaceDir, r.scope, r.agentIDs, &r.changedFiles)...)
-	apply = append(apply, antigravityRulesSteps("sync:agent:antigravity-rules", r.homeDir, r.workspaceDir, r.scope, r.agentIDs, &r.changedFiles)...)
 
 	return pipeline.StagePlan{Prepare: prepare, Apply: apply}
 }
@@ -964,12 +954,6 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 			paths[path] = struct{}{}
 		}
 	}
-	for _, path := range antigravityRulesBackupPaths(homeDir, workspaceDir, scope, selection.Agents) {
-		paths[path] = struct{}{}
-	}
-	for _, path := range geminiModulesBackupPaths(homeDir, workspaceDir, scope, selection.Agents) {
-		paths[path] = struct{}{}
-	}
 	if !workspace && containsAgent(selection.Agents, model.AgentOpenCode) {
 		for _, path := range opencodeactivation.LauncherPaths(homeDir, runtime.GOOS) {
 			paths[path] = struct{}{}
@@ -1048,7 +1032,7 @@ func pathUnder(path, dir string) bool {
 // leaking writes into the user's home (issue #1074).
 func workspaceGlobalOnlyComponent(component model.ComponentID) bool {
 	switch component {
-	case model.ComponentGGA, model.ComponentClaudeTheme, model.ComponentOpenCodeGentleLogo:
+	case model.ComponentClaudeTheme:
 		return true
 	}
 	return false
@@ -1632,37 +1616,6 @@ func (s componentSyncStep) Run() error {
 		}
 		return nil
 
-	case model.ComponentGGA:
-		// Sync: ensure runtime assets are current and inject config.
-		// NO binary install.
-		if err := gga.EnsureRuntimeAssets(s.homeDir); err != nil {
-			return fmt.Errorf("sync gga runtime assets: %w", err)
-		}
-		if runtime.GOOS == "windows" {
-			if err := gga.EnsurePowerShellShim(s.homeDir); err != nil {
-				return fmt.Errorf("ensure gga powershell shim: %w", err)
-			}
-		}
-		res, err := gga.Inject(s.homeDir, s.agents)
-		if err != nil {
-			return fmt.Errorf("sync gga config: %w", err)
-		}
-		s.state.recordGGAInjection(res)
-		if s.skipped != nil {
-			*s.skipped = append(*s.skipped, res.Notices...)
-		}
-		// Count GGA files changed based on individual Changed flags.
-		total := boolToInt(res.ConfigChanged) + boolToInt(res.AgentsChanged)
-		var ggaFiles []string
-		if res.ConfigChanged && res.ConfigFile != "" {
-			ggaFiles = append(ggaFiles, res.ConfigFile)
-		}
-		if res.AgentsChanged && res.AgentsFile != "" {
-			ggaFiles = append(ggaFiles, res.AgentsFile)
-		}
-		s.countChanged(total, ggaFiles...)
-		return nil
-
 	case model.ComponentPermission:
 		// Opt-in only — reached when --include-permissions is set.
 		for _, adapter := range adapters {
@@ -1745,17 +1698,6 @@ func (s componentSyncStep) Run() error {
 			}
 			s.countChanged(boolToInt(res.Changed), res.Files...)
 		}
-		return nil
-
-	case model.ComponentOpenCodeGentleLogo:
-		if !containsAgent(s.agents, model.AgentOpenCode) {
-			return nil
-		}
-		res, err := opencodeplugin.Install(s.homeDir, model.OpenCodePluginGentleLogo)
-		if err != nil {
-			return fmt.Errorf("sync OpenCode Gentle Logo plugin: %w", err)
-		}
-		s.countChanged(boolToInt(res.Changed), res.Files...)
 		return nil
 
 	default:
@@ -2843,9 +2785,6 @@ func runPostSyncVerificationWithState(homeDir, workspaceDir string, scope Instal
 			paths = verificationComponentPaths(homeDir, workspaceDir, scope, selection, componentAdapters, component)
 		}
 		for _, path := range paths {
-			if state.skipsGGAConfigVerification(homeDir, component, path) {
-				continue
-			}
 			if workspace && pathUnderHomeOnly(path, homeDir, workspaceDir) {
 				continue
 			}

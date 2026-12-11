@@ -39,6 +39,3 @@ ac2a4fcfd762d8e3a873742f05a71287f96294f5063d740957f81b41ff8b8486  644  .claude/s
 8ca648a7602edbe2ca52fa63ec0847ad65ffb69ab5fe5eae7ca0ca1cf3677430  644  .claude/skills/work-unit-commits/SKILL.md
 88b8ed78227fa1541a3cd48b121116a08bee4a5e5bbe78d321b65846d57de0e9  644  .claude/themes/gentleman-cute.json
 d4053c31da27ea340a48dde843b9ad8914acea557b13ff375ecbd8fc09c1f5fc  644  .claude/themes/gentleman.json
-b8d688b95e7d26ad51d4cdbbe9f226fe8056a0f806f1e459fe66589aa060b3a4  644  .config/gga/AGENTS.md
-f8aa97f689068eacacc81cc183e277ba0f61cb759af78f7e766ca21553d148cb  644  .config/gga/config
-a4335d2167ba3530cf56c7a328f0a5ad18921a8896217f1263b4d497f5fdb9fb  755  .local/share/gga/lib/pr_mode.sh

@@ -285,12 +285,12 @@ func TestRunSyncWorkspaceScopeUpdatesWorkspaceWithoutGlobalMutation(t *testing.T
 	}
 	foundSkip := false
 	for _, action := range result.ManualActions {
-		if strings.Contains(action, "gga") {
+		if strings.Contains(action, "managed only in the global scope") {
 			foundSkip = true
 		}
 	}
 	if !foundSkip {
-		t.Errorf("workspace sync did not report skipping the global-only gga component; manual actions = %v", result.ManualActions)
+		t.Errorf("workspace sync did not report skipping the global-only operations; manual actions = %v", result.ManualActions)
 	}
 
 	// The global tree — state, telemetry, backups, plugins, prompts — must be

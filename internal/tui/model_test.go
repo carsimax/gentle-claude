@@ -4771,32 +4771,29 @@ func TestPinErrClearedOnScreenReentry(t *testing.T) {
 // ComponentPersona when persona != PersonaCustom and excludes it for PersonaCustom.
 func TestComponentsForPreset_PersonaMatrix(t *testing.T) {
 	tests := []struct {
-		name             string
-		preset           model.PresetID
-		persona          model.PersonaID
-		wantPersona      bool
-		wantTheme        bool
-		wantClaudeTheme  bool
-		wantOpenCodeLogo bool
-		wantNil          bool
+		name            string
+		preset          model.PresetID
+		persona         model.PersonaID
+		wantPersona     bool
+		wantTheme       bool
+		wantClaudeTheme bool
+		wantNil         bool
 	}{
 		{
-			name:             "full-gentleman + gentleman includes persona and safe agent visuals",
-			preset:           model.PresetFullGentleman,
-			persona:          model.PersonaGentleman,
-			wantPersona:      true,
-			wantTheme:        false,
-			wantClaudeTheme:  true,
-			wantOpenCodeLogo: true,
+			name:            "full-gentleman + gentleman includes persona and safe agent visuals",
+			preset:          model.PresetFullGentleman,
+			persona:         model.PersonaGentleman,
+			wantPersona:     true,
+			wantTheme:       false,
+			wantClaudeTheme: true,
 		},
 		{
-			name:             "full-gentleman + custom excludes persona but keeps safe agent visuals",
-			preset:           model.PresetFullGentleman,
-			persona:          model.PersonaCustom,
-			wantPersona:      false,
-			wantTheme:        false,
-			wantClaudeTheme:  true,
-			wantOpenCodeLogo: true,
+			name:            "full-gentleman + custom excludes persona but keeps safe agent visuals",
+			preset:          model.PresetFullGentleman,
+			persona:         model.PersonaCustom,
+			wantPersona:     false,
+			wantTheme:       false,
+			wantClaudeTheme: true,
 		},
 		{
 			name:        "minimal + gentleman includes persona",
@@ -4850,7 +4847,6 @@ func TestComponentsForPreset_PersonaMatrix(t *testing.T) {
 			hasPersona := false
 			hasTheme := false
 			hasClaudeTheme := false
-			hasOpenCodeLogo := false
 			for _, c := range got {
 				if c == model.ComponentPersona {
 					hasPersona = true
@@ -4860,9 +4856,6 @@ func TestComponentsForPreset_PersonaMatrix(t *testing.T) {
 				}
 				if c == model.ComponentClaudeTheme {
 					hasClaudeTheme = true
-				}
-				if c == model.ComponentOpenCodeGentleLogo {
-					hasOpenCodeLogo = true
 				}
 			}
 
@@ -4877,9 +4870,6 @@ func TestComponentsForPreset_PersonaMatrix(t *testing.T) {
 			}
 			if tt.wantClaudeTheme != hasClaudeTheme {
 				t.Fatalf("componentsForPreset(%v, %v) ComponentClaudeTheme present = %v, want %v; got: %v", tt.preset, tt.persona, hasClaudeTheme, tt.wantClaudeTheme, got)
-			}
-			if tt.wantOpenCodeLogo != hasOpenCodeLogo {
-				t.Fatalf("componentsForPreset(%v, %v) ComponentOpenCodeGentleLogo present = %v, want %v; got: %v", tt.preset, tt.persona, hasOpenCodeLogo, tt.wantOpenCodeLogo, got)
 			}
 		})
 	}
@@ -4934,7 +4924,7 @@ func TestPersonaScreenRecomputesComponentsWhenPresetAlreadySet(t *testing.T) {
 			t.Fatalf("ComponentTheme must not be in full preset components; got: %v", state.Selection.Components)
 		}
 	}
-	for _, want := range []model.ComponentID{model.ComponentClaudeTheme, model.ComponentOpenCodeGentleLogo} {
+	for _, want := range []model.ComponentID{model.ComponentClaudeTheme} {
 		if !slices.Contains(state.Selection.Components, want) {
 			t.Fatalf("agent-specific visual should remain preset-owned after switching to PersonaCustom; missing %v in %v", want, state.Selection.Components)
 		}
@@ -7739,34 +7729,14 @@ func TestMarkPendingSyncUnderLockReReadsLatestStateAfterLockContention(t *testin
 	}
 }
 
-func TestCompletionViewOmitsGGAInstalledWhenInstallDeferred(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenComplete
-	m.Selection.Components = []model.ComponentID{model.ComponentGGA}
-
-	if view := m.View(); !strings.Contains(view, "GGA was installed globally") {
-		t.Fatalf("view without a deferred install should report GGA as installed:\n%s", view)
-	}
-
-	m.Execution.DeferredComponents = []model.ComponentID{model.ComponentGGA}
-	m.Execution.ManualActions = []string{cli.GGAHomebrewDeferredAction}
-	view := m.View()
-	if strings.Contains(view, "GGA was installed globally") {
-		t.Fatalf("view reports GGA as installed although its install was deferred:\n%s", view)
-	}
-	if !strings.Contains(view, "Install Homebrew") {
-		t.Fatalf("view is missing the Homebrew manual action:\n%s", view)
-	}
-}
-
 func TestInstalledComponentCountExcludesDeferredComponents(t *testing.T) {
-	selected := []model.ComponentID{model.ComponentPersona, model.ComponentGGA}
+	selected := []model.ComponentID{model.ComponentPersona, model.ComponentContext7}
 
 	if got := installedComponentCount(selected, nil); got != 2 {
 		t.Fatalf("installedComponentCount() without deferrals = %d, want 2", got)
 	}
-	if got := installedComponentCount(selected, []model.ComponentID{model.ComponentGGA}); got != 1 {
-		t.Fatalf("installedComponentCount() with GGA deferred = %d, want 1", got)
+	if got := installedComponentCount(selected, []model.ComponentID{model.ComponentContext7}); got != 1 {
+		t.Fatalf("installedComponentCount() with Context7 deferred = %d, want 1", got)
 	}
 }
 

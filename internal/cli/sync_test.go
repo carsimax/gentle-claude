@@ -719,7 +719,6 @@ func TestBuildSyncSelectionDefaultScopeIncludesManagedComponents(t *testing.T) {
 	mandatoryComponents := []model.ComponentID{
 		model.ComponentEngram,
 		model.ComponentContext7,
-		model.ComponentGGA,
 		model.ComponentSkills,
 		model.ComponentPersona,
 	}
@@ -1567,51 +1566,6 @@ func TestSyncPersonaOnlyRollbackRestoresOpenCodeSettingsAfterGentlemanCleanup(t 
 	}
 }
 
-func TestComponentSyncStepRunsGGAInjectWithoutBinaryInstall(t *testing.T) {
-	home := t.TempDir()
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	cmdLookPath = func(name string) (string, error) {
-		return "", os.ErrNotExist
-	}
-
-	var commandsCalled []string
-	runCommand = func(name string, args ...string) error {
-		commandsCalled = append(commandsCalled, name+" "+strings.Join(args, " "))
-		return nil
-	}
-
-	step := componentSyncStep{
-		id:        "sync:gga",
-		component: model.ComponentGGA,
-		homeDir:   home,
-		agents:    []model.AgentID{model.AgentOpenCode},
-		selection: model.Selection{},
-	}
-
-	if err := step.Run(); err != nil {
-		t.Fatalf("componentSyncStep.Run() GGA error = %v", err)
-	}
-
-	// No GGA binary install command should have been called.
-	for _, cmd := range commandsCalled {
-		if strings.Contains(cmd, "clone") || strings.Contains(cmd, "install.sh") {
-			t.Errorf("componentSyncStep GGA must not run binary install, got command: %s", cmd)
-		}
-	}
-
-	// GGA runtime asset should be written.
-	prModePath := filepath.Join(home, ".local", "share", "gga", "lib", "pr_mode.sh")
-	if _, err := os.Stat(prModePath); err != nil {
-		t.Errorf("expected GGA runtime asset at %q: %v", prModePath, err)
-	}
-}
-
 func TestRunSyncRefreshesPersistedVisualComponents(t *testing.T) {
 	workspace, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -1627,7 +1581,6 @@ func TestRunSyncRefreshesPersistedVisualComponents(t *testing.T) {
 		SelectionConfigured: true,
 		Components: []model.ComponentID{
 			model.ComponentClaudeTheme,
-			model.ComponentOpenCodeGentleLogo,
 		},
 		Persona: "neutral",
 	}); err != nil {
@@ -1655,8 +1608,6 @@ func TestRunSyncRefreshesPersistedVisualComponents(t *testing.T) {
 		filepath.Join(home, ".claude", "themes", "gentleman-cute.json"),
 		filepath.Join(home, ".config", "opencode", "themes", "gentleman.json"),
 		filepath.Join(home, ".config", "opencode", "themes", "gentleman-cute.json"),
-		filepath.Join(home, ".config", "opencode", "tui-plugins", "gentle-logo.tsx"),
-		filepath.Join(home, ".config", "opencode", "tui.json"),
 		filepath.Join(home, ".claude", "agents", "gentle-ai-explore.md"),
 		filepath.Join(home, ".claude", "agents", "gentle-ai-verify.md"),
 		filepath.Join(home, ".claude", "agents", "gentle-ai-worker.md"),
@@ -1698,53 +1649,6 @@ func TestRunSyncRefreshesPersistedVisualComponents(t *testing.T) {
 	}
 	if !second.NoOp || second.FilesChanged != 0 || len(second.ChangedFiles) != 0 {
 		t.Fatalf("second sync = NoOp %v, FilesChanged %d, ChangedFiles %#v; want idempotent no-op", second.NoOp, second.FilesChanged, second.ChangedFiles)
-	}
-}
-
-// TestRunSyncSkipsOpenCodeGentleLogoWhenOpenCodeNotSelected ensures that when
-// ComponentOpenCodeGentleLogo is in state, but OpenCode is not selected (e.g. only
-// Claude Code is selected), sync does not touch OpenCode directories or fail (issue #1212).
-func TestRunSyncSkipsOpenCodeGentleLogoWhenOpenCodeNotSelected(t *testing.T) {
-	// An unrelated ancestor named opencode must not count as its config tree.
-	home := filepath.Join(t.TempDir(), "opencode", "home")
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents:     []string{"claude-code"},
-		SelectionConfigured: true,
-		Components: []model.ComponentID{
-			model.ComponentOpenCodeGentleLogo,
-		},
-		Persona: "neutral",
-	}); err != nil {
-		t.Fatalf("state.Write() error = %v", err)
-	}
-
-	restoreHome := osUserHomeDir
-	restoreBackupHome := backup.UserHomeDirFn
-	osUserHomeDir = func() (string, error) { return home, nil }
-	backup.UserHomeDirFn = func() (string, error) { return home, nil }
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		backup.UserHomeDirFn = restoreBackupHome
-	})
-
-	result, err := RunSync([]string{"--agents", "claude-code"})
-	if err != nil {
-		t.Fatalf("RunSync() error = %v", err)
-	}
-
-	opencodeDir := filepath.Join(home, ".config", "opencode")
-	if _, err := os.Stat(opencodeDir); !os.IsNotExist(err) {
-		t.Fatalf("expected OpenCode config dir %q to not exist, err: %v", opencodeDir, err)
-	}
-
-	for _, p := range result.ChangedFiles {
-		rel, err := filepath.Rel(opencodeDir, p)
-		if err != nil {
-			t.Fatalf("resolve changed path %q relative to OpenCode config: %v", p, err)
-		}
-		if rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			t.Fatalf("unexpected opencode path in ChangedFiles: %s", p)
-		}
 	}
 }
 
@@ -3934,7 +3838,6 @@ func TestRunSyncOpenCodeIsIdempotentWithoutSDDAgents(t *testing.T) {
 		Components: []model.ComponentID{
 			model.ComponentEngram,
 			model.ComponentContext7,
-			model.ComponentGGA,
 			model.ComponentSkills,
 		},
 	}
@@ -4065,7 +3968,7 @@ func TestRunSyncWithSelection_WritesExpectedFiles(t *testing.T) {
 
 	sel := model.Selection{
 		Agents:     []model.AgentID{model.AgentOpenCode},
-		Components: []model.ComponentID{model.ComponentEngram, model.ComponentContext7, model.ComponentGGA, model.ComponentSkills},
+		Components: []model.ComponentID{model.ComponentEngram, model.ComponentContext7, model.ComponentSkills},
 	}
 
 	result, err := RunSyncWithSelection(home, sel)
@@ -4134,7 +4037,7 @@ func TestRunSyncWithSelection_FilesChangedOnFreshHome(t *testing.T) {
 
 	sel := model.Selection{
 		Agents:     []model.AgentID{model.AgentOpenCode},
-		Components: []model.ComponentID{model.ComponentEngram, model.ComponentContext7, model.ComponentGGA, model.ComponentSkills},
+		Components: []model.ComponentID{model.ComponentEngram, model.ComponentContext7, model.ComponentSkills},
 	}
 
 	result, err := RunSyncWithSelection(home, sel)
@@ -4163,7 +4066,7 @@ func TestRunSyncWithSelection_IsIdempotent(t *testing.T) {
 
 	sel := model.Selection{
 		Agents:     []model.AgentID{model.AgentOpenCode},
-		Components: []model.ComponentID{model.ComponentEngram, model.ComponentContext7, model.ComponentGGA, model.ComponentSkills},
+		Components: []model.ComponentID{model.ComponentEngram, model.ComponentContext7, model.ComponentSkills},
 	}
 	settingsPath := filepath.Join(home, ".config", "opencode", "opencode.json")
 	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
@@ -4224,7 +4127,7 @@ func TestRunSyncWithSelection_SelectionAgentsForwarded(t *testing.T) {
 
 	sel := model.Selection{
 		Agents:     []model.AgentID{model.AgentOpenCode},
-		Components: []model.ComponentID{model.ComponentEngram, model.ComponentContext7, model.ComponentGGA, model.ComponentSkills},
+		Components: []model.ComponentID{model.ComponentEngram, model.ComponentContext7, model.ComponentSkills},
 	}
 
 	result, err := RunSyncWithSelection(home, sel)
@@ -7018,7 +6921,7 @@ func partialSyncTestHome(t *testing.T, version string, versionErr error) (string
 	if err := state.Write(home, state.InstallState{
 		InstalledAgents:     []string{"claude-code", "opencode"},
 		SelectionConfigured: true,
-		Components:          []model.ComponentID{model.ComponentClaudeTheme, model.ComponentOpenCodeGentleLogo},
+		Components:          []model.ComponentID{model.ComponentClaudeTheme},
 		Persona:             "neutral",
 	}); err != nil {
 		t.Fatal(err)

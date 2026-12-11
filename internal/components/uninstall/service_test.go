@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -26,7 +25,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/telemetryruntime"
@@ -580,226 +578,6 @@ func TestUninstallOpenCodeClearsBackgroundIntent(t *testing.T) {
 	}
 }
 
-// TestPartialUninstallKeepsSharedGGAWhileOtherAgentInstalled covers #3534:
-// uninstalling one agent must not wipe the shared GGA config that another
-// still-installed agent depends on, while agent-scoped assets (here,
-// OpenCode's gentle-logo TUI plugin) are still removed as before.
-func TestPartialUninstallKeepsSharedGGAWhileOtherAgentInstalled(t *testing.T) {
-	homeDir := t.TempDir()
-	if err := state.Write(homeDir, state.InstallState{
-		InstalledAgents: []string{"claude-code", "opencode"},
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	configPath := gga.ConfigPath(homeDir)
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(configPath, []byte("shared gga config"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	logoPath := filepath.Join(homeDir, ".config", "opencode", "tui-plugins", "gentle-logo.tsx")
-	if err := os.MkdirAll(filepath.Dir(logoPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(logoPath, []byte("logo"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	svc, err := NewService(homeDir, t.TempDir(), "dev")
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc.snapshotter = stubSnapshotter{}
-
-	result, err := svc.PartialUninstall([]model.AgentID{model.AgentOpenCode}, allManagedComponents)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := os.Stat(configPath); err != nil {
-		t.Fatalf("shared GGA config = %v, want it to survive because claude-code is still installed", err)
-	}
-	if _, err := os.Stat(logoPath); !os.IsNotExist(err) {
-		t.Fatalf("opencode gentle-logo stat error = %v, want removed", err)
-	}
-	if !slices.Contains(result.RemovedFiles, logoPath) {
-		t.Fatalf("removed files = %v, want %q", result.RemovedFiles, logoPath)
-	}
-
-	foundNote := false
-	for _, action := range result.ManualActions {
-		if strings.Contains(action, "GGA") && strings.Contains(action, "claude-code") {
-			foundNote = true
-		}
-	}
-	if !foundNote {
-		t.Fatalf("manual actions = %v, want a note explaining the kept shared GGA config", result.ManualActions)
-	}
-
-	got, err := state.Read(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(got.InstalledAgents, []string{"claude-code"}) {
-		t.Fatalf("installed agents after uninstall = %v, want [claude-code]", got.InstalledAgents)
-	}
-}
-
-// TestPartialUninstallRemovesSharedGGAOnLastAgent covers the other half of
-// #3534: once the last agent that depends on GGA is uninstalled, the shared
-// config is removed like any other managed component.
-func TestPartialUninstallRemovesSharedGGAOnLastAgent(t *testing.T) {
-	homeDir := t.TempDir()
-	if err := state.Write(homeDir, state.InstallState{
-		InstalledAgents: []string{"opencode"},
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	configPath := gga.ConfigPath(homeDir)
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(configPath, []byte("shared gga config"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	svc, err := NewService(homeDir, t.TempDir(), "dev")
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc.snapshotter = stubSnapshotter{}
-
-	result, err := svc.PartialUninstall([]model.AgentID{model.AgentOpenCode}, allManagedComponents)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := os.Stat(configPath); !os.IsNotExist(err) {
-		t.Fatalf("shared GGA config stat error = %v, want removed once no agent needs it", err)
-	}
-	if !slices.Contains(result.RemovedFiles, configPath) {
-		t.Fatalf("removed files = %v, want %q", result.RemovedFiles, configPath)
-	}
-	for _, action := range result.ManualActions {
-		if strings.Contains(action, "GGA") {
-			t.Fatalf("manual actions = %v, want no kept-GGA note on last-agent removal", result.ManualActions)
-		}
-	}
-}
-
-// TestPartialUninstallExplicitGGARequestSkippedWhileSharedWithAnotherAgent
-// covers requesting `--components gga` explicitly for one agent while
-// another installed agent still relies on it: the safer behavior is to skip
-// the shared removal (rather than fail the whole command) and say why,
-// instead of silently deleting a config another agent still needs.
-func TestPartialUninstallExplicitGGARequestSkippedWhileSharedWithAnotherAgent(t *testing.T) {
-	homeDir := t.TempDir()
-	if err := state.Write(homeDir, state.InstallState{
-		InstalledAgents: []string{"claude-code", "opencode"},
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	configPath := gga.ConfigPath(homeDir)
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(configPath, []byte("shared gga config"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	svc, err := NewService(homeDir, t.TempDir(), "dev")
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc.snapshotter = stubSnapshotter{}
-
-	result, err := svc.PartialUninstall([]model.AgentID{model.AgentOpenCode}, []model.ComponentID{model.ComponentGGA})
-	if err != nil {
-		t.Fatalf("explicit --components gga while shared should be skipped, not fail: %v", err)
-	}
-
-	if _, err := os.Stat(configPath); err != nil {
-		t.Fatalf("shared GGA config = %v, want it to survive an explicit but unsafe removal request", err)
-	}
-	foundNote := false
-	for _, action := range result.ManualActions {
-		if strings.Contains(action, "GGA") && strings.Contains(action, "claude-code") {
-			foundNote = true
-		}
-	}
-	if !foundNote {
-		t.Fatalf("manual actions = %v, want a note explaining why the explicit gga removal was skipped", result.ManualActions)
-	}
-}
-
-// TestIsStateNotFoundUnwrapsWrappedError guards the classification used by
-// otherInstalledAgents: it must follow the error-wrap chain (via errors.Is)
-// rather than only recognizing a bare *fs.PathError the way os.IsNotExist
-// effectively does for a caller that wraps state.Read's error further.
-func TestIsStateNotFoundUnwrapsWrappedError(t *testing.T) {
-	wrapped := fmt.Errorf("read install state: %w", fs.ErrNotExist)
-	if !isStateNotFound(wrapped) {
-		t.Fatalf("isStateNotFound(%v) = false, want true for a wrapped not-exist error", wrapped)
-	}
-
-	other := fmt.Errorf("read install state: %w", os.ErrPermission)
-	if isStateNotFound(other) {
-		t.Fatalf("isStateNotFound(%v) = true, want false for a non-not-exist error", other)
-	}
-}
-
-// TestReconcileSharedComponentsWithUnreadableState covers a corrupt
-// state.json: reconcileSharedComponents cannot tell whether another agent
-// still needs GGA, so it fails closed toward preservation — GGA is dropped
-// from the returned component set and a note explains why — instead of
-// aborting the caller's partial uninstall, unless the caller explicitly
-// requested "--components gga", where there is nothing safe left to do for
-// that explicit request and the error is returned instead.
-func TestReconcileSharedComponentsWithUnreadableState(t *testing.T) {
-	homeDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Dir(state.Path(homeDir)), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(state.Path(homeDir), []byte("{not valid json"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	svc, err := NewService(homeDir, t.TempDir(), "dev")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Run("default components keep GGA and continue", func(t *testing.T) {
-		components, note, err := svc.reconcileSharedComponents(
-			[]model.AgentID{model.AgentOpenCode}, slices.Clone(allManagedComponents), false)
-		if err != nil {
-			t.Fatalf("reconcileSharedComponents() error = %v, want nil (fail closed, don't abort)", err)
-		}
-		if slices.Contains(components, model.ComponentGGA) {
-			t.Fatalf("components = %v, want GGA dropped when state cannot be read", components)
-		}
-		if !slices.Contains(components, model.ComponentTheme) {
-			t.Fatalf("components = %v, want unrelated components preserved so the rest of the uninstall proceeds", components)
-		}
-		if !strings.Contains(note, "GGA") || !strings.Contains(note, "could not be read") {
-			t.Fatalf("note = %q, want it to explain the state could not be read", note)
-		}
-	})
-
-	t.Run("explicit gga request fails instead of silently skipping", func(t *testing.T) {
-		_, _, err := svc.reconcileSharedComponents(
-			[]model.AgentID{model.AgentOpenCode}, []model.ComponentID{model.ComponentGGA}, true)
-		if err == nil {
-			t.Fatal("reconcileSharedComponents() error = nil, want an error for an explicit --components gga request when state is unreadable")
-		}
-	})
-}
-
 func TestBuildPlanSnapshotsPiManifestAndOwnedOverlay(t *testing.T) {
 	homeDir := t.TempDir()
 	svc, err := NewService(homeDir, t.TempDir(), "dev")
@@ -1126,7 +904,7 @@ func piCodeGraphProbeForServiceTest(string) (communitytool.PiCodeGraphMCPProbeRe
 }
 
 func TestExpandVisualPolishUninstallComponents(t *testing.T) {
-	for _, trigger := range []model.ComponentID{model.ComponentTheme, model.ComponentOpenCodeGentleLogo} {
+	for _, trigger := range []model.ComponentID{model.ComponentTheme} {
 		got := expandVisualPolishUninstallComponents([]model.ComponentID{trigger})
 		for _, want := range model.VisualPolishComponents() {
 			if !slices.Contains(got, want) {
@@ -1226,54 +1004,6 @@ func TestPartialUninstallClaudeThemeRemovesOnlyThemeAssets(t *testing.T) {
 	}
 	if got, err := os.ReadFile(logoPath); err != nil || string(got) != "// managed logo" {
 		t.Fatalf("OpenCode logo = %q, %v", got, err)
-	}
-}
-
-func TestPartialUninstallOpenCodeLogoScopedToOpenCodeAgent(t *testing.T) {
-	homeDir := t.TempDir()
-	workspaceDir := t.TempDir()
-
-	svc, err := NewService(homeDir, workspaceDir, "dev")
-	if err != nil {
-		t.Fatalf("NewService() error = %v", err)
-	}
-	svc.snapshotter = stubSnapshotter{}
-
-	logoPath := filepath.Join(homeDir, ".config", "opencode", "tui-plugins", "gentle-logo.tsx")
-	if err := os.MkdirAll(filepath.Dir(logoPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(logoPath, []byte("// managed logo"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	// Uninstalling an unrelated agent must not touch the OpenCode-owned logo —
-	// both when the logo component is named explicitly and, the issue's actual
-	// repro, when the default component list (nil) includes it (#4229).
-	for _, components := range [][]model.ComponentID{
-		{model.ComponentOpenCodeGentleLogo},
-		nil, // default: allManagedComponents
-	} {
-		if _, err := svc.PartialUninstall(
-			[]model.AgentID{model.AgentGeminiCLI},
-			components,
-		); err != nil {
-			t.Fatalf("PartialUninstall(gemini-cli, %v) error = %v", components, err)
-		}
-		if got, err := os.ReadFile(logoPath); err != nil || string(got) != "// managed logo" {
-			t.Fatalf("OpenCode logo removed by gemini-cli uninstall (components %v): got %q, %v; want preserved", components, got, err)
-		}
-	}
-
-	// Positive control: the OpenCode adapter itself still removes the logo.
-	if _, err := svc.PartialUninstall(
-		[]model.AgentID{model.AgentOpenCode},
-		[]model.ComponentID{model.ComponentOpenCodeGentleLogo},
-	); err != nil {
-		t.Fatalf("PartialUninstall(opencode) error = %v", err)
-	}
-	if _, err := os.Stat(logoPath); !os.IsNotExist(err) {
-		t.Fatalf("OpenCode logo should be removed by opencode uninstall: %v", err)
 	}
 }
 
@@ -1501,7 +1231,7 @@ func TestUninstallWorkspaceSnapshotRestoresAcrossRoots(t *testing.T) {
 	// A workspace root unrelated to homeDir, like the CLI fixtures that pass
 	// their own temp directory.
 	workspaceDir := t.TempDir()
-	// GGA lives under %APPDATA% on Windows; keep it inside the isolated home.
+	// Keep %APPDATA% inside the isolated home on Windows.
 	t.Setenv("APPDATA", filepath.Join(homeDir, "AppData", "Roaming"))
 
 	svc, err := NewService(homeDir, workspaceDir, "dev")

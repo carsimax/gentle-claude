@@ -46,7 +46,6 @@ Use this page when you know what you need to change but not where it belongs.
 | Change install ordering | `internal/planner/`, `internal/pipeline/` | component tests and dry-run output |
 | Change backups or restore | `internal/backup/`, `internal/cli/restore.go` | `docs/rollback.md` |
 | Change updates or upgrades | `internal/update/`, `internal/update/upgrade/` | `internal/tui/screens/upgrade_sync.go` |
-| Change OpenCode TUI plugins | `internal/components/opencodeplugin/` | README community integrations |
 | Change community tool install or guidance | `internal/components/communitytool/` | `docs/components.md`, `docs/usage.md` |
 | Change skill registry behavior | `internal/skillregistry/`, `internal/app/` skill-registry dispatch | `docs/skill-registry.md`, `.atl/skill-registry.md` |
 | Update contributor-facing docs | `docs/CODEBASE-GUIDE.md` | `README.md` docs table |

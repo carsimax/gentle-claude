@@ -275,6 +275,27 @@ func TestLegacySDDDecodesButNeverRestoresActiveSelection(t *testing.T) {
 	}
 }
 
+func TestRetiredGGAAndLogoComponentsDecodeButNeverRestoreActiveSelection(t *testing.T) {
+	var legacy InstallState
+	if err := json.Unmarshal([]byte(`{"selection_configured":true,"components":["engram","gga","claude-theme","opencode-gentle-logo","persona"]}`), &legacy); err != nil {
+		t.Fatal(err)
+	}
+	if len(legacy.Components) != 5 {
+		t.Fatalf("legacy state decode lost components: %+v", legacy.Components)
+	}
+	selection := model.Selection{}
+	legacy.RestoreSelection(&selection)
+	want := []model.ComponentID{model.ComponentEngram, model.ComponentClaudeTheme, model.ComponentPersona}
+	if !slices.Equal(selection.Components, want) {
+		t.Fatalf("restored components = %v, want %v", selection.Components, want)
+	}
+	var next InstallState
+	next.SetSelection(model.Selection{Components: []model.ComponentID{"gga", model.ComponentEngram, "opencode-gentle-logo"}})
+	if !slices.Equal(next.Components, []model.ComponentID{model.ComponentEngram}) {
+		t.Fatalf("persisted components = %v, want only engram", next.Components)
+	}
+}
+
 func TestSelectionRoundTripPreservesPresenceAndExplicitEmpty(t *testing.T) {
 	tests := []InstallState{
 		{SelectionConfigured: true, Components: []model.ComponentID{model.ComponentSDD}, Skills: []model.SkillID{model.SkillSDDInit}, Preset: model.PresetCustom, SDDMode: model.SDDModeMulti, StrictTDD: true},

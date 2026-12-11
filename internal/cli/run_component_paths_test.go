@@ -104,15 +104,14 @@ func TestNativeReviewPostApplyErrorsRestoreDeduplicatedSnapshot(t *testing.T) {
 			if branch == "install digest" {
 				installStagePlan = func(rt *installRuntime) pipeline.StagePlan {
 					plan := planFor(rt.backupRoot, rt.workspaceDir, rt.state, selection, nil)
-					// Keep the real component outcome: unmapped Kiro deliberately
-					// leaves GGA config absent, which verification must observe.
+					// Keep the real component outcome so verification observes it.
 					for _, step := range originalInstall(rt).Apply {
-						if component, ok := step.(componentApplyStep); ok && component.component == model.ComponentGGA {
+						if component, ok := step.(componentApplyStep); ok && component.component == model.ComponentContext7 {
 							plan.Apply = append(plan.Apply, step)
 							return plan
 						}
 					}
-					t.Fatal("normal install plan has no GGA apply step")
+					t.Fatal("normal install plan has no Context7 apply step")
 					return plan
 				}
 				_, runErr = RunInstall([]string{"--agent", "kiro-ide"}, system.DetectionResult{})
@@ -1755,30 +1754,6 @@ func TestComponentPathsVisualThemesMatchSelectedAdapter(t *testing.T) {
 		{model.AgentOpenCode, []string{filepath.Join(home, ".config", "opencode", "themes", "gentleman.json"), filepath.Join(home, ".config", "opencode", "themes", "gentleman-cute.json")}},
 	} {
 		paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, resolveAdapters([]model.AgentID{tt.agent}), model.ComponentClaudeTheme)
-		if len(paths) != len(tt.want) {
-			t.Fatalf("%q paths = %v, want %v", tt.agent, paths, tt.want)
-		}
-		for i := range tt.want {
-			if paths[i] != tt.want[i] {
-				t.Fatalf("%q paths = %v, want %v", tt.agent, paths, tt.want)
-			}
-		}
-	}
-}
-
-func TestComponentPathsOpenCodeGentleLogoMatchesSelectedAdapter(t *testing.T) {
-	home := t.TempDir()
-	for _, tt := range []struct {
-		agent model.AgentID
-		want  []string
-	}{
-		{model.AgentClaudeCode, []string{}},
-		{model.AgentOpenCode, []string{
-			filepath.Join(home, ".config", "opencode", "tui-plugins", "gentle-logo.tsx"),
-			filepath.Join(home, ".config", "opencode", "tui.json"),
-		}},
-	} {
-		paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, resolveAdapters([]model.AgentID{tt.agent}), model.ComponentOpenCodeGentleLogo)
 		if len(paths) != len(tt.want) {
 			t.Fatalf("%q paths = %v, want %v", tt.agent, paths, tt.want)
 		}

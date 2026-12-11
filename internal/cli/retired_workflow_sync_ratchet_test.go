@@ -5,7 +5,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -58,9 +57,6 @@ func TestFreshSyncWritesNoRetiredWorkflowReferences(t *testing.T) {
 				config := opencodeagent.NewAdapter().GlobalConfigDir(home)
 				writeSDKRangeFile(t, filepath.Join(config, "package.json"), `{"packageManager":"npm@10.8.0"}`)
 				writeSDKRangeFile(t, filepath.Join(config, "node_modules", "@opencode", "plugin", "package.json"), `{"version":"`+tc.version+`"}`)
-				// V2 skips the logo, yet post-sync verification still expects
-				// its files; that separate defect is out of this ratchet's scope.
-				selected = slices.DeleteFunc(slices.Clone(components), func(id model.ComponentID) bool { return id == model.ComponentOpenCodeGentleLogo })
 			}
 			if err := state.Write(home, state.InstallState{
 				InstalledAgents: []string{string(tc.agent)}, SelectionConfigured: true,

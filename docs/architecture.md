@@ -24,18 +24,15 @@ internal/
   backup/                  Config snapshot + restore
   assets/                  Embedded skill files + persona templates
   components/              Per-component install/inject logic
-    engram/  skills/  mcp/  persona/  theme/  permissions/  gga/
+    engram/  skills/  mcp/  persona/  theme/  permissions/
     agentguidance/         Always-installed routing guidance projected into every agent
     agenthooks/            Runtime hook installation independent of optional components
     claudeguard/           Lexical destructive-command guard for the Claude Code yolo permission mode
-    antigravityrules/      Antigravity guidance published as size-capped agy rule files
-    geminimodules/         Gemini CLI guidance published as modules GEMINI.md imports
     telemetryruntime/      Native runtime telemetry event adapters and managed hooks
     reviewassets/          Runtime review contract rendering for each agent
     communitytool/         Community tool install/guidance/config orchestration
     opencodeagents/        OpenCode-compatible agents owned by gentle-ai
     opencodedefault/       OpenCode default_agent ownership and custom agent discovery
-    opencodeplugin/        OpenCode TUI plugin registration/local plugin helpers
     opencoderuntimeplugins/  Names and eligibility of managed OpenCode runtime plugins
     uninstall/             Managed uninstall cleanup service
     legacyassets/          Retired managed paths for snapshots and rollback

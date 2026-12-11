@@ -278,12 +278,21 @@ func (s InstallState) RestoreSelection(selection *model.Selection) {
 	selection.Preset, selection.SDDMode, selection.StrictTDD = s.Preset, "", false
 }
 
-// activeComponents preserves the persisted legacy value for decoding and
-// historical restore while keeping it out of current install/sync selections.
+// retiredComponentIDs are components whose installers were removed. Earlier
+// releases persisted them in state.json, so they stay decodable but are kept out
+// of current selections: sync and install must not fail on a legacy selection.
+var retiredComponentIDs = map[model.ComponentID]struct{}{
+	model.ComponentSDD:     {},
+	"gga":                  {},
+	"opencode-gentle-logo": {},
+}
+
+// activeComponents preserves the persisted legacy values for decoding and
+// historical restore while keeping them out of current install/sync selections.
 func activeComponents(components []model.ComponentID) []model.ComponentID {
 	var active []model.ComponentID
 	for _, component := range components {
-		if component != model.ComponentSDD {
+		if _, retired := retiredComponentIDs[component]; !retired {
 			active = append(active, component)
 		}
 	}

@@ -25,9 +25,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/antigravityrules"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/geminimodules"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/legacyassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencoderuntimeplugins"
@@ -275,24 +272,6 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 	}
 
 	switch adapter.Agent() {
-	case model.AgentAntigravity:
-		// The upgraded binary's sync republishes the staged guidance as agy
-		// rules and retires the sections older releases appended to GEMINI.md.
-		owned, err := antigravityrules.OwnedRulePaths(homeDir)
-		if err != nil {
-			writeBackupDiagnostic(diagnostics, "backup: skipping Antigravity rules: %v", err)
-		}
-		add(owned...)
-		add(presentPaths([]string{antigravityrules.LegacyPromptPath(homeDir)})...)
-	case model.AgentGeminiCLI:
-		// The upgraded binary's sync moves the guidance older releases wrote
-		// into GEMINI.md to the staging file and republishes the modules
-		// GEMINI.md imports.
-		if _, err := geminimodules.OwnedModulePaths(homeDir); err != nil {
-			writeBackupDiagnostic(diagnostics, "backup: Gemini CLI module manifest unreadable: %v", err)
-		}
-		// Owned and to-be-written modules, the manifest, staging and root.
-		add(presentPaths(geminimodules.ManagedPaths(homeDir))...)
 	case model.AgentCodex:
 		// Global Codex sync uses a core plus on-demand modules by default. Plan
 		// every known path, present or not, so rollback removes files created by
@@ -324,10 +303,6 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 		// settings path, which honors an absolute OPENCODE_CONFIG_DIR; the
 		// snapshot must resolve it the same way.
 		add(opencodedefault.OwnershipPath(opencode.EffectiveSettingsPath(homeDir, "")))
-		add(
-			filepath.Join(homeDir, ".config", "opencode", "tui-plugins", "gentle-logo.tsx"),
-			filepath.Join(homeDir, ".config", "opencode", "tui.json"),
-		)
 		// Retirement never enters a prompts directory that is not a real
 		// directory, and removes only prompts that exist.
 		if dir := legacyassets.SharedPromptDir(homeDir); isRealDir(dir) {
@@ -363,10 +338,6 @@ func isRealDir(path string) bool {
 func managedGlobalBackupPaths(homeDir string) []string {
 	return []string{
 		state.Path(homeDir),
-		gga.ConfigPath(homeDir),
-		gga.AgentsTemplatePath(homeDir),
-		gga.RuntimePRModePath(homeDir),
-		gga.RuntimePS1Path(homeDir),
 	}
 }
 
