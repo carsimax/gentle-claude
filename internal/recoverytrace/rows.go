@@ -1112,14 +1112,11 @@ func regenerationRows() []Row {
 		},
 	}
 
-	// Every adapter receives the renamed orchestrator prompt. These new path
-	// names were absent from the captured refs; the former SDD filenames were
-	// published, but their publication evidence cannot be assigned to a rename.
-	// The same test asserts all adapters.
-	adapters := []string{
-		"antigravity", "claude", "codex", "cursor", "gemini", "generic",
-		"hermes", "kimi", "kiro", "opencode", "qwen", "windsurf",
-	}
+	// Every remaining adapter receives the renamed orchestrator prompt. These
+	// new path names were absent from the captured refs; the former SDD
+	// filenames were published, but their publication evidence cannot be
+	// assigned to a rename. The same test asserts all adapters.
+	adapters := []string{"claude", "generic"}
 	for _, adapter := range adapters {
 		rows = append(rows, Row{
 			Path:        "internal/assets/" + adapter + "/orchestrator.md",

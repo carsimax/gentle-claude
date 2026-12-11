@@ -11,8 +11,7 @@ import (
 )
 
 // engramProtocolAssetPath is the single canonical source for every rendered
-// Engram protocol surface (Claude Code full/slim CLAUDE.md sections, Codex
-// model_instructions_file, Codex experimental_compact_prompt_file). See
+// Engram protocol surface (Claude Code full/slim CLAUDE.md sections). See
 // design.md Decision 3.
 const engramProtocolAssetPath = "engram/protocol.md"
 

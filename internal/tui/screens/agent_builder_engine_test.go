@@ -59,3 +59,15 @@ func TestABEngineOptions_IncludesBack(t *testing.T) {
 		t.Errorf("last option = %q, want 'Back'", opts[len(opts)-1])
 	}
 }
+
+func TestRenderABEngine_EmptyEngines_MentionsOnlyClaude(t *testing.T) {
+	out := strings.ToLower(RenderABEngine(nil, 0))
+	for _, retired := range []string{"opencode", "gemini", "codex"} {
+		if strings.Contains(out, retired) {
+			t.Errorf("empty engine screen mentions retired runtime %q:\n%s", retired, out)
+		}
+	}
+	if !strings.Contains(out, "claude") {
+		t.Errorf("empty engine screen does not mention claude:\n%s", out)
+	}
+}

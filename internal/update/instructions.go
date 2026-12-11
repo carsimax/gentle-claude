@@ -59,8 +59,6 @@ func updateHint(tool ToolInfo, profile system.PlatformProfile) string {
 		return gentleAIHint(profile)
 	case "engram":
 		return engramHint(profile)
-	case "opencode-subagent-statusline", "opencode-sdd-engram-manage":
-		return "gentle-ai upgrade updates ~/.config/opencode npm deps, clears this plugin's @latest cache, then requires OpenCode restart/reload"
 	default:
 		return ""
 	}

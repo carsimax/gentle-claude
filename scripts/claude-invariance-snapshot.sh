@@ -118,6 +118,10 @@ run sync --agent claude-code >&2
 #   Normalisation (not an exclusion): the random $TMP prefix is rewritten to <TMP> before hashing,
 #   because .claude.json records the stub engram path ($TMP/bin/engram) as the engram MCP command.
 cd "$FAKE"
+# sha256 of stdin: sha256sum on GNU systems, shasum on macOS/BSD.
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi
+}
 manifest() {
   find . \( -path ./.xdg -o -path ./Library -o -path ./.gentle-ai/backups \) -prune -o \
     \( -type f -o -type l \) \
@@ -127,11 +131,12 @@ manifest() {
       if [ -L "$p" ]; then
         printf 'link  %s  %s\n' "$(readlink "$p")" "$rel"
       else
-        mode="$(stat -f '%Lp' "$p" 2>/dev/null || stat -c '%a' "$p")"
+        # GNU stat first: there `-f` is "filesystem status" and succeeds with unrelated output.
+        mode="$(stat -c '%a' "$p" 2>/dev/null || stat -f '%Lp' "$p")"
         if grep -qF "$TMP" "$p"; then
-          sum="$(LC_ALL=C sed "s#$TMP#<TMP>#g" "$p" | shasum -a 256 | cut -d' ' -f1)"
+          sum="$(LC_ALL=C sed "s#$TMP#<TMP>#g" "$p" | sha256 | cut -d' ' -f1)"
         else
-          sum="$(shasum -a 256 "$p" | cut -d' ' -f1)"   # plain sha256 of the file
+          sum="$(sha256 < "$p" | cut -d' ' -f1)"   # plain sha256 of the file
         fi
         printf '%s  %s  %s\n' "$sum" "$mode" "$rel"
       fi

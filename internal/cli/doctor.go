@@ -40,12 +40,12 @@ const (
 var coreTools = []string{"gentle-ai", "engram"}
 
 // agentToolBinaries maps an agent ID from state.json's InstalledAgents to the
-// CLI binary name exec.LookPath should resolve. An empty string means "no CLI
-// binary to check" — typically IDE-only agents like cursor, windsurf, or
-// antigravity that do not ship a standalone executable on PATH.
+// CLI binary name exec.LookPath should resolve. An empty string would mean "no CLI
+// binary to check" for an agent that ships no standalone executable on PATH;
+// Claude Code is the only supported agent and ships one.
 //
 // Keep this map in sync with the agentID → binary convention used by the
-// adapters under internal/agents/*/adapter.go. Unknown agent IDs are ignored
+// adapter under internal/agents/claude/adapter.go. Unknown agent IDs are ignored
 // by the doctor so legacy or custom state files do not cause spurious
 // failures.
 var agentToolBinaries = map[string]string{

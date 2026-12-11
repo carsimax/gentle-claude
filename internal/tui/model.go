@@ -2061,7 +2061,7 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			// Enter-on-Back matches Esc behavior (INV-2).
 			m.setScreen(ScreenCommunityTools)
 		} else if prev, ok := m.pickerPreviousScreen(); ok {
-			// No OpenCode; step back through the picker slice.
+			// Step back through the picker slice.
 			m.applyPickerEntry(prev)
 		}
 	case ScreenSkillPicker:

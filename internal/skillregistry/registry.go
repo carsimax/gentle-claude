@@ -171,8 +171,8 @@ func EnsureATLIgnored(cwd string) error {
 	if !strings.Contains(existing, "# Local AI runtime state") && !strings.Contains(existing, "# Local Pi runtime state") {
 		header = "# Local AI runtime state\n"
 	}
-	// Atomic write guards against concurrent startup hooks (Codex + OpenCode +
-	// Claude) racing on .gitignore, matching how the registry file is written.
+	// Atomic write guards against concurrent startup hooks (several
+	// Claude sessions) racing on .gitignore, matching how the registry file is written.
 	if _, err := filemerge.WriteFileAtomic(gitignorePath, []byte(existing+prefix+header+atlIgnoreEntry+"\n"), 0o644); err != nil {
 		return fmt.Errorf("write .gitignore: %w", err)
 	}
