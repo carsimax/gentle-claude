@@ -296,13 +296,31 @@ func (s *Service) CompleteUninstall() (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	result, err := s.executePlan(plan, allAgents)
+	// A complete uninstall also drops the retired runtime IDs older installs
+	// recorded, which no adapter owns and no operation touches.
+	result, err := s.executePlan(plan, append(slices.Clone(allAgents), s.retiredInstalledAgents(allAgents)...))
 	if err != nil {
 		return result, err
 	}
 
 	result.ManualActions = append(result.ManualActions, "To completely remove gentle-ai from your system, delete the executable (e.g., rm -f $(which gentle-ai))")
 	return result, nil
+}
+
+// retiredInstalledAgents lists the installed_agents IDs in state.json that no
+// supported adapter owns. An unreadable or missing state lists none.
+func (s *Service) retiredInstalledAgents(supported []model.AgentID) []model.AgentID {
+	current, err := state.Read(s.homeDir)
+	if err != nil {
+		return nil
+	}
+	var retired []model.AgentID
+	for _, id := range current.InstalledAgents {
+		if !slices.Contains(supported, model.AgentID(id)) {
+			retired = append(retired, model.AgentID(id))
+		}
+	}
+	return retired
 }
 
 type plan struct {

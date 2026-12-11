@@ -75,7 +75,7 @@ func TestRetiredSDDAssetInventoryMatchesRegistry(t *testing.T) {
 		}
 	}
 	for _, path := range paths {
-		if !strings.Contains(filepath.Base(path), "sdd-") && !strings.Contains(filepath.ToSlash(path), "/sdd-") && filepath.Base(path) != "openspec-convention.md" {
+		if !strings.Contains(filepath.Base(path), "sdd-") && !strings.Contains(filepath.ToSlash(path), "/sdd-") && filepath.Base(path) != "openspec-convention.md" && filepath.Base(path) != "review-ledger-contract-pi.md" {
 			t.Errorf("inventory lists a non-SDD path %s", path)
 		}
 	}

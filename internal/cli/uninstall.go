@@ -115,6 +115,17 @@ func runUninstallWithInput(args []string, stdout io.Writer, stdin io.Reader) (co
 		// ParseUninstallFlags owns none of its own.
 		return componentuninstall.Result{}, writeHelpRequest(err, stdout)
 	}
+	// Reject a retired runtime before the prompt or any write, with the same
+	// text install and sync use.
+	if !flags.All {
+		agentIDs := make([]model.AgentID, 0, len(flags.Agents))
+		for _, agent := range flags.Agents {
+			agentIDs = append(agentIDs, model.AgentID(agent))
+		}
+		if err := rejectRetiredRuntimes(agentIDs); err != nil {
+			return componentuninstall.Result{}, err
+		}
+	}
 
 	homeDir, err := osUserHomeDir()
 	if err != nil {
