@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/managedownership"
+	"github.com/carsimax/gentle-claude/v5/internal/managedownership"
 )
 
 // OwnershipLedgerFilename identifies the native rendered-agent ownership record.

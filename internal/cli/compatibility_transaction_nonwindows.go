@@ -2,7 +2,7 @@
 
 package cli
 
-import "github.com/gentleman-programming/gentle-ai/v5/internal/model"
+import "github.com/carsimax/gentle-claude/v5/internal/model"
 
 func usesAnchoredCompatibilityTransaction() bool {
 	return false

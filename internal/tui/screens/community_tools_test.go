@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/components/communitytool"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 func TestRenderCommunityToolsShowsCodeGraph(t *testing.T) {

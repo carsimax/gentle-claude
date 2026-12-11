@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mutationjournal"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/managedownership"
+	"github.com/carsimax/gentle-claude/v5/internal/components/mutationjournal"
+	"github.com/carsimax/gentle-claude/v5/internal/managedownership"
 )
 
 // #5256 U1a: the private installer for user-global orchestrator modules,

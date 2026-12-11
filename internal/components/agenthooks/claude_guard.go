@@ -8,9 +8,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // ClaudeGuardCommand is the bare-name form of the PreToolUse hook command of

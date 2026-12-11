@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 )
 
 // Package-level vars for testability (swap in tests via t.Cleanup).

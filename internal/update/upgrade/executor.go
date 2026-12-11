@@ -3,9 +3,9 @@
 // isolated from install, pipeline, planner, and config-sync code paths.
 //
 // Import boundary: this package MUST NOT import:
-//   - github.com/gentleman-programming/gentle-ai/v5/internal/pipeline
-//   - github.com/gentleman-programming/gentle-ai/v5/internal/planner
-//   - github.com/gentleman-programming/gentle-ai/v5/internal/cli
+//   - github.com/carsimax/gentle-claude/v5/internal/pipeline
+//   - github.com/carsimax/gentle-claude/v5/internal/planner
+//   - github.com/carsimax/gentle-claude/v5/internal/cli
 package upgrade
 
 import (
@@ -20,18 +20,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/legacyassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/theme"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/agents/claude"
+	"github.com/carsimax/gentle-claude/v5/internal/assets"
+	"github.com/carsimax/gentle-claude/v5/internal/backup"
+	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
+	"github.com/carsimax/gentle-claude/v5/internal/components/legacyassets"
+	"github.com/carsimax/gentle-claude/v5/internal/components/skills"
+	"github.com/carsimax/gentle-claude/v5/internal/components/theme"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
 )
 
 // Package-level vars for testability — same pattern as internal/update/detect.go.

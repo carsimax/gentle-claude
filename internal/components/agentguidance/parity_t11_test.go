@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
+	"github.com/carsimax/gentle-claude/v5/internal/assets"
 )
 
 // harness-continuity S10 parity: rendered text names the thresholds and guards

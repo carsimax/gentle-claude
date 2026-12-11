@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // #5256 builds an orchestrator core plus on-demand modules from the same

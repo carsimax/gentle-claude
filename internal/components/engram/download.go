@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 )
 
 const (

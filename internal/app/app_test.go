@@ -18,17 +18,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/carsimax/gentle-claude/v5/internal/backup"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/pipeline"
+	"github.com/carsimax/gentle-claude/v5/internal/planner"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/tui"
+	"github.com/carsimax/gentle-claude/v5/internal/tui/screens"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
+	"github.com/carsimax/gentle-claude/v5/internal/update/upgrade"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/screens"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update/upgrade"
 )
 
 func TestClaudeNativeReviewAssignmentsPersistThroughAppStateConversion(t *testing.T) {

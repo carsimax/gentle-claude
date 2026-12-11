@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
+	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // claudeModuleOverheadCeiling bounds, in bytes, what the user-global Claude

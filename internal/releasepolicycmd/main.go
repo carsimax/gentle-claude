@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/releasepolicy"
+	"github.com/carsimax/gentle-claude/v5/internal/releasepolicy"
 )
 
 func main() {

@@ -3,9 +3,9 @@ package tui
 import (
 	"testing"
 
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 // Issue #268: View and optionCount run on every frame and keypress, so they

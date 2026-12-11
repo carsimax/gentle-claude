@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/contracts/review-integration/v2/schemas"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/contracts/review-integration/v2/schemas"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewerprovider"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // reviewReviewerSchema is served verbatim from the admission package. The

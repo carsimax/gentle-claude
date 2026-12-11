@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
+	"github.com/carsimax/gentle-claude/v5/internal/assets"
 )
 
 // reviewStopTransitionCallRegexp extracts every literal reason code passed to

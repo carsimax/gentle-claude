@@ -34,7 +34,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/legacyassets"
+	"github.com/carsimax/gentle-claude/v5/internal/components/legacyassets"
 )
 
 var anchors = []string{"v1.10.0", "v3.7.0", "v4.0.0"}

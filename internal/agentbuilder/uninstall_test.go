@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agentbuilder"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agentbuilder"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 func TestValidateAgentName(t *testing.T) {

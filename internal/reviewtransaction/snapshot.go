@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/pathidentity"
+	"github.com/carsimax/gentle-claude/v5/internal/pathidentity"
 )
 
 type TargetKind string

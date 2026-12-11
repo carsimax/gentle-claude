@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/screens"
+	"github.com/carsimax/gentle-claude/v5/internal/tui/screens"
 )
 
 func TestWelcomeOmitsExternalPluginActions(t *testing.T) {

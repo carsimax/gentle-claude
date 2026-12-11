@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
+	"github.com/carsimax/gentle-claude/v5/internal/backup"
 )
 
 // RestoreManagedBackup restores a managed backup under the roots derived from

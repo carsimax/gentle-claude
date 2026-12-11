@@ -6,10 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/agents/claude"
+	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
 )
 
 // The review contract file is a managed Claude Code asset: removing the

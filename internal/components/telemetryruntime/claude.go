@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
+	"github.com/carsimax/gentle-claude/v5/internal/telemetry"
 )
 
 // SendClaude handles one Claude Code hook in memory and sends at most once.

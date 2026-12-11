@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	componentuninstall "github.com/gentleman-programming/gentle-ai/v5/internal/components/uninstall"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	componentuninstall "github.com/carsimax/gentle-claude/v5/internal/components/uninstall"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 func TestRenderUninstallResultIncludesManualCleanup(t *testing.T) {

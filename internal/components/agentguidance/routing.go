@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/capabilitymanifest"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agents/capabilitymanifest"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // The harness-continuity S4 canon below is the one decision-routing rule every

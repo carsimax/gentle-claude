@@ -61,7 +61,7 @@ when Homebrew is outside PATH.
 
 ```powershell
 # Stable channel: v5.2.0
-go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@v5.2.0
+go install github.com/carsimax/gentle-claude/v5/cmd/gentle-ai@v5.2.0
 ```
 
 Go requires the major-version suffix in the module path for major version 2
@@ -74,7 +74,7 @@ For stable installs, use an exact tag from the [release page](https://github.com
 ### Install the stable channel
 
 ```bash
-go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@v5.2.0
+go install github.com/carsimax/gentle-claude/v5/cmd/gentle-ai@v5.2.0
 gentle-ai version
 ```
 
@@ -92,11 +92,11 @@ Only use `main` when testing changes that are not part of a release yet:
 
 ```bash
 # macOS / Linux
-go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@main
+go install github.com/carsimax/gentle-claude/v5/cmd/gentle-ai@main
 gentle-ai version
 
 # Windows (PowerShell)
-go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@main
+go install github.com/carsimax/gentle-claude/v5/cmd/gentle-ai@main
 gentle-ai version
 ```
 
@@ -122,7 +122,7 @@ curl -fsSL https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/mai
 $env:GENTLE_AI_CHANNEL="beta"; irm https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/scripts/install.ps1 | iex
 ```
 
-> **Go module proxy cache**: `proxy.golang.org` can lag behind new commits on `main` for up to several hours. If manual `go install ...@main` does not update to the newest commit, bypass the cache with `GOPROXY=direct go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@main` (PowerShell: `$env:GOPROXY="direct"; go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@main`).
+> **Go module proxy cache**: `proxy.golang.org` can lag behind new commits on `main` for up to several hours. If manual `go install ...@main` does not update to the newest commit, bypass the cache with `GOPROXY=direct go install github.com/carsimax/gentle-claude/v5/cmd/gentle-ai@main` (PowerShell: `$env:GOPROXY="direct"; go install github.com/carsimax/gentle-claude/v5/cmd/gentle-ai@main`).
 
 The managed install scripts select the latest version for their chosen channel and do not accept arbitrary release pins. Use `go install` with an exact tag when you need a reproducible prerelease or stable version.
 

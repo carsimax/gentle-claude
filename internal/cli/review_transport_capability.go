@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/capabilitymanifest"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agents/capabilitymanifest"
+	"github.com/carsimax/gentle-claude/v5/internal/catalog"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 const reviewImmutableTransportUnsupportedCode = "immutable_review_transport_unsupported"

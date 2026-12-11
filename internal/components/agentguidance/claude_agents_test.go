@@ -1,8 +1,8 @@
 package agentguidance
 
 import (
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/catalog"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // claudeAgents is the catalog narrowed to Claude Code, the only supported

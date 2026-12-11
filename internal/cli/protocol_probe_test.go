@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/testenv"
+	"github.com/carsimax/gentle-claude/v5/internal/agents/claude"
+	"github.com/carsimax/gentle-claude/v5/internal/telemetry"
+	"github.com/carsimax/gentle-claude/v5/internal/testenv"
 )
 
 // telemetryTestSpawnRecorder is the RecordingSpawner installed as

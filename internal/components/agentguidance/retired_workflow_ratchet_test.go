@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
+	"github.com/carsimax/gentle-claude/v5/internal/components/communitytool"
+	"github.com/carsimax/gentle-claude/v5/internal/components/engram"
+	"github.com/carsimax/gentle-claude/v5/internal/components/persona"
+	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // retiredWorkflowReference matches SDD and OpenSpec, both retired in v4.0.0.

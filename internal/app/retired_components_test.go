@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/app"
+	"github.com/carsimax/gentle-claude/v5/internal/app"
 )
 
 func TestRetiredComponentsAreRejected(t *testing.T) {

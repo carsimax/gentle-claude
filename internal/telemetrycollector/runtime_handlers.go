@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
+	"github.com/carsimax/gentle-claude/v5/internal/telemetry"
 )
 
 // Runtime-store modes for Server.RuntimeStore. See its doc comment.

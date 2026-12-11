@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/carsimax/gentle-claude/v5/internal/tui/styles"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
 	"github.com/rivo/uniseg"
 )
 

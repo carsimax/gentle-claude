@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
+	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
 )
 
 // The routing golden pins the exact bytes RenderRouting emits for Claude Code,

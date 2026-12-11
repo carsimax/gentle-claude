@@ -3,9 +3,9 @@ package app
 import (
 	"os"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/backup"
+	"github.com/carsimax/gentle-claude/v5/internal/components/engram"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
 )
 
 // validateIsolationEnv rejects an invalid GENTLE_AI_HOME or

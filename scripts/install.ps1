@@ -29,7 +29,7 @@ $GITHUB_OWNER = "Gentleman-Programming"
 $GITHUB_REPO = "gentle-ai"
 $BINARY_NAME = "gentle-ai"
 $WINDOWS_DISTRIBUTION_HOLD = "Windows binary distribution and Scoop are temporarily unavailable until publicly trusted Authenticode signing is enforced."
-$STABLE_SOURCE_COMMAND = "go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@v5.0.0`nBefore v5.0.0 is published, use the exact Go command in the latest stable release notes: https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
+$STABLE_SOURCE_COMMAND = "go install github.com/carsimax/gentle-claude/v5/cmd/gentle-ai@v5.0.0`nBefore v5.0.0 is published, use the exact Go command in the latest stable release notes: https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
 
 function Write-Info    { param([string]$Message) Write-Host "[info]    $Message" -ForegroundColor Blue }
 function Write-Success { param([string]$Message) Write-Host "[ok]      $Message" -ForegroundColor Green }
@@ -116,9 +116,9 @@ function Install-ViaGo {
     Write-Info "Running: go install $goPackage"
 
     if ($Channel -eq "beta") {
-        Add-GoEnvPattern -Name "GONOSUMDB" -Pattern "github.com/gentleman-programming/gentle-ai/v5"
-        Add-GoEnvPattern -Name "GOPRIVATE" -Pattern "github.com/gentleman-programming/gentle-ai/v5"
-        Add-GoEnvPattern -Name "GONOPROXY" -Pattern "github.com/gentleman-programming/gentle-ai/v5"
+        Add-GoEnvPattern -Name "GONOSUMDB" -Pattern "github.com/carsimax/gentle-claude/v5"
+        Add-GoEnvPattern -Name "GOPRIVATE" -Pattern "github.com/carsimax/gentle-claude/v5"
+        Add-GoEnvPattern -Name "GONOPROXY" -Pattern "github.com/carsimax/gentle-claude/v5"
     }
 
     & go install $goPackage

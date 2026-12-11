@@ -3,7 +3,7 @@ package reviewtransaction
 import (
 	"os"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/fsbusy"
+	"github.com/carsimax/gentle-claude/v5/internal/fsbusy"
 )
 
 // A review-store write can be refused for a moment on Windows while an

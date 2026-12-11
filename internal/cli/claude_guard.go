@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/claudeguard"
+	"github.com/carsimax/gentle-claude/v5/internal/components/claudeguard"
 )
 
 // RunClaudeGuard dispatches `gentle-ai claude-guard <subcommand>`. The

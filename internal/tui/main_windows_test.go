@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/testsupport/windowsrunner"
+	"github.com/carsimax/gentle-claude/v5/internal/testsupport/windowsrunner"
 )
 
 // windowsrunner owns new objects by the user SID and expands the 8.3 temp

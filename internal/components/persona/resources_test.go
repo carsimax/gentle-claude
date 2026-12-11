@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/components/persona"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 func TestResourcePlanOutputStylePaths(t *testing.T) {

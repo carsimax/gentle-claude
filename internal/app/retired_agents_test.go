@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/app"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/app"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
 )
 
 const unsupportedRuntimeText = "unsupported runtime: only claude-code is supported"

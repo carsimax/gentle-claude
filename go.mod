@@ -1,4 +1,4 @@
-module github.com/gentleman-programming/gentle-ai/v5
+module github.com/carsimax/gentle-claude/v5
 
 go 1.25.10
 

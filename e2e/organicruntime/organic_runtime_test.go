@@ -27,7 +27,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewerprovider"
 )
 
 const (

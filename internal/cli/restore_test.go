@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
+	"github.com/carsimax/gentle-claude/v5/internal/backup"
 )
 
 // setupRestoreHome creates a temporary home dir with N backup manifests.

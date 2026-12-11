@@ -10,8 +10,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/telemetryruntime"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
+	"github.com/carsimax/gentle-claude/v5/internal/components/telemetryruntime"
+	"github.com/carsimax/gentle-claude/v5/internal/telemetry"
 )
 
 // Tests inject transport and stdin deadlines. Direct send input keeps

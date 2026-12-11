@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/cli"
+	"github.com/carsimax/gentle-claude/v5/internal/cli"
 )
 
 // commandTimeout bounds every command: the --with-model lane drives

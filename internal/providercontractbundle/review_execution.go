@@ -3,7 +3,7 @@ package providercontractbundle
 import (
 	"fmt"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // reviewExecutionContractFor reports that no runtime has a bundled review

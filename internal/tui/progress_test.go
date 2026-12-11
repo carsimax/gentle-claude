@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
+	"github.com/carsimax/gentle-claude/v5/internal/pipeline"
 )
 
 func TestProgressTerminalStatuses(t *testing.T) {

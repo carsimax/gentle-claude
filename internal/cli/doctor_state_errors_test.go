@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/doctor"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/doctor"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
 )
 
 func TestRunDoctor_StateErrorsPreserveState(t *testing.T) {

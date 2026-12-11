@@ -3,7 +3,7 @@ package persona
 import (
 	"path/filepath"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // OutputStylePaths describes the output-style resources owned for one persona.
