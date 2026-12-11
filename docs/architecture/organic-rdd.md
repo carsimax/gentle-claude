@@ -20,7 +20,7 @@ Receipt-Driven Development (RDD) reviews a finished candidate without taking own
 **The switch is user-owned, and defaults to ON.** RDD is opt-out: unset state
 reports `on` decided by `default`, without persisting a preference. Explicit
 global or clone-local OFF wins. Automation never toggles the mode automatically.
-Use `gentle-ai review mode disable` to opt out; ordinary repository policy
+Use `gentle-claude review mode disable` to opt out; ordinary repository policy
 always governs delivery. Enabling RDD revalidates the current
 candidate instead of resuming stale obligations.
 
@@ -71,7 +71,7 @@ Review completion is evidence about the completed transaction, not delivery auth
 
 ## Runtime boundary
 
-The atomic lifecycle is rendered only for Claude Code. Claude Code's orchestrator carries only the contract title, its entry rule, and an instruction to read `_shared/review-execution-contract.md` from the installed skills directory (`~/.claude/skills/_shared/review-execution-contract.md`) before any review lifecycle command; that file holds the full runtime-bound contract, is written by install and refreshed by `gentle-ai sync` with the native review agents, and is removed with the skills on uninstall. Generic and non-RDD runtime guidance keeps ODD routing and makes no review-transport promise.
+The atomic lifecycle is rendered only for Claude Code. Claude Code's orchestrator carries only the contract title, its entry rule, and an instruction to read `_shared/review-execution-contract.md` from the installed skills directory (`~/.claude/skills/_shared/review-execution-contract.md`) before any review lifecycle command; that file holds the full runtime-bound contract, is written by install and refreshed by `gentle-claude sync` with the native review agents, and is removed with the skills on uninstall. Generic and non-RDD runtime guidance keeps ODD routing and makes no review-transport promise.
 
 ## Historical compatibility
 

@@ -3,7 +3,7 @@
 > [!NOTE]
 > These docs track `main`, which may include unreleased changes. For the latest release, see the [v4.0.0 docs](https://github.com/Gentleman-Programming/gentle-ai/tree/v4.0.0/docs).
 
-Gentle AI sends a small amount of anonymous usage telemetry so the project
+Gentle Claude sends a small amount of anonymous usage telemetry so the project
 knows how many installs stay alive and how the review pipeline gets used,
 without collecting anything about you, your code, your machine, or your
 organization.
@@ -19,7 +19,7 @@ no migration cleanup. Legacy install/heartbeat telemetry below is separate.
 
 ### Command contract
 
-Invoke `gentle-ai telemetry runtime send --json` with one sanitized JSON object on
+Invoke `gentle-claude telemetry runtime send --json` with one sanitized JSON object on
 stdin, at most **16 KiB**. The CLI allows **500 ms to read stdin**, then discards
 incomplete input. Close stdin normally. Launch asynchronously from the tool event
 hook; **do not await the process or network**. Discard command output/errors and
@@ -185,13 +185,13 @@ no checkpoint can unsend HTTP already in flight. No policy lock is introduced.
 ## Automatic Claude Code collection
 
 Claude Code installs asynchronous `Stop` and `SubagentStop` command hooks that
-invoke `gentle-ai telemetry runtime claude --json`. Each hook starts one one-shot
+invoke `gentle-claude telemetry runtime claude --json`. Each hook starts one one-shot
 process; native code checks the existing telemetry policy before reading stdin,
 uses the same 16 KiB/500 ms input bound, and sends at most once with no daemon,
 queue, persistence, retry, or filesystem mutation.
 
 For `SubagentStop`, the documented `agent_type` names the subagent frontmatter.
-Names in Gentle AI's runtime agent-class registry become `built_in` observations.
+Names in Gentle Claude's runtime agent-class registry become `built_in` observations.
 Claude Code's own built-in subagents map by exact, case-sensitive name:
 `general-purpose` to the built-in `worker` class and `Explore` to the built-in
 `explore` class. All other names become `custom`/`unknown` without transmitting
@@ -311,7 +311,7 @@ observations have no durable daily rollup. See [collector operations](telemetry-
 
 ## Read collection policy without side effects
 
-Run `gentle-ai telemetry policy --json` for runtime collection permission,
+Run `gentle-claude telemetry policy --json` for runtime collection permission,
 not a send attempt. Omit `--json` for a concise human-readable answer.
 Unlike `status --json`, which still creates missing state for a stable ID,
 `policy` never creates or repairs state, generates IDs, increments counters,
@@ -348,7 +348,7 @@ Every event carries:
 - a random `install_id` (UUID v4), generated once and stored locally — never
   a machine ID, MAC address, or anything else that could be shared with
   another tool
-- the `gentle-ai` version, `os`, and `arch` (the same values `--version`
+- the `gentle-claude` version, `os`, and `arch` (the same values `--version`
   effectively describes)
 - the agents and components you have installed (e.g. `claude-code`, `engram`;
   a selection persisted before v4.0.0 can still report the legacy `sdd`
@@ -360,7 +360,7 @@ Every event carries:
 
 Nothing else. In particular: no paths, repository names, usernames,
 hostnames, prompts, diffs, source code, or IP addresses. The collector does
-not store the client IP address either. Run `gentle-ai telemetry preview` at
+not store the client IP address either. Run `gentle-claude telemetry preview` at
 any time to see the exact bytes that would be sent next — that command never
 sends anything.
 
@@ -370,18 +370,18 @@ The full JSON contract lives at
 ## When it is sent
 
 The very first time `install`, `update`, or `sync` ever completes on a fresh
-installation, gentle-ai does exactly one thing: it prints this line to
+installation, gentle-claude does exactly one thing: it prints this line to
 stderr, synchronously, in that same command —
 
 ```text
-Gentle AI sends anonymous usage metrics (version, OS, agents, counters) and may send anonymous runtime usage from the supported Claude Code integration (public model, effort, agent class, available token usage, timing, error categories); runtime usage is never stored locally; run gentle-ai telemetry disable to opt out.
+Gentle Claude sends anonymous usage metrics (version, OS, agents, counters) and may send anonymous runtime usage from the supported Claude Code integration (public model, effort, agent class, available token usage, timing, error categories); runtime usage is never stored locally; run gentle-claude telemetry disable to opt out.
 ```
 
 — and stores a locally generated `install_id`. **Nothing is sent on that
 first run.** The first actual `install` event is only sent starting from the
 *next* trigger: the following `install`/`update`/`sync`, or the 24-hour
 heartbeat window, whichever comes first. This means if you run
-`gentle-ai telemetry disable` before that next run, nothing was ever sent
+`gentle-claude telemetry disable` before that next run, nothing was ever sent
 about your installation.
 
 That notice line is printed exactly once, ever, per installation — every
@@ -397,7 +397,7 @@ A review's outcome (approved, one bounded correction, or escalated) increments i
 first, and only then opportunistically check whether a heartbeat is due —
 the same 24-hour limit and failure backoff apply, so this adds at most one
 send per day even for a host that finishes many reviews in a
-row. This is what lets a host that drives gentle-ai only
+row. This is what lets a host that drives gentle-claude only
 through `review ...` and never through
 `install`/`update`/`sync`, still send a heartbeat.
 
@@ -412,19 +412,19 @@ Telemetry respects, in this order:
 3. `CI` or `GITHUB_ACTIONS` set to anything but empty, `0`, or `false` (most CI providers export one of them)
 
 Legacy install/heartbeat builds without a release identity (`gentle-ai --version` reporting `dev` or `0.0.0-dev`, which is what a plain `go build` or a test harness produces) never send those events or write their telemetry state; the legacy collector refuses such versions too. Pseudo-versions from `go install ...@main` carry a commit stamp and count as real installs. Runtime observations carry no version and use the existing enrolled policy checks above.
-4. `gentle-ai telemetry disable`
+4. `gentle-claude telemetry disable`
 
 Any one of these disables sending; nothing else needs to change. Re-enable a
-local opt-out with `gentle-ai telemetry enable`.
+local opt-out with `gentle-claude telemetry enable`.
 
 ## Commands
 
 ```
-gentle-ai telemetry status [--json]
-gentle-ai telemetry enable
-gentle-ai telemetry disable
-gentle-ai telemetry preview [--json]
-gentle-ai telemetry trigger [--json]
+gentle-claude telemetry status [--json]
+gentle-claude telemetry enable
+gentle-claude telemetry disable
+gentle-claude telemetry preview [--json]
+gentle-claude telemetry trigger [--json]
 ```
 
 - `status` reports whether sending is enabled and which of the sources above
@@ -433,13 +433,13 @@ gentle-ai telemetry trigger [--json]
   history, or the counters. It also reports `last_failure_at` and, while a
   failed send is still in its 6-hour backoff window, `backoff_until`.
 - `enable` / `disable` set the local opt-out persisted next to the rest of
-  gentle-ai's state.
+  gentle-claude's state.
 - `preview` prints the exact event that would be sent next, without sending
   it.
 - `trigger` is the host entry point: it runs exactly the same opportunistic
   check `install`/`update`/`sync` already run internally (enrollment,
   install-once, the 24-hour heartbeat limit, the failure backoff, and every
-  kill switch all apply). A host that only ever drives gentle-ai through
+  kill switch all apply). A host that only ever drives gentle-claude through
   `review ...` can call this
   once per session to still get a heartbeat instead of never sending one.
   Finishing a native review already

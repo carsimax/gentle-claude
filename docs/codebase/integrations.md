@@ -5,7 +5,7 @@
 
 [Back to Codebase Guide](../CODEBASE-GUIDE.md)
 
-Gentle-AI integration code should stay thin: adapters describe where and how an agent accepts configuration; components decide what managed content to inject.
+Gentle Claude integration code should stay thin: adapters describe where and how an agent accepts configuration; components decide what managed content to inject.
 
 ## Agent integration map
 
@@ -34,7 +34,7 @@ Gentle-AI integration code should stay thin: adapters describe where and how an 
 
 Community tools are integrated through one path:
 
-| Path | Gentle-AI owns | Runtime owner |
+| Path | Gentle Claude owns | Runtime owner |
 |---|---|---|
 | `internal/components/communitytool/` | Installation orchestration plus managed guidance/config/MCP reconciliation, such as CodeGraph setup and guidance. | The external tool runtime. |
 

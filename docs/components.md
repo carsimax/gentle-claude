@@ -20,7 +20,7 @@
 
 ODD (Organic Driven Development) is shared routing guidance, not a separate component to install. It is the only implementation workflow for direct and delegated work. See [ODD and recovery](usage.md#organic-driven-development-odd).
 
-> **Since v4.0.0:** the SDD (Spec-Driven Development) component and its `sdd-*` skills are retired in favor of ODD. A legacy `sdd` selection persisted in state is still read, but install and sync no longer write its assets. A global install or sync also removes the native `sdd-*` sub-agents earlier releases rendered for Claude Code, proven by comparing each file with every released template; edited files are preserved and reported as manual actions. Install and sync also remove the retired `sdd-*` skills, the shared `_shared/sdd-*.md` and `_shared/openspec-convention.md` references, the `/sdd-*` and `/gentle-sdd-*` slash commands, and the Claude Code `PreToolUse` hook that runs the removed `gentle-ai sdd-preflight-hook` command, each only when it matches what a release wrote. A workspace-scoped sync handles the workspace copies. An edited SDD skill keeps its whole directory and the shared SDD references it reads. A skills, skill, or `_shared` directory that is a symlink is never entered, and Claude Code settings that are a symlink or not strict JSON are never rewritten; both are reported with the exact file or hook to remove. Claude Code's `_shared/sdd-orchestrator-workflow.md` was rendered per installation: it is removed when it matches what a release's own writer renders with no model assignments or with one of that release's model presets, and kept and reported otherwise, for example when it carries model assignments you customized. A workspace-scoped sync removes the v3.7.0 SDD orchestrator block from the project prompt files. Only one block whose markers each fill a line is removed; a file with an unmatched, repeated, or nested marker is kept unchanged and reported. Prompt files that are symlinks are never rewritten and are reported. Removed files are captured in the sync backup.
+> **Since v4.0.0:** the SDD (Spec-Driven Development) component and its `sdd-*` skills are retired in favor of ODD. A legacy `sdd` selection persisted in state is still read, but install and sync no longer write its assets. A global install or sync also removes the native `sdd-*` sub-agents earlier releases rendered for Claude Code, proven by comparing each file with every released template; edited files are preserved and reported as manual actions. Install and sync also remove the retired `sdd-*` skills, the shared `_shared/sdd-*.md` and `_shared/openspec-convention.md` references, the `/sdd-*` and `/gentle-sdd-*` slash commands, and the Claude Code `PreToolUse` hook that runs the removed `gentle-claude sdd-preflight-hook` command, each only when it matches what a release wrote. A workspace-scoped sync handles the workspace copies. An edited SDD skill keeps its whole directory and the shared SDD references it reads. A skills, skill, or `_shared` directory that is a symlink is never entered, and Claude Code settings that are a symlink or not strict JSON are never rewritten; both are reported with the exact file or hook to remove. Claude Code's `_shared/sdd-orchestrator-workflow.md` was rendered per installation: it is removed when it matches what a release's own writer renders with no model assignments or with one of that release's model presets, and kept and reported otherwise, for example when it carries model assignments you customized. A workspace-scoped sync removes the v3.7.0 SDD orchestrator block from the project prompt files. Only one block whose markers each fill a line is removed; a file with an unmatched, repeated, or nested marker is kept unchanged and reported. Prompt files that are symlinks are never rewritten and are reported. Removed files are captured in the sync backup.
 
 ## Claude Code permission customization
 
@@ -30,7 +30,7 @@ list, including its order and an explicit empty list (`[]`), without appending
 managed defaults. Other permission settings retain their existing merge behavior.
 
 Edit `~/.claude/settings.json` to customize the deny list. Remove the `deny` key
-and rerun `gentle-ai install --agent claude-code --component permissions` to restore
+and rerun `gentle-claude install --agent claude-code --component permissions` to restore
 the current default list. An empty list disables these default deny guardrails;
 it does not request a reset.
 
@@ -45,14 +45,14 @@ Explicit `--persona` and `--skill` / `--skills` options require their consumer
 component in the resolved install plan: `persona` and `skills`, respectively.
 An orphaned modifier is rejected before self-update or any install files or state
 are written, including with `--dry-run`. The validated plan is reused for execution.
-The diagnostic names `gentle-ai install` as the continuation. Rerun it with the
+The diagnostic names `gentle-claude install` as the continuation. Rerun it with the
 required `--component` added to your existing component list, or remove the
 modifier. Keep your other agents and flags unchanged; components are not added
 automatically.
 
 ```bash
-gentle-ai install --agent claude-code --component theme,persona --persona neutral --dry-run
-gentle-ai install --agent claude-code --component skills --skill go-testing --dry-run
+gentle-claude install --agent claude-code --component theme,persona --persona neutral --dry-run
+gentle-claude install --agent claude-code --component skills --skill go-testing --dry-run
 ```
 
 Implicit defaults do not require additional components. `--persona custom` remains
@@ -64,7 +64,7 @@ ignoring an explicit modifier now fail with a diagnostic and a nonzero exit code
 
 ## Context7 sync behavior
 
-Install and sync add the agent-specific Context7 default when its server entry is absent. Existing entries are migrated only if the complete parsed entry exactly matches a known default written by a released gentle-ai version, such as the legacy unpinned or pinned `2.2.5` npx launcher. Key order and whitespace do not matter; extra or changed fields do. Custom commands, arguments, environment, URLs, headers, and different version pins (including `4.2.0` or `@latest`) are preserved untouched. Remove a customized entry explicitly to install the current default again.
+Install and sync add the agent-specific Context7 default when its server entry is absent. Existing entries are migrated only if the complete parsed entry exactly matches a known default written by a released gentle-claude version, such as the legacy unpinned or pinned `2.2.5` npx launcher. Key order and whitespace do not matter; extra or changed fields do. Custom commands, arguments, environment, URLs, headers, and different version pins (including `4.2.0` or `@latest`) are preserved untouched. Remove a customized entry explicitly to install the current default again.
 
 Claude Code cleans up an inert legacy `settings.json` entry only when it exactly matches a released managed default; customized entries are left alone.
 
@@ -86,7 +86,7 @@ Community Tools are opt-in and are not included by presets or automatic detectio
 
 For project initialization, the explicit agent working directory is the target—not an enclosing Git repository. Check its local `.git` (directory or worktree file) and `.codegraph/` first. Ancestor Git-root discovery is only appropriate for an already-selected existing repository.
 
-`gentle-ai codegraph init --cwd <project-root>` requires that target to be a Git root and rejects unsafe locations. For a new nested project without local Git, initialize Git there first (`git -C <project-root> init`) as part of the requested project setup, then retry CodeGraph initialization at the same target. Do not substitute the parent repository or initialize Git merely to answer a codebase question.
+`gentle-claude codegraph init --cwd <project-root>` requires that target to be a Git root and rejects unsafe locations. For a new nested project without local Git, initialize Git there first (`git -C <project-root> init`) as part of the requested project setup, then retry CodeGraph initialization at the same target. Do not substitute the parent repository or initialize Git merely to answer a codebase question.
 
 After each successful initialization, including one over an existing index, the command appends `.codegraph/` once to the worktree's local exclude file (`git rev-parse --git-path info/exclude`, shared by linked worktrees). CodeGraph's own `.codegraph/.gitignore` un-ignores itself, so without this the index directory would show up as untracked and leak into agents' diffs. Tracked files and `.gitignore` are never edited. When Git is unavailable or the target is not a Git work tree, the command prints a warning to stderr and initialization still succeeds.
 
@@ -94,7 +94,7 @@ After each successful initialization, including one over an existing index, the 
 
 ## Skills
 
-### Included Skills (installed by gentle-ai)
+### Included Skills (installed by gentle-claude)
 
 Skill files organized by category, embedded in the binary and injected into your agent's configuration:
 
@@ -120,7 +120,7 @@ Skill files organized by category, embedded in the binary and injected into your
 | Work Unit Commits | `work-unit-commits` | Split implementation into reviewable work units |
 | RDD Defect Workflow | `rdd-defect-workflow` | Guide receipt-driven defect work with truthful evidence and authority boundaries |
 
-Of these, `go-testing`, `skill-creator`, `skill-improver`, `skill-registry`, `chained-pr`, `cognitive-doc-design` and `work-unit-commits` are installed by default with both the `full-gentleman` (Dev Stack + Polish) and `ecosystem-only` (Dev Stack) presets. `branch-pr`, `issue-creation`, `comment-writer` and `rdd-defect-workflow` are opt-in collaboration/workflow skills: they remain selectable with an explicit `--skills <id>`, but no default preset installs them. The portable contribution skills follow the destination repository's policy; installing them does not require an issue before every PR, Gentle AI labels, naming regexes or YAML forms in unrelated projects. Gentle AI's own repository-specific contribution skill still enforces this repository's rules.
+Of these, `go-testing`, `skill-creator`, `skill-improver`, `skill-registry`, `chained-pr`, `cognitive-doc-design` and `work-unit-commits` are installed by default with both the `full-gentleman` (Dev Stack + Polish) and `ecosystem-only` (Dev Stack) presets. `branch-pr`, `issue-creation`, `comment-writer` and `rdd-defect-workflow` are opt-in collaboration/workflow skills: they remain selectable with an explicit `--skills <id>`, but no default preset installs them. The portable contribution skills follow the destination repository's policy; installing them does not require an issue before every PR, Gentle Claude labels, naming regexes or YAML forms in unrelated projects. Gentle Claude's own repository-specific contribution skill still enforces this repository's rules.
 
 ### Coding Skills (separate repository)
 

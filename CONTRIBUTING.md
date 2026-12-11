@@ -1,6 +1,6 @@
-# Contributing to Gentle AI™
+# Contributing to Gentle Claude™
 
-Thank you for your interest in contributing to **Gentle AI** (`gentle-ai`) — a Go CLI/TUI ecosystem configurator for AI coding agents.
+Thank you for your interest in contributing to **Gentle Claude** (`gentle-claude`) — a Go CLI/TUI ecosystem configurator for AI coding agents.
 
 Before you dive in, please read this guide fully. We have a structured workflow to keep the project organized and maintainable.
 
@@ -129,14 +129,14 @@ All mutations delegate to [canonical issue-creation](internal/assets/skills/issu
 
 ```bash
 git clone https://github.com/Gentleman-Programming/gentle-ai.git
-cd gentle-ai
-go build -o gentle-ai ./cmd/gentle-ai
+cd gentle-claude
+go build -o gentle-claude ./cmd/gentle-claude
 ```
 
 ### Run Locally
 
 ```bash
-./gentle-ai
+./gentle-claude
 ```
 
 ---
@@ -177,13 +177,13 @@ chmod +x docker-test.sh
 
 ### Running the Cross-Lane Battery
 
-The cross-lane battery ([`scripts/cross-lane-battery.sh`](scripts/cross-lane-battery.sh), implemented in [`scripts/crosslane/`](scripts/crosslane/)) is a local, out-of-CI regression net. It drives one real `gentle-ai` binary end to end across the Claude Code review integration boundary. It is deliberately not wired into CI.
+The cross-lane battery ([`scripts/cross-lane-battery.sh`](scripts/cross-lane-battery.sh), implemented in [`scripts/crosslane/`](scripts/crosslane/)) is a local, out-of-CI regression net. It drives one real `gentle-claude` binary end to end across the Claude Code review integration boundary. It is deliberately not wired into CI.
 
 Build a binary first, then run the battery:
 
 ```bash
-go build -o /tmp/gentle-ai ./cmd/gentle-ai
-./scripts/cross-lane-battery.sh --binary /tmp/gentle-ai [--keep-work]
+go build -o /tmp/gentle-claude ./cmd/gentle-claude
+./scripts/cross-lane-battery.sh --binary /tmp/gentle-claude [--keep-work]
 ```
 
 | Lane | What it covers |

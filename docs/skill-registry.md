@@ -9,7 +9,7 @@ The shared skill registry is a project-local **disk** index of skill names, desc
 
 ## When To Use It
 
-Use `gentle-ai skill-registry refresh` after you add, remove, rename, or move skills. Normal installs wire this refresh into startup hooks for Claude Code.
+Use `gentle-claude skill-registry refresh` after you add, remove, rename, or move skills. Normal installs wire this refresh into startup hooks for Claude Code.
 
 ## Runtime Flow
 
@@ -35,7 +35,7 @@ Subagent executes with original skill intent preserved
 ## Refresh Flow
 
 ```text
-gentle-ai skill-registry refresh
+gentle-claude skill-registry refresh
    │
    ├─ Scan project skill roots first
    │     skills/, .claude/skills/, ...
@@ -106,7 +106,7 @@ Audits each indexed SKILL.md against docs/skill-style-guide.md
    └─ Apply mode: safely refactor skills and preserve intent
    │
    ▼
-Run gentle-ai skill-registry refresh again
+Run gentle-claude skill-registry refresh again
 ```
 
 ## Why Not Compact Rules?
@@ -133,8 +133,8 @@ prints it instead of writing `.atl/skill-registry.md`, the cache, or
 `.gitignore`.
 
 ```bash
-gentle-ai skill-registry list          # name<TAB>scope<TAB>path
-gentle-ai skill-registry list --json   # machine-readable, includes descriptions
+gentle-claude skill-registry list          # name<TAB>scope<TAB>path
+gentle-claude skill-registry list --json   # machine-readable, includes descriptions
 ```
 
 ## Refresh and compatibility
@@ -144,7 +144,7 @@ Every refresh rescans disk and compares the exact rendered bytes, including with
 ## Quick Check
 
 ```bash
-gentle-ai skill-registry refresh --force
+gentle-claude skill-registry refresh --force
 ```
 
 Open `.atl/skill-registry.md` and verify each row has a useful description and a real `SKILL.md` path.

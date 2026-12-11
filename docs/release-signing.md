@@ -3,7 +3,7 @@
 > [!NOTE]
 > These docs track `main`, which may include unreleased changes. For the latest release, see the [v4.0.0 docs](https://github.com/Gentleman-Programming/gentle-ai/tree/v4.0.0/docs).
 
-Gentle AI™ releases only when the protected `release` environment provides a real Minisign credential whose public key matches the trust anchors embedded in the binary. An unset, malformed, placeholder, or isolated test key stops both the updater and release workflow.
+Gentle Claude™ releases only when the protected `release` environment provides a real Minisign credential whose public key matches the trust anchors embedded in the binary. An unset, malformed, placeholder, or isolated test key stops both the updater and release workflow.
 
 ## User verification
 
@@ -51,7 +51,7 @@ The workflow validates the complete repository-variable value, exports a separat
 github.com/carsimax/gentle-claude/v5/internal/update/upgrade.releaseMinisignPublicKeys
 ```
 
-Source/test builds retain `UNSET`; their binary downloader refuses network replacement. On Linux/macOS, `gentle-ai upgrade` routes these source builds through `go install` when Go is on `PATH` and a Go import path is declared, pinned to the exact target release with the normal Go checksum database settings. Without those prerequisites, it prints a manual source-install command before creating backups or changing files. Run `gentle-ai sync` after a manual binary update. There is no grace version or unsigned binary fallback; empty/malformed configured keys and failed signatures never trigger a Go fallback.
+Source/test builds retain `UNSET`; their binary downloader refuses network replacement. On Linux/macOS, `gentle-claude upgrade` routes these source builds through `go install` when Go is on `PATH` and a Go import path is declared, pinned to the exact target release with the normal Go checksum database settings. Without those prerequisites, it prints a manual source-install command before creating backups or changing files. Run `gentle-claude sync` after a manual binary update. There is no grace version or unsigned binary fallback; empty/malformed configured keys and failed signatures never trigger a Go fallback.
 
 The updater caps a release archive at **128 MiB**. It rejects both oversized `Content-Length` declarations and chunked or otherwise unknown-length responses that cross the same ceiling, deleting partial downloads without changing the installed binary.
 
@@ -78,7 +78,7 @@ If a key may be compromised, stop releases. Do not silently replace a trust anch
 Every release note that tells users to replace or upgrade the binary must include this step:
 
 ```bash
-gentle-ai sync
+gentle-claude sync
 ```
 
 Never publish binary-only upgrade guidance. Managed reviewer and runtime assets are version-bound to the binary, and review lifecycle operations fail closed until sync repairs missing or mismatched writer provenance.

@@ -8,7 +8,7 @@ Use non-interactive mode for CI, scripts, or reproducible local setup.
 ## Command
 
 ```bash
-go run ./cmd/gentle-ai install [flags]
+go run ./cmd/gentle-claude install [flags]
 ```
 
 ## Supported flags
@@ -22,7 +22,7 @@ go run ./cmd/gentle-ai install [flags]
 - `--channel`: `stable` (default), `beta`, or `nightly` (alias for `beta`).
 - `--dry-run`: render plan without executing.
 
-`gentle-ai sync` accepts the same `--scope` flag and env var. See [Usage](usage.md#cli-flags-sync).
+`gentle-claude sync` accepts the same `--scope` flag and env var. See [Usage](usage.md#cli-flags-sync).
 
 ## Environment variables
 
@@ -51,7 +51,7 @@ The `--dry-run` output includes a `Platform decision` line showing `os`, `distro
 macOS (or any supported platform — same flags, platform is auto-detected):
 
 ```bash
-go run ./cmd/gentle-ai install \
+go run ./cmd/gentle-claude install \
   --agent claude-code \
   --component engram,skills \
   --skill go-testing \

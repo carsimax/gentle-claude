@@ -1,21 +1,21 @@
 # Claude Code permission modes
 
-Gentle AI configures Claude Code permissions in one of three modes. The mode is a
+Gentle Claude configures Claude Code permissions in one of three modes. The mode is a
 global setting written to `~/.claude/settings.json`; it is not per session or per
 project.
 
 | Mode | What it does |
 | --- | --- |
-| `super-yolo` (default) | `defaultMode: bypassPermissions` plus the Gentle AI deny list (catastrophic `rm`, `.env`, SSH, cloud credentials, keychains, `*.pem`, `*.key`, `secrets/`). This is the behavior of every earlier release; existing installs see no change. |
-| `yolo` | Everything in `super-yolo`, plus a `PreToolUse` hook (matcher `Bash`) that runs `gentle-ai claude-guard pre-tool-use` and asks or denies recognized destructive commands. |
-| `chuck-norris` | `bypassPermissions` with none of the Gentle AI deny entries and no guard hook. Entries you added yourself stay. |
+| `super-yolo` (default) | `defaultMode: bypassPermissions` plus the Gentle Claude deny list (catastrophic `rm`, `.env`, SSH, cloud credentials, keychains, `*.pem`, `*.key`, `secrets/`). This is the behavior of every earlier release; existing installs see no change. |
+| `yolo` | Everything in `super-yolo`, plus a `PreToolUse` hook (matcher `Bash`) that runs `gentle-claude claude-guard pre-tool-use` and asks or denies recognized destructive commands. |
+| `chuck-norris` | `bypassPermissions` with none of the Gentle Claude deny entries and no guard hook. Entries you added yourself stay. |
 
 ## Choosing a mode
 
 ```bash
-gentle-ai install --permission-mode yolo
-gentle-ai sync --permission-mode chuck-norris
-gentle-ai sync                       # keeps the saved mode
+gentle-claude install --permission-mode yolo
+gentle-claude sync --permission-mode chuck-norris
+gentle-claude sync                       # keeps the saved mode
 ```
 
 An explicit `--permission-mode` applies the permissions component for that run
@@ -25,10 +25,10 @@ default and is not stored. Invalid values are rejected before any file is writte
 
 Switching modes:
 
-- Leaving `chuck-norris` re-adds the missing Gentle AI deny entries (union, no
+- Leaving `chuck-norris` re-adds the missing Gentle Claude deny entries (union, no
   duplicates; your own entries are kept).
 - Anything other than `yolo` removes exactly the guard hook entry and keeps every
-  other hook. `gentle-ai uninstall` also removes it.
+  other hook. `gentle-claude uninstall` also removes it.
 
 ## What the `yolo` guard decides
 
@@ -57,7 +57,7 @@ compound command wins over an ask.
 
 ## The hook's binary path
 
-When `gentle-ai sync` or `install` adds the `yolo` hook, it records the absolute path of the gentle-ai binary (the one found on `PATH`, else the running executable), single-quoted for the shell when it contains anything beyond letters, digits and `_./+@%:,=-`. A bare name would silently stop guarding whenever the hook shell's `PATH` lacks gentle-ai. Running sync again replaces an older bare-name or other-path entry with exactly one entry for the current path. If you move or remove the binary, the guard is disabled silently, because Claude Code treats a failing hook as non-blocking; re-run `gentle-ai sync` after moving it. Only a command that is exactly `<gentle-ai binary> claude-guard pre-tool-use` is managed; wrappers such as `env` or `nice`, other binaries and extra arguments are treated as your own hooks and are never touched.
+When `gentle-claude sync` or `install` adds the `yolo` hook, it records the absolute path of the gentle-claude binary (the one found on `PATH`, else the running executable), single-quoted for the shell when it contains anything beyond letters, digits and `_./+@%:,=-`. A bare name would silently stop guarding whenever the hook shell's `PATH` lacks gentle-claude. Running sync again replaces an older bare-name or other-path entry with exactly one entry for the current path. If you move or remove the binary, the guard is disabled silently, because Claude Code treats a failing hook as non-blocking; re-run `gentle-claude sync` after moving it. Only a command that is exactly `<gentle-claude binary> claude-guard pre-tool-use` is managed; wrappers such as `env` or `nice`, other binaries and extra arguments are treated as your own hooks and are never touched.
 
 ## Limits
 
