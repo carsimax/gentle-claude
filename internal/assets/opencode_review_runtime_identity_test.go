@@ -49,7 +49,7 @@ func TestShippedOpenCodeAssetsDeclareTheOpenCodeRuntime(t *testing.T) {
 // receives, with the runtime identity bound exactly as the renderers bind it.
 func renderedRuntimeGuidance(t *testing.T, agent model.AgentID) map[string]string {
 	t.Helper()
-	orchestrator, err := agentguidance.RenderOrchestratorWithSource(agent, reviewassets.ReviewExecutionContractFor, "")
+	orchestrator, err := agentguidance.RenderOrchestratorWithSource(agent, reviewassets.ReviewExecutionContractFor)
 	if err != nil {
 		t.Fatal(err)
 	}

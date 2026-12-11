@@ -45,23 +45,23 @@ func providerDefectCarriers(t *testing.T) []model.AgentID {
 	t.Helper()
 	var carriers []model.AgentID
 	for _, agent := range claudeAgents() {
-		for _, capability := range []string{""} {
-			rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor, capability)
+		{
+			rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor)
 			if err != nil {
-				t.Fatalf("RenderOrchestratorWithSource(%q, %q) error = %v", agent.ID, capability, err)
+				t.Fatalf("RenderOrchestratorWithSource(%q) error = %v", agent.ID, err)
 			}
 			if !strings.Contains(rendered, providerDefectHeading) {
 				continue
 			}
 			for _, want := range providerDefectStub {
 				if !strings.Contains(rendered, want) {
-					t.Errorf("%s/%q provider-defect stub is missing %q", agent.ID, capability, want)
+					t.Errorf("%s provider-defect stub is missing %q", agent.ID, want)
 				}
 			}
 			// The workflow body is loaded on demand, never restated inline.
 			for _, body := range []string{"report_and_continue", "complete a definitive lookup", "final privacy scan", "declined_this_candidate"} {
 				if strings.Contains(rendered, body) {
-					t.Errorf("%s/%q orchestrator still carries the provider-defect workflow body %q", agent.ID, capability, body)
+					t.Errorf("%s orchestrator still carries the provider-defect workflow body %q", agent.ID, body)
 				}
 			}
 			if !slices.Contains(carriers, agent.ID) {

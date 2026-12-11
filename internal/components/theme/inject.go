@@ -61,20 +61,6 @@ func Inject(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
 	return injectSettings(agents.JSONSettingsPath(homeDir, adapter), themeOverlayJSON)
 }
 
-// InjectAtPath writes the theme to a caller-selected settings file, refusing
-// symlinked, non-regular or locked files.
-//
-// TODO(claude-only C3 wave 3): remove after consumers (OpenCode-only caller).
-func InjectAtPath(settingsPath string) (InjectionResult, error) {
-	if settingsPath == "" {
-		return InjectionResult{}, nil
-	}
-	if err := filemerge.RefuseLockedSettingsFile(settingsPath); err != nil {
-		return InjectionResult{}, err
-	}
-	return injectSettings(settingsPath, themeOverlayJSON)
-}
-
 func injectSettings(settingsPath string, overlay []byte) (InjectionResult, error) {
 	if settingsPath == "" {
 		return InjectionResult{}, nil

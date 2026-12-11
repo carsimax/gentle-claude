@@ -85,9 +85,7 @@ var sharedOrchestratorSectionPlaceholder = regexp.MustCompile(`\{\{GENTLE_AI_ODD
 
 // RenderOrchestratorWithSource is RenderOrchestrator with an explicit review
 // contract source, which takes precedence over the package-level fallback.
-// capability is ignored: Claude Code has no generic small-model variant.
-// TODO(claude-only C3 wave 3): drop the parameter after consumers.
-func RenderOrchestratorWithSource(agent model.AgentID, source ReviewContractSource, capability string) (string, error) {
+func RenderOrchestratorWithSource(agent model.AgentID, source ReviewContractSource) (string, error) {
 	return renderOrchestrator(agent, source, false)
 }
 

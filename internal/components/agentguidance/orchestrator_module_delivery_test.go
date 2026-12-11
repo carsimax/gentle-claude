@@ -196,7 +196,7 @@ func TestClaudeModuleDeliveryLeavesDefaultAndOtherAgentsMonolithic(t *testing.T)
 	if err != nil || !reflect.DeepEqual(result.Files, []string{corePath}) {
 		t.Fatalf("default inject = %+v, %v; want only %s", result, err, corePath)
 	}
-	public, err := RenderOrchestratorWithSource(model.AgentClaudeCode, fakeModuleContract, "")
+	public, err := RenderOrchestratorWithSource(model.AgentClaudeCode, fakeModuleContract)
 	if err != nil {
 		t.Fatal(err)
 	}

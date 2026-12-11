@@ -263,15 +263,6 @@ func CodeGraphManagedPaths(homeDir string) []string {
 	return managed
 }
 
-// TODO(claude-only C3 wave 3): remove after consumers (internal/cli/sync.go).
-// OpenCode wiring is no longer supported; reconciliation is never needed.
-func NeedsOpenCodeCodeGraphReconcile(homeDir string) bool { return false }
-
-// TODO(claude-only C3 wave 3): remove after consumers (internal/cli/sync.go).
-func ReconcileOpenCodeCodeGraph(homeDir string, runner Runner) (GuidanceInjectionResult, error) {
-	return GuidanceInjectionResult{}, nil
-}
-
 func injectCodeGraphGuidanceForAgent(homeDir string, adapter agents.Adapter) (string, bool, error) {
 	promptPath := adapter.SystemPromptFile(homeDir)
 	if strings.TrimSpace(promptPath) == "" {

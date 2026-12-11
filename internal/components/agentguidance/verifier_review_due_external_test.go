@@ -67,12 +67,12 @@ func TestVerifierReviewDueCarriers(t *testing.T) {
 				t.Fatal(err)
 			}
 			snapshots["routing/"+string(a.ID)] = route
-			for _, capability := range []string{"capable"} {
-				body, err := agentguidance.RenderOrchestratorWithSource(a.ID, reviewassets.ReviewExecutionContractFor, capability)
+			{
+				body, err := agentguidance.RenderOrchestratorWithSource(a.ID, reviewassets.ReviewExecutionContractFor)
 				if err != nil {
 					t.Fatal(err)
 				}
-				snapshots["orchestrator/"+string(a.ID)+"/"+capability] = body
+				snapshots["orchestrator/"+string(a.ID)+"/capable"] = body
 			}
 			for _, modules := range []bool{false, true} {
 				if modules && a.ID != model.AgentClaudeCode {

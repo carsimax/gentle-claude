@@ -16,8 +16,6 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/doctor"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 // --- checkOneTool ---
@@ -1171,54 +1169,6 @@ func TestRunDoctor_HomeDirError(t *testing.T) {
 	err := RunDoctor(context.Background(), &buf)
 	if err == nil {
 		t.Error("expected error when home dir fails")
-	}
-}
-
-// activateDoctorLauncher writes a real managed launcher for goos into home and
-// returns the real OpenCode target it delegates to. targetOverride names a
-// target string that differs from the on-disk file (e.g. Windows casing).
-func activateDoctorLauncher(t *testing.T, home, goos, targetOverride string) string {
-	t.Helper()
-	name := "opencode"
-	if goos == "windows" {
-		name = "opencode.cmd"
-	}
-	real := filepath.Join(home, ".opencode", "bin", name)
-	if err := os.MkdirAll(filepath.Dir(real), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(real, []byte("real"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	target := real
-	if targetOverride != "" {
-		target = targetOverride
-	}
-	plan, err := opencode.PrepareActivation(home, opencode.ActivationOptions{
-		OS:                      goos,
-		Path:                    filepath.Dir(real),
-		RunVersion:              func(string) (string, error) { return "1.15.11", nil },
-		AddToUserPath:           func(string) error { return nil },
-		AddToUserPathWithResult: func(string) (system.UserPathAddition, error) { return system.UserPathAddition{}, nil },
-		ResolveTarget:           func(string, string, string) (string, error) { return target, nil },
-		NewShellPath:            func() (string, error) { return opencode.BinDir(home), nil },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := plan.Apply(); err != nil {
-		t.Fatal(err)
-	}
-	return real
-}
-
-func assertLauncherShadowed(t *testing.T, got CheckResult, target, launcher, binDir string) {
-	t.Helper()
-	if got.Status != CheckStatusWarn || !strings.Contains(got.Detail, target) || !strings.Contains(got.Detail, launcher) || !strings.Contains(got.Detail, "bypass") {
-		t.Fatalf("target before launcher = %#v, want warn that %s bypasses %s", got, target, launcher)
-	}
-	if got.Remedy == nil || got.Remedy.ID == doctor.RemedyRemoveDuplicates || !strings.Contains(got.Remedy.Description, binDir) {
-		t.Fatalf("target before launcher remedy = %#v, want PATH-order remedy naming %s", got.Remedy, binDir)
 	}
 }
 

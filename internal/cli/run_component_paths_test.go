@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -9,11 +8,8 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	opencodeagent "github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/telemetryruntime"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
@@ -521,28 +517,6 @@ func readTextFile(t *testing.T, path string) string {
 	return string(content)
 }
 
-func openCodeSettingsPath(home string) string {
-	return filepath.Join(home, ".config", "opencode", "opencode.json")
-}
-
-// openCodeOrchestratorPrompt returns the decoded managed orchestrator prompt.
-// Reading the raw settings bytes would not do: Go's JSON encoder escapes "<" to
-// "<", so the managed markers only exist as such in the decoded string the
-// agent actually loads.
-func openCodeOrchestratorPrompt(t *testing.T, home string) string {
-	t.Helper()
-
-	var settings struct {
-		Agent map[string]struct {
-			Prompt string `json:"prompt"`
-		} `json:"agent"`
-	}
-	if err := json.Unmarshal([]byte(readTextFile(t, openCodeSettingsPath(home))), &settings); err != nil {
-		t.Fatalf("decode OpenCode settings error = %v", err)
-	}
-	return settings.Agent[opencodedefault.ManagedAgent].Prompt
-}
-
 func TestRemoteAuthorizationLeavesPiPackagePromptUntouched(t *testing.T) {
 	home := t.TempDir()
 	path := systemPromptFileFor(t, home, model.AgentPi)
@@ -668,28 +642,6 @@ func TestRoutingGuidancePathsExcludesAgentsWithoutSystemPrompt(t *testing.T) {
 	claudePrompt := systemPromptFileFor(t, home, model.AgentClaudeCode)
 	if !containsPath(paths, claudePrompt) {
 		t.Fatalf("routingGuidancePaths() lost Claude Code's prompt path %q\npaths=%v", claudePrompt, paths)
-	}
-}
-
-// seedOpenCodeOrchestratorPrompt writes a minimal home settings document whose
-// managed orchestrator agent already carries the given prompt.
-func seedOpenCodeOrchestratorPrompt(t *testing.T, home, prompt string) {
-	t.Helper()
-
-	settingsPath := openCodeSettingsPath(home)
-	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll(%q) error = %v", filepath.Dir(settingsPath), err)
-	}
-	payload, err := json.Marshal(map[string]any{
-		"agent": map[string]any{
-			opencodedefault.ManagedAgent: map[string]any{"prompt": prompt},
-		},
-	})
-	if err != nil {
-		t.Fatalf("marshal seeded settings error = %v", err)
-	}
-	if err := os.WriteFile(settingsPath, payload, 0o644); err != nil {
-		t.Fatalf("WriteFile(%q) error = %v", settingsPath, err)
 	}
 }
 
@@ -827,37 +779,6 @@ func assertNoDuplicatePaths(t *testing.T, label string, paths []string) {
 			t.Fatalf("%s returned duplicate path %q\npaths = %v", label, path, paths)
 		}
 		seen[path] = struct{}{}
-	}
-}
-
-func assertInstallPrepareRefusal(t *testing.T, result pipeline.ExecutionResult, backupRoot, home, settingsPath, content string) {
-	t.Helper()
-	if len(result.Prepare.Steps) != 1 {
-		t.Fatalf("prepare recorded %d step(s), want only the failed settings validation: %#v", len(result.Prepare.Steps), result.Prepare.Steps)
-	}
-	last := result.Prepare.Steps[0]
-	if last.StepID != "prepare:opencode-settings-validation" {
-		t.Fatalf("first prepare step = %q, want the settings validation refusal before any other gate", last.StepID)
-	}
-	if last.Status != pipeline.StepStatusFailed || last.Err == nil {
-		t.Fatalf("validation step = (%s, %v), want failed with an error", last.Status, last.Err)
-	}
-	if len(result.Apply.Steps) != 0 {
-		t.Fatalf("apply ran %d step(s) after the settings refusal", len(result.Apply.Steps))
-	}
-	if got := readTextFile(t, settingsPath); got != content {
-		t.Fatalf("settings changed by a refused install:\n got: %s\nwant: %s", got, content)
-	}
-	if entries, err := os.ReadDir(backupRoot); err != nil || len(entries) != 0 {
-		t.Fatalf("pre-install snapshot taken before the settings refusal: %v (%v)", entries, err)
-	}
-	for _, path := range telemetryruntime.ManagedPaths(opencodeagent.NewAdapter().GlobalConfigDir(home)) {
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Fatalf("telemetry runtime asset created by a refused install: %s (%v)", path, err)
-		}
-	}
-	if _, err := os.Stat(filepath.Join(home, ".config", "opencode", "tui.json")); !os.IsNotExist(err) {
-		t.Fatalf("plugin tui.json created by a refused install: %v", err)
 	}
 }
 

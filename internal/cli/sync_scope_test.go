@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -12,9 +11,7 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencoderuntimeplugins"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/verify"
 )
 
@@ -335,52 +332,5 @@ func TestRunSyncWithSelectionScopeRejectsInvalidScope(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "unsupported scope") {
 		t.Fatalf("RunSyncWithSelectionScope(scope \"repo\") error = %v, want it to name the unsupported scope", err)
-	}
-}
-
-// TestRunSyncWorkspaceScopeSucceedsWithGlobalLegacyPlugin pins the
-// verification contract for issue #1074: the global legacy-plugin check is a
-// global-scope concern only. A pre-existing global legacy plugin must not fail
-// (or be touched by) a workspace refresh.
-func TestRunSyncWorkspaceScopeSucceedsWithGlobalLegacyPlugin(t *testing.T) {
-	home, workspace := t.TempDir(), t.TempDir()
-
-	restoreHome := osUserHomeDir
-	restoreBackupHome := backup.UserHomeDirFn
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	restoreVersionRunner := opencode.VersionRunnerOverride
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		backup.UserHomeDirFn = restoreBackupHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-		opencode.VersionRunnerOverride = restoreVersionRunner
-	})
-	osUserHomeDir = func() (string, error) { return home, nil }
-	backup.UserHomeDirFn = func() (string, error) { return home, nil }
-	runCommand = func(string, ...string) error { return nil }
-	cmdLookPath = func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
-	opencode.VersionRunnerOverride = func(context.Context, opencode.Command) (opencode.CommandOutput, error) {
-		return opencode.CommandOutput{Stdout: []byte("1.2.3")}, nil
-	}
-
-	legacy := filepath.Join(home, ".config", "claude-code", "plugins", opencoderuntimeplugins.LegacyOpenCodeReviewPluginName)
-	mustWriteFile(t, legacy, []byte("legacy plugin"))
-
-	t.Chdir(workspace)
-	result, err := RunSyncWithSelectionScope(home, model.Selection{
-		Agents:     []model.AgentID{model.AgentClaudeCode},
-		Components: []model.ComponentID{model.ComponentEngram, model.ComponentContext7},
-		Persona:    model.PersonaNeutral,
-	}, ScopeWorkspace)
-	if err != nil {
-		t.Fatalf("workspace sync with global legacy plugin error = %v", err)
-	}
-	if !result.Verify.Ready {
-		t.Errorf("workspace sync verification not ready with a pre-existing global legacy plugin: %s", verify.RenderReport(result.Verify))
-	}
-	if _, err := os.Lstat(legacy); err != nil {
-		t.Errorf("workspace sync must not touch the global legacy plugin: %v", err)
 	}
 }

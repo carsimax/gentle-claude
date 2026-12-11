@@ -18,12 +18,6 @@ import (
 type InjectionResult struct {
 	Changed bool
 	Files   []string
-	// TODO(claude-only C3 wave 3): remove after consumers.
-	// CodexServiceTier is non-nil only when this injection wrote a new Codex
-	// service_tier or retired the managed one; it is the tier Gentle AI owns
-	// afterwards ("" = none). Callers record it as the managed tier; nil keeps
-	// the previously recorded value.
-	CodexServiceTier *string
 }
 
 // EngramLookPath is the function used to resolve the engram binary path.
@@ -100,35 +94,6 @@ func engramOverlayJSON(_ model.AgentID, cmd string) []byte {
 // InjectOptions carries optional configuration for an Inject call.
 // Zero value is always safe — all fields have documented defaults.
 type InjectOptions struct {
-	// TODO(claude-only C3 wave 3): remove the OpenCode and Codex fields below
-	// after consumers; none of them has any effect any more.
-	// OpenCodeSettingsPath overrides only the OpenCode MCP settings merge target.
-	// Empty preserves adapter resolution for other callers and agents.
-	OpenCodeSettingsPath string
-	// CodexMultiAgent is retained for source compatibility with older callers.
-	// Codex now uses agents.enabled; the zero value must not disable existing
-	// installations, so this legacy option no longer changes config.toml.
-	CodexMultiAgent bool
-
-	// CodexOrchestratorAssignment updates top-level model settings when non-nil.
-	// nil preserves the user's existing main-session configuration.
-	CodexOrchestratorAssignment *model.CodexOrchestratorAssignment
-
-	// CodexServiceTier writes the top-level service_tier when it is a new,
-	// non-empty selection (different from CodexManagedServiceTier).
-	CodexServiceTier string
-	// CodexManagedServiceTier is the service_tier Gentle AI previously wrote.
-	// With no CodexServiceTier selected it is removed only while config.toml
-	// still holds exactly that value; any other user value is left untouched.
-	CodexManagedServiceTier string
-
-	// CodexCarrilModelAssignments retains saved model choices for ODD workers.
-	// Existing legacy carril keys remain readable, but no SDD profiles are written.
-	CodexCarrilModelAssignments map[string]string
-
-	// CodexModelAssignments retains saved effort choices for ODD/RDD routing.
-	CodexModelAssignments map[string]model.CodexEffort
-
 	// Version carries the raw installed engram binary version string (e.g.
 	// "engram 1.18.0"), as returned by VerifyVersion(). It feeds the
 	// Decision 1 version-gate: the Claude Code CLAUDE.md section only
@@ -161,70 +126,6 @@ func InjectWorkspaceWithOptions(workspaceDir string, adapter agents.Adapter, opt
 // read from an active workspace.
 func InjectWithPromptDir(configHomeDir, promptDir string, adapter agents.Adapter) (InjectionResult, error) {
 	return injectWithOptions(configHomeDir, promptDir, adapter, InjectOptions{}, true)
-}
-
-// TODO(claude-only C3 wave 3): the antigravity* plugin constants and hook helpers below exist only for
-// RemoveManagedAntigravityPluginAsset; remove them together with it.
-const antigravityEngramPluginJSON = `{
-  "name": "gentle-ai-engram",
-  "description": "Loads Engram MCP memory tools for Antigravity sessions.",
-  "version": "0.1.0"
-}
-`
-
-const antigravityEngramToolsMessage = "CRITICAL FIRST ACTION — Ensure these Engram MCP tools are available before responding: mem_save, mem_search, mem_context, mem_session_summary, mem_session_start, mem_session_end, mem_get_observation, mem_suggest_topic_key, mem_capture_passive, mem_save_prompt, mem_update, mem_current_project, mem_judge. When available, also load/select optional mem_review for memory lifecycle review; if mem_review is unavailable, continue with the required tools above. If Antigravity defers MCP tools, load/select these tools from the engram MCP server first. Loading tools never resolves the project: before any initial mem_context, follow the Engram startup protocol (call mem_current_project and apply its workspace, ambiguous, and no-project checks), then pass only the resolved project to mem_context when the user asks about prior work or the session needs project memory."
-
-// antigravityEngramHookTimeout is the explicit handler timeout in agy's hook
-// shape {type, command, timeout}; the hook only prints a static message.
-const antigravityEngramHookTimeout = 10
-
-// antigravityEngramHooksJSON registers the Engram guidance as a SessionStart
-// hook, so agy injects it once per session instead of before every model call
-// (#5895).
-func antigravityEngramHooksJSON() []byte {
-	return antigravityEngramHooksJSONFor("SessionStart", antigravityEngramHookTimeout)
-}
-
-// legacyAntigravityEngramHooksJSON lists hooks.json bytes earlier gentle-ai
-// builds wrote: the per-invocation hook and the SessionStart hook without an
-// explicit timeout. They stay recognized as managed so migration and
-// uninstall can remove them.
-func legacyAntigravityEngramHooksJSON() [][]byte {
-	return [][]byte{
-		antigravityEngramHooksJSONFor("PreInvocation", 0),
-		antigravityEngramHooksJSONFor("SessionStart", 0),
-	}
-}
-
-// antigravityEngramHooksJSONFor renders the hook for event; a zero timeout
-// omits the field, reproducing the legacy handler shape.
-func antigravityEngramHooksJSONFor(event string, timeout int) []byte {
-	handler := map[string]any{
-		"type": "command",
-		"command": "printf '%s\\n' '" + mustJSONString(map[string]any{
-			"injectSteps": []any{
-				map[string]any{"ephemeralMessage": antigravityEngramToolsMessage},
-			},
-		}) + "'",
-	}
-	if timeout > 0 {
-		handler["timeout"] = timeout
-	}
-	cfg := map[string]any{
-		"gentle-ai-engram-tools": map[string]any{
-			event: []any{handler},
-		},
-	}
-	b, _ := json.MarshalIndent(cfg, "", "  ")
-	return append(b, '\n')
-}
-
-func mustJSONString(v any) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		panic(err)
-	}
-	return string(b)
 }
 
 func injectWithOptions(configHomeDir, promptDir string, adapter agents.Adapter, opts InjectOptions, userScope bool) (InjectionResult, error) {
@@ -651,9 +552,3 @@ func isStableHomebrewEngramPath(path string) bool {
 		return false
 	}
 }
-
-// ValidateOpenCodeSettings is a no-op kept only so out-of-package callers keep
-// compiling; the OpenCode runtime is no longer supported.
-//
-// TODO(claude-only C3 wave 3): remove after consumers (internal/cli/run.go).
-func ValidateOpenCodeSettings(_ string) error { return nil }

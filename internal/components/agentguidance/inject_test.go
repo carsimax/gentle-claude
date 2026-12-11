@@ -1,11 +1,9 @@
 package agentguidance
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,14 +11,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	opencoderuntime "github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 )
 
 func TestClaudeODDRoutingRendersRoleModelTable(t *testing.T) {
 	home := t.TempDir()
-	options := RoutingOptions{CodexPhaseModelAssignments: map[string]string{"odd-worker": "codex-only"}}
+	options := RoutingOptions{}
 	if _, err := InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
 		t.Fatal(err)
 	}
@@ -164,22 +160,11 @@ func TestInjectRoutingInstallsGuidanceForEverySupportedAgent(t *testing.T) {
 // outside the target dir — into the real user config — and the idempotency
 // guarantee silently breaks because state leaks across runs.
 //
-// The OpenCode --version probe is stubbed to "not installed": a real opencode
-// on PATH would be spawned by that probe, inherit the hostile
-// XDG_CONFIG_HOME, and create its own config dir there. That is the external
-// binary's behavior, not adapter path resolution, and it made this test pass
-// or fail depending on whether the machine had opencode installed.
-//
 // No t.Parallel here: t.Setenv is process-wide and forbids it.
 func TestInjectRoutingStaysContainedUnderHostileEnvironment(t *testing.T) {
 	hostile := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(hostile, "xdg"))
 	t.Setenv("APPDATA", filepath.Join(hostile, "AppData", "Roaming"))
-	previousVersionRunner := opencoderuntime.VersionRunnerOverride
-	opencoderuntime.VersionRunnerOverride = func(context.Context, opencoderuntime.Command) (opencoderuntime.CommandOutput, error) {
-		return opencoderuntime.CommandOutput{}, exec.ErrNotFound
-	}
-	t.Cleanup(func() { opencoderuntime.VersionRunnerOverride = previousVersionRunner })
 
 	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
@@ -550,29 +535,10 @@ func TestInjectRoutingDeliversNoRetiredControlPlaneVocabulary(t *testing.T) {
 }
 
 // deliveredGuidance returns the guidance text an agent actually loads from the
-// written file: a settings document carries it as an encoded prompt string,
-// every other target carries it as raw markdown.
+// written file.
 func deliveredGuidance(t *testing.T, path string) string {
 	t.Helper()
-
-	if strings.HasSuffix(path, ".json") {
-		return orchestratorPrompt(t, path)
-	}
 	return readFile(t, path)
-}
-
-func orchestratorPrompt(t *testing.T, path string) string {
-	t.Helper()
-
-	var settings struct {
-		Agent map[string]struct {
-			Prompt string `json:"prompt"`
-		} `json:"agent"`
-	}
-	if err := json.Unmarshal([]byte(readFile(t, path)), &settings); err != nil {
-		t.Fatalf("Unmarshal(%q) error = %v", path, err)
-	}
-	return settings.Agent[opencodedefault.ManagedAgent].Prompt
 }
 
 // managedRoutingBlock returns only the content Gentle AI owns, so assertions

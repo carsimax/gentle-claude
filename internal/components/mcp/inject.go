@@ -29,14 +29,6 @@ type InjectionResult struct {
 // mcpServers block the legacy workspace path wrote into .claude/settings.json
 // (issue #2213).
 func Inject(homeDir, targetDir string, adapter agents.Adapter) (InjectionResult, error) {
-	return InjectAtSettingsPath(homeDir, targetDir, adapter, "")
-}
-
-// InjectAtSettingsPath is retained for existing callers; the selected settings
-// path only ever applied to OpenCode and is ignored.
-//
-// TODO(claude-only C3 wave 3): remove after consumers.
-func InjectAtSettingsPath(homeDir, targetDir string, adapter agents.Adapter, selectedSettingsPath string) (InjectionResult, error) {
 	if !adapter.SupportsMCP() {
 		return InjectionResult{}, nil
 	}

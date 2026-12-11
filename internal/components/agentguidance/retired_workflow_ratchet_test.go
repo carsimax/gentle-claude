@@ -48,7 +48,7 @@ func TestRenderedGuidanceHasNoRetiredWorkflowReferences(t *testing.T) {
 					t.Fatalf("InjectStrictTDDWithOptions: %v", err)
 				}
 				assertRenderedFilesClean(t, append(routing.Files, tdd.Files...))
-				rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor, "")
+				rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor)
 				if err != nil {
 					t.Fatalf("RenderOrchestratorWithSource: %v", err)
 				}

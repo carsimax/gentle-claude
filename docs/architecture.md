@@ -31,9 +31,6 @@ internal/
     telemetryruntime/      Native runtime telemetry event adapters and managed hooks
     reviewassets/          Runtime review contract rendering for each agent
     communitytool/         Community tool install/guidance/config orchestration
-    opencodeagents/        OpenCode-compatible agents owned by gentle-ai
-    opencodedefault/       OpenCode default_agent ownership and custom agent discovery
-    opencoderuntimeplugins/  Names and eligibility of managed OpenCode runtime plugins
     uninstall/             Managed uninstall cleanup service
     legacyassets/          Retired managed paths for snapshots and rollback
     mutationjournal/       Before-images of mutated files for atomic rollback

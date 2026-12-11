@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 )
 
 // The OpenCode family (OpenCode, Kilocode) received the retired SDD agents as
@@ -483,7 +482,7 @@ func RetireOpenCodeSDDPrompts(dir string, referencedPaths ...string) (PromptReti
 	// Check the complete set first: a later unsafe reference must not cause a
 	// probe or leave a partially retired prompt directory.
 	for _, ref := range referencedPaths {
-		if err := opencode.ValidateLocalFileReference(ref); err != nil {
+		if err := validateLocalFileReference(ref); err != nil {
 			return result, fmt.Errorf("invalid file reference %s: %w", ref, err)
 		}
 	}
@@ -552,4 +551,14 @@ func (r PromptRetireResult) ManualActions() []string {
 		actions = append(actions, fmt.Sprintf("Retired SDD prompt %s was preserved: Gentle AI cannot prove it wrote this file (its content differs from every released version, or it is not a regular file), so it may contain your changes. SDD was retired in v4.0.0 and no agent loads it anymore; if you no longer need it, move or delete it.", file))
 	}
 	return actions
+}
+
+// validateLocalFileReference rejects remote and Windows device (\\?\, \??\)
+// namespaces without touching the filesystem.
+func validateLocalFileReference(target string) error {
+	normalized := strings.ReplaceAll(target, `\`, "/")
+	if strings.HasPrefix(normalized, "//") || normalized == "/??" || strings.HasPrefix(normalized, "/??/") {
+		return fmt.Errorf("remote or device paths are not supported")
+	}
+	return nil
 }

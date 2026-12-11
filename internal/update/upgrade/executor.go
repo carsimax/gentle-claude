@@ -223,11 +223,6 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 
 	if adapter.SupportsSlashCommands() {
 		add(presentPaths(legacyassets.SlashCommandPaths(adapter.Agent(), adapter.CommandsDir(homeDir)))...)
-		commands, err := skills.AllSkillCommandPaths(homeDir, adapter)
-		if err != nil {
-			writeBackupDiagnostic(diagnostics, "backup: skipping skill commands for %s: %v", adapter.Agent(), err)
-		}
-		add(commands...)
 	}
 
 	if adapter.SupportsSubAgents() {

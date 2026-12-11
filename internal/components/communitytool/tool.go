@@ -46,8 +46,6 @@ type Result struct {
 	ManualActions []string
 	StatusBefore  *Status
 	StatusAfter   *Status
-	// TODO(claude-only C3 wave 3): remove after consumers (internal/cli).
-	PiCodeGraph *PiCodeGraphResult
 }
 
 type Status struct {

@@ -8,10 +8,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/telemetryruntime"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
 )
 
 func assertOpenCodeComponentSelectedOnly(t *testing.T, selected, decoy string, before []byte, component model.ComponentID) {
@@ -98,67 +95,5 @@ func setOpenCodeTestHome(t *testing.T, home string) {
 	t.Setenv("HOME", home)
 	if runtime.GOOS == "windows" {
 		t.Setenv("USERPROFILE", home)
-	}
-}
-
-func TestOpenCodeTelemetryInstallRollbackOutsideHome(t *testing.T) {
-	home := t.TempDir()
-	setOpenCodeTestHome(t, home)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	agents := []model.AgentID{model.AgentOpenCode}
-	rt := &installRuntime{homeDir: home, workspaceDir: t.TempDir(), backupRoot: filepath.Join(home, "backups"), scope: ScopeGlobal, selection: model.Selection{Agents: agents}, resolved: planner.ResolvedPlan{Agents: agents}, state: &runtimeState{}}
-	plan := rt.stagePlan()
-	for _, step := range plan.Prepare {
-		if _, ok := step.(prepareBackupStep); ok {
-			if err := step.Run(); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	for _, step := range plan.Apply {
-		if step.ID() == "opencode:telemetry-runtime" {
-			if err := step.Run(); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	for _, step := range plan.Apply {
-		if restore, ok := step.(rollbackRestoreStep); ok {
-			if err := restore.Rollback(); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	for _, path := range telemetryruntime.ManagedPaths(opencode.NewAdapter().GlobalConfigDir(home)) {
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Fatal("rollback left new runtime artifact", path, err)
-		}
-	}
-}
-
-func TestOpenCodeTelemetryInstallRefusesCustomBeforeSnapshot(t *testing.T) {
-	home := t.TempDir()
-	setOpenCodeTestHome(t, home)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	agents := []model.AgentID{model.AgentOpenCode}
-	path := telemetryruntime.ManagedPaths(opencode.NewAdapter().GlobalConfigDir(home))[0]
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("custom"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	rt := &installRuntime{homeDir: home, workspaceDir: t.TempDir(), scope: ScopeGlobal, selection: model.Selection{Agents: agents}, resolved: planner.ResolvedPlan{Agents: agents}, state: &runtimeState{}}
-	plan := rt.stagePlan()
-	for _, step := range plan.Prepare {
-		if step.ID() == "prepare:opencode-telemetry" {
-			if err := step.Run(); err == nil {
-				t.Fatal("custom plugin not refused before snapshot")
-			}
-			break
-		}
-	}
-	if data, err := os.ReadFile(path); err != nil || string(data) != "custom" {
-		t.Fatal("custom file changed", err)
 	}
 }

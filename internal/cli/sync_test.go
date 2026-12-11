@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -20,10 +19,8 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencoderuntimeplugins"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	opencodeactivation "github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
@@ -846,38 +843,6 @@ func TestRunSyncRollbackRestoresCodexEngramInstructionFiles(t *testing.T) {
 	}
 }
 
-func TestSyncRollbackRestoresLegacyOpenCodePluginAndRemovesReplacement(t *testing.T) {
-	home := t.TempDir()
-	pluginsDir := filepath.Join(home, ".config", "opencode", "plugins")
-	legacyPath := filepath.Join(pluginsDir, opencoderuntimeplugins.LegacyOpenCodeReviewPluginName)
-	legacyBytes := releasedOpenCodePlugin(t, "v2.1.7/plugins/review-result-artifacts.ts")
-	mustWriteFile(t, legacyPath, legacyBytes)
-
-	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentOpenCode},
-		Components: []model.ComponentID{model.ComponentSDD},
-	}
-	runtime, err := newSyncRuntimeWithScope(home, selection, ScopeGlobal)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan := runtime.stagePlan()
-	plan.Apply = append(plan.Apply, failingSyncStep{})
-	result := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy()).Execute(plan)
-	if result.Err == nil || !result.Rollback.Success {
-		t.Fatalf("sync rollback = %#v", result)
-	}
-	got, err := os.ReadFile(legacyPath)
-	if err != nil || !bytes.Equal(got, legacyBytes) {
-		t.Fatalf("legacy plugin after rollback = %q, %v", got, err)
-	}
-	for _, plugin := range []string{"opencode-review-transport.ts", "sdd-task-result-artifacts.ts"} {
-		if _, statErr := os.Stat(filepath.Join(pluginsDir, plugin)); !os.IsNotExist(statErr) {
-			t.Fatalf("rollback retained replacement plugin %q: %v", plugin, statErr)
-		}
-	}
-}
-
 func TestSyncBackupTargetsOpenClawSkillsUseGlobalRoot(t *testing.T) {
 	home := t.TempDir()
 	workspace := t.TempDir()
@@ -1032,17 +997,6 @@ func hasStepID(steps []pipeline.Step, id string) bool {
 		}
 	}
 	return false
-}
-
-// releasedOpenCodePlugin returns plugin bytes exactly as a published release
-// shipped them, from the opencoderuntimeplugins fixtures.
-func releasedOpenCodePlugin(t *testing.T, rel string) []byte {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "components", "opencoderuntimeplugins", "testdata", "released", filepath.FromSlash(rel)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data
 }
 
 func mustWriteFile(t *testing.T, path string, data []byte) {
@@ -3372,39 +3326,4 @@ func TestSyncBackupTargetsContainNoDuplicatePaths(t *testing.T) {
 	}
 
 	assertNoDuplicatePaths(t, "syncBackupTargets", targets)
-}
-
-// partialSyncTestHome isolates a sync home that persists Claude Code and
-// OpenCode, and counts OpenCode runtime probes answered by version.
-func partialSyncTestHome(t *testing.T, version string, versionErr error) (string, *int) {
-	t.Helper()
-	workspace, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Chdir(workspace)
-	home, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents:     []string{"claude-code", "opencode"},
-		SelectionConfigured: true,
-		Components:          []model.ComponentID{model.ComponentClaudeTheme},
-		Persona:             "neutral",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	restoreHome, restoreBackupHome, restoreVersion := osUserHomeDir, backup.UserHomeDirFn, opencodeactivation.VersionRunnerOverride
-	osUserHomeDir = func() (string, error) { return home, nil }
-	backup.UserHomeDirFn = func() (string, error) { return home, nil }
-	probes := 0
-	opencodeactivation.VersionRunnerOverride = func(context.Context, opencodeactivation.Command) (opencodeactivation.CommandOutput, error) {
-		probes++
-		return opencodeactivation.CommandOutput{Stdout: []byte(version)}, versionErr
-	}
-	t.Cleanup(func() {
-		osUserHomeDir, backup.UserHomeDirFn, opencodeactivation.VersionRunnerOverride = restoreHome, restoreBackupHome, restoreVersion
-	})
-	return home, &probes
 }

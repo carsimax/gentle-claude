@@ -38,16 +38,9 @@ type Result struct {
 // over the package-level fallback (SetReviewContractSource); installers must
 // always set it.
 type RoutingOptions struct {
-	// TODO(claude-only C3 wave 3): remove SettingsPath after consumers.
-	SettingsPath   string
-	ReviewContract ReviewContractSource
-	// TODO(claude-only C3 wave 3): remove the three Codex assignment fields
-	// after consumers; Claude never reads them.
-	CodexPhaseModelAssignments  map[string]string
-	CodexModelAssignments       map[string]model.CodexEffort
-	CodexCarrilModelAssignments map[string]string
-	ClaudeModelAssignments      map[string]model.ClaudeModelAlias
-	ClaudePhaseAssignments      map[string]model.ClaudePhaseAssignment
+	ReviewContract         ReviewContractSource
+	ClaudeModelAssignments map[string]model.ClaudeModelAlias
+	ClaudePhaseAssignments map[string]model.ClaudePhaseAssignment
 	// ClaudeOrchestratorMode selects the Claude Code workflow mode. Empty and
 	// organic render the default guidance unchanged; full-delegation appends
 	// the override section after the ODD worker assignments.
@@ -57,9 +50,6 @@ type RoutingOptions struct {
 	// caller installing the global scope may set it; every other agent and
 	// the default keep the monolithic delivery.
 	ClaudeGlobalModules bool
-	// CodexGlobalModules is ignored: Codex is no longer a supported runtime.
-	// TODO(claude-only C3 wave 3): remove after consumers.
-	CodexGlobalModules bool
 }
 
 // InjectRoutingWithOptions installs the organic routing guidance for one
@@ -117,7 +107,7 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 		}
 		orchestrator, modules = bundle.core, bundle.modules
 	} else {
-		orchestrator, err = RenderOrchestratorWithSource(agent, options.ReviewContract, "")
+		orchestrator, err = RenderOrchestratorWithSource(agent, options.ReviewContract)
 		if err != nil {
 			return Result{}, err
 		}
@@ -207,15 +197,6 @@ func resolveRoutingDelivery(targetDir string, agent model.AgentID, options Routi
 		return routingDelivery{}, fmt.Errorf("%w: adapter %q exposes no system prompt file", ErrInvalidTarget, agent)
 	}
 	return routingDelivery{kind: deliveryPromptSection, adapter: adapter, paths: []string{promptPath}}, nil
-}
-
-// DeliversThroughOrchestratorPrompt reports whether an agent reads its
-// always-on instructions from an OpenCode-family managed orchestrator agent
-// definition. Claude Code never does.
-//
-// TODO(claude-only C3 wave 3): remove after consumers.
-func DeliversThroughOrchestratorPrompt(agent model.AgentID) bool {
-	return agent == model.AgentOpenCode || agent == model.AgentKilocode
 }
 
 // guidanceMerge folds every managed guidance section into existing content.

@@ -75,15 +75,6 @@ func LegacySharedMarkerPath(skillDir string) string {
 	return filepath.Join(skillDir, sharedDirName, "SKILL.md")
 }
 
-// SkillCommandPaths returns the slash-command files the skills component
-// writes for the selected skills. Claude Code has no retained skill commands,
-// so this is always empty.
-//
-// TODO(claude-only C3 wave 3): remove after consumers.
-func SkillCommandPaths(homeDir string, adapter agents.Adapter, skillIDs []model.SkillID) ([]string, error) {
-	return nil, nil
-}
-
 // SupportFilePaths returns every support file InjectWithCapability writes for
 // the adapter: the shared references.
 func SupportFilePaths(homeDir string, adapter agents.Adapter, skillIDs []model.SkillID) ([]string, error) {
@@ -99,14 +90,6 @@ func SupportFilePaths(homeDir string, adapter agents.Adapter, skillIDs []model.S
 		return nil, err
 	}
 	return paths, nil
-}
-
-// AllSkillCommandPaths returns every skill command gentle-ai may own for the
-// adapter, independent of the current selection. Always empty for Claude Code.
-//
-// TODO(claude-only C3 wave 3): remove after consumers.
-func AllSkillCommandPaths(homeDir string, adapter agents.Adapter) ([]string, error) {
-	return SkillCommandPaths(homeDir, adapter, AllSkillIDs())
 }
 
 // injectSupportFiles writes the shared references for one

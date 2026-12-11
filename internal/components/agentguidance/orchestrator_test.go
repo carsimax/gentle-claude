@@ -50,21 +50,6 @@ func advertisesReviewTransport(t *testing.T, agent model.AgentID) bool {
 	return manifest.Advertises(capabilitymanifest.ContractReviewTransportV1)
 }
 
-func TestRenderExplicitOrchestratorsIgnoreModelCapability(t *testing.T) {
-	for _, agent := range orchestratorRuntimes(t) {
-		t.Run(string(agent), func(t *testing.T) {
-			want, err := RenderOrchestratorWithSource(agent, nil, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, err := RenderOrchestratorWithSource(agent, nil, "small")
-			if err != nil || got != want {
-				t.Fatal("generic capability changed explicit runtime output", err)
-			}
-		})
-	}
-}
-
 func TestInjectRoutingInstallsOrchestratorForEveryRuntime(t *testing.T) {
 	t.Parallel()
 

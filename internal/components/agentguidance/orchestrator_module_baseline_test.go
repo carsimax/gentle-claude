@@ -109,7 +109,7 @@ func TestOrchestratorModuleBaseline(t *testing.T) {
 	var order []string
 	for _, input := range moduleVariantInputs {
 		t.Run(input.id, func(t *testing.T) {
-			rendered, err := agentguidance.RenderOrchestratorWithSource(input.agent, reviewassets.ReviewExecutionContractFor, "")
+			rendered, err := agentguidance.RenderOrchestratorWithSource(input.agent, reviewassets.ReviewExecutionContractFor)
 			if err != nil {
 				t.Fatalf("RenderOrchestratorWithSource(%s) error = %v", input.id, err)
 			}

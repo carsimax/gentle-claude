@@ -24,17 +24,14 @@ func TestRenderedOrchestratorNeverStopsForUnavailableProof(t *testing.T) {
 	)
 
 	for _, agent := range claudeAgents() {
-		for _, capability := range []string{""} {
+		{
 			name := string(agent.ID) + "/capable"
-			if capability != "" {
-				name = string(agent.ID) + "/" + capability
-			}
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 
-				rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor, capability)
+				rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor)
 				if err != nil {
-					t.Fatalf("RenderOrchestratorWithSource(%q, %q) error = %v", agent.ID, capability, err)
+					t.Fatalf("RenderOrchestratorWithSource(%q) error = %v", agent.ID, err)
 				}
 				if strings.Contains(rendered, unscopedProofStop) {
 					t.Errorf("rendered %s orchestrator still stops for %q", name, unscopedProofStop)

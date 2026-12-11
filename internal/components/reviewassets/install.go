@@ -36,12 +36,9 @@ func NativeAgentFileNames(agent model.AgentID) []string {
 }
 
 type InstallOptions struct {
-	ClaudeModelAssignments map[string]model.ClaudeModelAlias
-	ClaudePhaseAssignments map[string]model.ClaudePhaseAssignment
-	// TODO(claude-only C3 wave 3): remove after consumers (cli/run.go still sets them).
-	KiroModelAssignments        map[string]model.KiroModelAlias
-	AntigravityModelAssignments map[string]model.AntigravityModelTier
-	CodeGraphGuidanceMarkdown   string
+	ClaudeModelAssignments    map[string]model.ClaudeModelAlias
+	ClaudePhaseAssignments    map[string]model.ClaudePhaseAssignment
+	CodeGraphGuidanceMarkdown string
 }
 type InstallResult struct {
 	Changed bool

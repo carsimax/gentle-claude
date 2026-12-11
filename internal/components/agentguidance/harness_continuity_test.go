@@ -219,7 +219,7 @@ func TestInstalledNativeCheckingContinuesAuthorizedWork(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor, "")
+			rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor)
 			if err != nil {
 				t.Fatalf("RenderOrchestratorWithSource(%q) error = %v", agent.ID, err)
 			}

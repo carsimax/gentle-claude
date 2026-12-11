@@ -47,14 +47,12 @@ type Result struct {
 	// (issue #2213). The values come from the plan's own inputs and backup
 	// targets, never from the manifest, so a tampered manifest cannot widen
 	// them.
-	RestoreRoots                     []string
-	ChangedFiles                     []string
-	RemovedFiles                     []string
-	RemovedDirectories               []string
-	RetainedPiResources              []string
-	OptionalPiPackageCleanupCommands []string
-	ManualActions                    []string
-	AgentsRemovedFromState           []model.AgentID
+	RestoreRoots           []string
+	ChangedFiles           []string
+	RemovedFiles           []string
+	RemovedDirectories     []string
+	ManualActions          []string
+	AgentsRemovedFromState []model.AgentID
 	// FailedAgents lists the agents whose cleanup did not complete. They are
 	// deliberately left in state.json so the recorded state keeps matching the
 	// disk, and each one is named in ManualActions with the command that
@@ -812,14 +810,6 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 		}
 		ops = append(ops, skillOps...)
 		targets = append(targets, skillTargets...)
-		commands, err := skills.AllSkillCommandPaths(homeDir, adapter)
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, path := range commands {
-			targets = append(targets, path)
-			ops = append(ops, removeFile(path), removeDirIfEmpty(filepath.Dir(path)))
-		}
 	default:
 		return nil, nil, fmt.Errorf("unsupported component ID %q", componentID)
 	}

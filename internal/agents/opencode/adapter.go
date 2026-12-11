@@ -14,7 +14,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/installcmd"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	config "github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
@@ -183,7 +182,7 @@ func (a *Adapter) codeGraphEntry(homeDir string) (string, map[string]any, bool) 
 		if err != nil {
 			continue
 		}
-		if entry, native := config.MCPEntry(root, "codegraph"); entry != nil {
+		if entry, native := mcpEntry(root, "codegraph"); entry != nil {
 			return path, entry, native
 		}
 	}
@@ -338,4 +337,16 @@ func defaultStat(path string) statResult {
 	}
 
 	return statResult{isDir: info.IsDir()}
+}
+
+// mcpEntry looks up an MCP server entry, preferring the native
+// mcp.servers.<name> shape over the legacy mcp.<name> one.
+func mcpEntry(root map[string]any, name string) (map[string]any, bool) {
+	mcp, _ := root["mcp"].(map[string]any)
+	servers, _ := mcp["servers"].(map[string]any)
+	if native, ok := servers[name].(map[string]any); ok {
+		return native, true
+	}
+	legacy, _ := mcp[name].(map[string]any)
+	return legacy, false
 }

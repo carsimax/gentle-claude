@@ -35,7 +35,7 @@ func buildClaudeTestModules(t *testing.T) orchestratorModuleBundle {
 
 func TestBuildOrchestratorModulesReconstructsPublicRender(t *testing.T) {
 	bundle := buildClaudeTestModules(t)
-	public, err := RenderOrchestratorWithSource(model.AgentClaudeCode, fakeModuleContract, "")
+	public, err := RenderOrchestratorWithSource(model.AgentClaudeCode, fakeModuleContract)
 	if err != nil {
 		t.Fatal(err)
 	}

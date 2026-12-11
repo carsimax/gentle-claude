@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/testenv"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
@@ -25,10 +24,6 @@ func TestMain(m *testing.M) {
 	// environment. Individual tests keep their own explicit t.Setenv("", "")
 	// resets, which still work fine on top of this baseline.
 	testenv.Isolate()
-	// Existing upgrade fixtures explicitly represent V1, never the ambient CLI.
-	opencode.VersionRunnerOverride = func(context.Context, opencode.Command) (opencode.CommandOutput, error) {
-		return opencode.CommandOutput{Stdout: []byte("1.18.30")}, nil
-	}
 	if err := os.Unsetenv("GENTLE_AI_CHANNEL"); err != nil {
 		panic(err)
 	}
