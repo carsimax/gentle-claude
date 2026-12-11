@@ -2590,7 +2590,7 @@ func TestAgentsToManage_StateTakesPriorityOverDetection(t *testing.T) {
 			desc:        "first-time install: state.json absent, filesystem detection is the source",
 		},
 		{
-			name:        "state with 2 agents wins when filesystem has 5",
+			name:        "state wins over detection and drops retired agents",
 			stateAgents: []string{string(model.AgentClaudeCode), string(model.AgentOpenCode)},
 			detectedIDs: []model.AgentID{
 				model.AgentClaudeCode,
@@ -2599,8 +2599,8 @@ func TestAgentsToManage_StateTakesPriorityOverDetection(t *testing.T) {
 				model.AgentCursor,
 				model.AgentCodex,
 			},
-			want: []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode},
-			desc: "state.json wins: only persisted agents are returned, not all 5 detected",
+			want: []model.AgentID{model.AgentClaudeCode},
+			desc: "state.json wins: only persisted supported agents are returned, not all 5 detected",
 		},
 		{
 			name:        "unconfigured empty state falls back to filesystem detection",
@@ -2667,21 +2667,21 @@ func TestPreselectedAgents_StateWinsOverDetection(t *testing.T) {
 // TestNewModel_StateAgentsArePreselected verifies that NewModel uses the
 // supplied InstallState for pre-selection instead of detection.
 func TestNewModel_StateAgentsArePreselected(t *testing.T) {
-	// Filesystem: 3 agents detected.
+	// Filesystem: Claude plus two retired runtimes detected.
 	detection := makeDetectionWithAgents("claude-code", "gemini-cli", "cursor")
 
-	// state.json: only 1 agent.
+	// state.json: only Claude.
 	installState := state.InstallState{
-		InstalledAgents: []string{string(model.AgentGeminiCLI)},
+		InstalledAgents: []string{string(model.AgentClaudeCode)},
 	}
 
 	m := NewModel(detection, "dev", installState)
 
 	if len(m.Selection.Agents) != 1 {
-		t.Fatalf("NewModel Selection.Agents = %v, want [%s]", m.Selection.Agents, model.AgentGeminiCLI)
+		t.Fatalf("NewModel Selection.Agents = %v, want [%s]", m.Selection.Agents, model.AgentClaudeCode)
 	}
-	if m.Selection.Agents[0] != model.AgentGeminiCLI {
-		t.Errorf("Selection.Agents[0] = %q, want %q", m.Selection.Agents[0], model.AgentGeminiCLI)
+	if m.Selection.Agents[0] != model.AgentClaudeCode {
+		t.Errorf("Selection.Agents[0] = %q, want %q", m.Selection.Agents[0], model.AgentClaudeCode)
 	}
 }
 

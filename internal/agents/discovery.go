@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"os"
+	"slices"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
@@ -106,6 +107,11 @@ type SelectionScope struct {
 func SelectionScopeFromInstallState(s state.InstallState) SelectionScope {
 	ids := make([]model.AgentID, 0, len(s.InstalledAgents))
 	for _, id := range s.InstalledAgents {
+		// Persisted IDs of retired runtimes are dropped so an old state.json
+		// never yields a configured scope of agents that cannot be managed.
+		if !slices.Contains(defaultAgentIDs, model.AgentID(id)) {
+			continue
+		}
 		ids = append(ids, model.AgentID(id))
 	}
 	if len(ids) > 0 || s.SelectionConfigured {

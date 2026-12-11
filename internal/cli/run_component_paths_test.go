@@ -37,7 +37,7 @@ func TestNativeReviewPostApplyErrorJoinsRollbackFailure(t *testing.T) {
 
 func TestNativeReviewPreservedAction(t *testing.T) {
 	// Recovery examples must use supported parser syntax, with scope explicit.
-	for _, runtime := range []string{"claude-code", "kiro-ide", "kimi"} {
+	for _, runtime := range []string{"claude-code"} {
 		for _, scope := range []string{"global", "workspace"} {
 			t.Run(runtime+"/"+scope, func(t *testing.T) {
 				flags, err := ParseSyncFlags([]string{"--agent", runtime, "--scope", scope})
@@ -56,7 +56,6 @@ func TestNativeReviewPreservedAction(t *testing.T) {
 		}
 	}
 	for _, path := range []string{
-		"/fixture/.kiro/agents/jd-judge-a.md",
 		"/fixture with spaces/.claude/agents/jd-judge-a.md",
 		`C:\fixture with spaces\agents\jd-judge-a.md`,
 	} {
@@ -87,13 +86,10 @@ func TestNativeReviewPreservedAction(t *testing.T) {
 	}
 }
 
-func TestComponentPathsSDDIncludesSystemPromptForPromptFileAdapters(t *testing.T) {
+func TestComponentPathsSDDIncludesSystemPromptForClaude(t *testing.T) {
 	home := t.TempDir()
 	adapters := resolveAdapters([]model.AgentID{
 		model.AgentClaudeCode,
-		model.AgentGeminiCLI,
-		model.AgentCursor,
-		model.AgentVSCodeCopilot,
 	})
 
 	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentSDD)
@@ -114,7 +110,6 @@ func TestComponentPathsLegacyCommandsExactAndAbsentFromODD(t *testing.T) {
 		prefix string
 	}{
 		{model.AgentClaudeCode, ".claude/commands", "gentle-"},
-		{model.AgentOpenCode, ".config/opencode/commands", ""},
 	} {
 		adapter := resolveAdapters([]model.AgentID{tc.agent})[0]
 		paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, []agents.Adapter{adapter}, model.ComponentSDD)
@@ -150,95 +145,14 @@ func TestComponentPathsClaudeRetainsReviewAndRouting(t *testing.T) {
 	}
 }
 
-func assertRetainedOpenCodePluginPaths(t *testing.T) {
-	t.Helper()
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}}
-	targets, err := backupTargets(home, "", ScopeGlobal, selection, planner.ResolvedPlan{Agents: selection.Agents})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, plugin := range []string{"model-variants.ts", "opencode-review-transport.ts", "skill-registry.ts", "telemetry-runtime.ts"} {
-		want := filepath.Join(home, ".config", "opencode", "plugins", plugin)
-		if !containsPath(targets, want) {
-			t.Errorf("ODD install snapshot missing retained plugin %s", want)
-		}
-	}
-	// Install removes retired plugins whose bytes a release shipped, so the
-	// snapshot must cover them for rollback.
-	for _, plugin := range []string{"background-agents.ts", "review-result-artifacts.ts", "sdd-task-result-artifacts.ts"} {
-		want := filepath.Join(home, ".config", "opencode", "plugins", plugin)
-		if !containsPath(targets, want) {
-			t.Errorf("install snapshot missing retired plugin %s", want)
-		}
-	}
-}
-
-func TestComponentPathsWorkspaceScopedOpenCodeSDDUsesWorkspaceManagedPaths(t *testing.T) {
-	home, workspace := t.TempDir(), t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, Skills: []model.SkillID{model.SkillGoTesting}}
-	selection.Components = []model.ComponentID{model.ComponentSkills}
-	paths := componentPathsWithWorkspaceScoped(home, workspace, ScopeWorkspace, selection, resolveAdapters(selection.Agents), model.ComponentSkills)
-	want := filepath.Join(workspace, ".config", "opencode", "skills", "go-testing", "SKILL.md")
-	if !containsPath(paths, want) {
-		t.Fatalf("workspace skill missing: %v", paths)
-	}
-	if containsPath(paths, filepath.Join(home, ".config", "opencode", "skills", "go-testing", "SKILL.md")) {
-		t.Fatalf("home skill leaked: %v", paths)
-	}
-}
-
 func TestComponentPathsSDDIncludesSkillsAndSharedConventions(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{Skills: []model.SkillID{model.SkillGoTesting, model.SkillJudgmentDay}}
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, selection, resolveAdapters([]model.AgentID{model.AgentGeminiCLI}), model.ComponentSkills)
+	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, selection, resolveAdapters([]model.AgentID{model.AgentClaudeCode}), model.ComponentSkills)
 	for _, skill := range []string{"go-testing", "judgment-day"} {
-		want := filepath.Join(home, ".gemini", "skills", skill, "SKILL.md")
+		want := filepath.Join(home, ".claude", "skills", skill, "SKILL.md")
 		if !containsPath(paths, want) {
 			t.Errorf("retained skill missing: %s", want)
-		}
-	}
-}
-
-func TestComponentPathsWithWorkspaceOpenClawSDDUsesWorkspaceScopedSkills(t *testing.T) {
-	home, workspace := t.TempDir(), t.TempDir()
-	selection := model.Selection{Skills: []model.SkillID{model.SkillGoTesting}}
-	adapters := resolveAdapters([]model.AgentID{model.AgentOpenClaw})
-	paths := componentPathsWithWorkspaceScoped(home, workspace, ScopeWorkspace, selection, adapters, model.ComponentSkills)
-	want := filepath.Join(workspace, ".openclaw", "skills", "go-testing", "SKILL.md")
-	if !containsPath(paths, want) {
-		t.Fatalf("workspace skill missing: %v", paths)
-	}
-	if containsPath(paths, filepath.Join(home, ".openclaw", "skills", "go-testing", "SKILL.md")) {
-		t.Fatalf("home skill leaked: %v", paths)
-	}
-}
-
-func TestComponentPathsOpenClawSkillsSkipsSDDPhaseSkills(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentOpenClaw})
-	selection := model.Selection{
-		Skills: []model.SkillID{
-			model.SkillSDDInit,
-			model.SkillGoTesting,
-			model.SkillSDDOnboard,
-		},
-	}
-
-	paths := componentPathsWithWorkspaceScoped(home, workspace, ScopeWorkspace, selection, adapters, model.ComponentSkills)
-
-	want := filepath.Join(workspace, ".openclaw", "skills", "go-testing", "SKILL.md")
-	if !containsPath(paths, want) {
-		t.Fatalf("componentPaths(skills,openclaw) missing portable skill path %q\npaths=%v", want, paths)
-	}
-
-	for _, unwanted := range []string{
-		filepath.Join(workspace, ".openclaw", "skills", "sdd-init", "SKILL.md"),
-		filepath.Join(workspace, ".openclaw", "skills", "sdd-onboard", "SKILL.md"),
-	} {
-		if containsPath(paths, unwanted) {
-			t.Fatalf("componentPaths(skills,openclaw) must not verify SDD phase skill path %q\npaths=%v", unwanted, paths)
 		}
 	}
 }
@@ -386,51 +300,6 @@ func TestComponentPathsEngramClaudeUsesUserRegistryAndPreservesWorkspaceScope(t 
 	}
 }
 
-// TestComponentPathsPermissionsCodexContributesNoPaths pins that the
-// Permission component claims nothing under ~/.codex. gentle-ai does not write
-// Codex's permissions config — not a profile, and not the legacy cleanup that
-// used to strip one — so there is no injection target to verify and nothing to
-// snapshot for rollback. A path reappearing here would mean something started
-// writing that file again (#1794).
-func TestComponentPathsPermissionsCodexContributesNoPaths(t *testing.T) {
-	home := t.TempDir()
-	configPath := filepath.Join(home, ".codex", "config.toml")
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	if err := os.WriteFile(configPath, []byte("model = \"gpt-5.5\"\n"), 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-	adapters := resolveAdapters([]model.AgentID{model.AgentCodex})
-
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentPermission)
-
-	if len(paths) != 0 {
-		t.Fatalf("componentPaths(permissions,codex) = %v, want none", paths)
-	}
-}
-
-func TestComponentPathsPermissionsSkipsAgentsWithoutInjectionTarget(t *testing.T) {
-	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{
-		model.AgentCursor,
-		model.AgentAntigravity,
-		model.AgentHermes,
-	})
-
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentPermission)
-
-	for _, adapter := range adapters {
-		unwanted := adapter.SettingsPath(home)
-		if unwanted == "" {
-			continue
-		}
-		if containsPath(paths, unwanted) {
-			t.Fatalf("componentPaths(permissions) must not include unsupported injection path %q\npaths=%v", unwanted, paths)
-		}
-	}
-}
-
 func containsPath(paths []string, want string) bool {
 	for _, p := range paths {
 		if p == want {
@@ -515,18 +384,6 @@ func readTextFile(t *testing.T, path string) string {
 		t.Fatalf("ReadFile(%q) error = %v", path, err)
 	}
 	return string(content)
-}
-
-func TestRemoteAuthorizationLeavesPiPackagePromptUntouched(t *testing.T) {
-	home := t.TempDir()
-	path := systemPromptFileFor(t, home, model.AgentPi)
-	const personal = "Package-owned Pi instructions\n"
-	mustWriteFile(t, path, []byte(personal))
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, model.Selection{Agents: []model.AgentID{model.AgentPi}}))
-	runSyncInjectionSteps(t, home, model.Selection{Agents: []model.AgentID{model.AgentPi}})
-	if readTextFile(t, path) != personal {
-		t.Fatal("install/sync modified Pi's package-owned primary carrier")
-	}
 }
 
 func TestInstallRemoteAuthorizationIndependentOfComponents(t *testing.T) {
@@ -625,25 +482,6 @@ func TestInstallStripsLegacyTriggerRulesSection(t *testing.T) {
 // root writes a file the agent never reads (issue #1825). Guidance for these
 // agents therefore resolves against the home directory in every scope, while
 // every other agent keeps its workspace-scoped delivery.
-
-// TestRoutingGuidancePathsExcludesAgentsWithoutSystemPrompt covers issue
-// #4063: routing injection does not own Pi's APPEND_SYSTEM.md; cleanup backup
-// coverage is asserted separately.
-func TestRoutingGuidancePathsExcludesAgentsWithoutSystemPrompt(t *testing.T) {
-	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentPi, model.AgentClaudeCode})
-
-	paths := routingGuidancePaths(home, "", ScopeGlobal, adapters)
-
-	piPrompt := systemPromptFileFor(t, home, model.AgentPi)
-	if containsPath(paths, piPrompt) {
-		t.Fatalf("routingGuidancePaths() listed Pi's system prompt %q, a file the step no longer writes\npaths=%v", piPrompt, paths)
-	}
-	claudePrompt := systemPromptFileFor(t, home, model.AgentClaudeCode)
-	if !containsPath(paths, claudePrompt) {
-		t.Fatalf("routingGuidancePaths() lost Claude Code's prompt path %q\npaths=%v", claudePrompt, paths)
-	}
-}
 
 // ─── Routing guidance is part of the rollback contract ─────────────────────
 //
@@ -754,7 +592,7 @@ func TestBackupTargetsClaudeContext7IncludeCleanupWithoutVerificationRequirement
 
 func TestBackupTargetsContainNoDuplicatePaths(t *testing.T) {
 	home := t.TempDir()
-	agentIDs := []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode, model.AgentKimi}
+	agentIDs := []model.AgentID{model.AgentClaudeCode}
 	selection := model.Selection{
 		Agents:     agentIDs,
 		Components: []model.ComponentID{model.ComponentSDD, model.ComponentEngram, model.ComponentPersona},

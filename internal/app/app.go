@@ -776,7 +776,7 @@ func tuiSyncDetailed(homeDir string) tui.SyncDetailedFunc {
 // when some selected agent was skipped.
 func runTUISync(homeDir string, overrides *model.SyncOverrides) ([]string, []string, error) {
 	agentIDs := syncAgentIDs(homeDir, overrides)
-	syncFlags := cli.SyncFlags{IncludePermissions: syncShouldIncludePermissions(agentIDs)}
+	syncFlags := cli.SyncFlags{}
 	selection := cli.BuildSyncSelection(syncFlags, agentIDs)
 
 	// Load persisted model assignments so a plain sync (no overrides)
@@ -840,24 +840,12 @@ func syncAgentIDs(homeDir string, overrides *model.SyncOverrides) []model.AgentI
 	return ids
 }
 
-func syncShouldIncludePermissions(agentIDs []model.AgentID) bool {
-	for _, id := range agentIDs {
-		if id == model.AgentCodex {
-			return true
-		}
-	}
-	return false
-}
-
 func syncArgsForDiscoveredAgents(homeDir string) []string {
 	if persisted, err := state.Read(homeDir); err == nil && persisted.SelectionConfigured {
 		if (model.Selection{Components: persisted.Components}).HasComponent(model.ComponentPermission) {
 			return []string{"--include-permissions"}
 		}
 		return nil
-	}
-	if syncShouldIncludePermissions(cli.DiscoverAgents(homeDir)) {
-		return []string{"--include-permissions"}
 	}
 	return nil
 }

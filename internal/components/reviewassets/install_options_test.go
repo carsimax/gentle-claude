@@ -305,21 +305,6 @@ func containsPath(paths []string, path string) bool {
 	return false
 }
 
-func TestNativeAgentsRejectUnsupportedRuntimeWithoutWriting(t *testing.T) {
-	adapter, err := agents.NewAdapter(model.AgentCodex)
-	if err != nil {
-		t.Fatal(err)
-	}
-	home := t.TempDir()
-	if _, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{}); err == nil {
-		t.Fatal("unsupported runtime accepted")
-	}
-	entries, err := os.ReadDir(home)
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("unsupported install wrote files: %v %v", entries, err)
-	}
-}
-
 func TestNativeAgentModelsAndUnrelatedFiles(t *testing.T) {
 	for _, tc := range []struct {
 		agent      model.AgentID

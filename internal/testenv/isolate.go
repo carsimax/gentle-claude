@@ -1,32 +1,22 @@
 // Package testenv provides hermeticity helpers for Go test binaries whose
-// tests resolve agent config paths through adapters that honor runtime-dir
-// override environment variables (for example PI_CODING_AGENT_DIR).
+// tests resolve config paths through environment variables that can point
+// outside the test's temporary home.
 package testenv
 
 import "os"
 
-// overrideEnvVars lists inherited config-path overrides that can bypass
-// a test's temporary home during agent-path resolution:
-//   - PI_CODING_AGENT_DIR (internal/agents/pi.AgentConfigPath)
-//   - OPENCODE_CONFIG_DIR (internal/opencode.ResolveRuntimeConfigForHome)
-//   - XDG_CONFIG_HOME (OpenCode config resolution when homeDir is the OS home)
+// overrideEnvVars lists inherited overrides that can bypass a test's
+// temporary home during path resolution:
+//   - XDG_CONFIG_HOME (config resolution when homeDir is the OS home)
 //   - HERMES_HOME (internal/system.HermesConfigDir when homeDir is the OS home)
-//   - GENTLE_AI_HOME, GENTLE_AI_PI_CONFIG_DIR, GENTLE_AI_ENGRAM_BIN (isolated
-//     installs: a bundled Gentle Shell exports them to its agent, so a test run
-//     from there would otherwise write into that real prefix)
+//   - GENTLE_AI_HOME, GENTLE_AI_ENGRAM_BIN (isolated installs)
 //   - CLAUDE_CODE_SESSION_ID, CLAUDE_PID (review session grant identity)
 //
-// Inherited overrides can redirect tests into external configuration instead
-// of their own temp home. Tests that mock HOME can satisfy OpenCode's
-// homeDir-equals-os.UserHomeDir() check, so XDG_CONFIG_HOME must also be cleared.
 // Tests may explicitly set overrides after isolation to exercise resolution.
 var overrideEnvVars = []string{
-	"PI_CODING_AGENT_DIR",
-	"OPENCODE_CONFIG_DIR",
 	"XDG_CONFIG_HOME",
 	"HERMES_HOME",
 	"GENTLE_AI_HOME",
-	"GENTLE_AI_PI_CONFIG_DIR",
 	"GENTLE_AI_ENGRAM_BIN",
 	// Claude Code exports its session identity to child processes; the review
 	// session grant (consent/v4) keys on it, so a test run from inside Claude
@@ -35,7 +25,7 @@ var overrideEnvVars = []string{
 	"CLAUDE_PID",
 }
 
-// Isolate unsets every known agent runtime-dir override environment
+// Isolate unsets every known config-dir override environment
 // variable for the current process. Call it from a package's TestMain,
 // before m.Run(), so no test in that binary can read an ambient override
 // that points outside the test's own temp home.

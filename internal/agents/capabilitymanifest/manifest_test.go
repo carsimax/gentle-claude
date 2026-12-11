@@ -350,16 +350,13 @@ func TestEveryManifestDigestStaysByteStable(t *testing.T) {
 }
 
 func TestReviewTransportAdvertisementIsClosedCatalogSet(t *testing.T) {
-	const wantExposed = 4
+	const wantExposed = 1
 
 	exposed := 0
 	for _, agent := range catalog.AllAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			manifest := MustForAgent(agent.ID)
-			want := agent.ID == model.AgentClaudeCode ||
-				agent.ID == model.AgentOpenCode ||
-				agent.ID == model.AgentCodex ||
-				agent.ID == model.AgentPi
+			want := agent.ID == model.AgentClaudeCode
 			if got := manifest.Advertises(ContractReviewTransportV1); got != want {
 				t.Fatalf("review transport advertised = %t, want %t", got, want)
 			}

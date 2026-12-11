@@ -6,21 +6,10 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-func TestAgentOptionsShowsAntigravityOnly(t *testing.T) {
+func TestAgentOptionsShowsClaudeOnly(t *testing.T) {
 	options := AgentOptions()
 
-	seenAntigravity := false
-
-	for _, option := range options {
-		if option == model.AgentID("antigravity-cli") {
-			t.Fatal("AgentOptions() should not expose antigravity-cli as a separate TUI option")
-		}
-		if option == model.AgentAntigravity {
-			seenAntigravity = true
-		}
-	}
-
-	if !seenAntigravity {
-		t.Fatal("AgentOptions() missing Antigravity option")
+	if len(options) != 1 || options[0] != model.AgentClaudeCode {
+		t.Fatalf("AgentOptions() = %v, want only %q", options, model.AgentClaudeCode)
 	}
 }

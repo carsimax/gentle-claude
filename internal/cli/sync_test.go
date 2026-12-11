@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
@@ -594,49 +592,6 @@ func TestComponentSyncStepPreservesSlimEngramProtocol(t *testing.T) {
 	}
 }
 
-func TestComponentSyncStepRunsPersonaInjectForSync(t *testing.T) {
-	// The sync step regenerates the marker-bound persona block (markdown only).
-	// It must NOT touch the OpenCode agent definition in opencode.json (those
-	// JSON merges are install-only — running them in sync would conflict with
-	// SDD's settings writes and break idempotency).
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, ".config", "opencode"), 0o755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-
-	step := componentSyncStep{
-		id:        "sync:persona",
-		component: model.ComponentPersona,
-		homeDir:   home,
-		agents:    []model.AgentID{model.AgentOpenCode},
-		selection: model.Selection{Persona: model.PersonaGentleman},
-	}
-
-	if err := step.Run(); err != nil {
-		t.Fatalf("componentSyncStep.Run() with ComponentPersona = %v, want nil", err)
-	}
-
-	// Persona block in AGENTS.md must exist after the sync step.
-	agentsMD := filepath.Join(home, ".config", "opencode", "AGENTS.md")
-	body, err := os.ReadFile(agentsMD)
-	if err != nil {
-		t.Fatalf("ReadFile AGENTS.md: %v", err)
-	}
-	if !strings.Contains(string(body), "<!-- gentle-ai:persona -->") {
-		t.Errorf("AGENTS.md missing persona open marker after sync; got:\n%s", string(body))
-	}
-
-	// opencode.json must NOT have been touched by the sync persona step
-	// (that JSON merge belongs to install). Either absent or empty is fine.
-	settings := filepath.Join(home, ".config", "opencode", "opencode.json")
-	if _, err := os.Stat(settings); err == nil {
-		raw, _ := os.ReadFile(settings)
-		if strings.Contains(string(raw), "gentleman") {
-			t.Errorf("opencode.json should NOT contain gentleman agent after sync; got:\n%s", string(raw))
-		}
-	}
-}
-
 func readOpenCodeAgentMap(t *testing.T, path string) map[string]any {
 	t.Helper()
 	content, err := os.ReadFile(path)
@@ -761,110 +716,6 @@ func TestRunSyncRollbackRestoresClaudeEngramMigrationSource(t *testing.T) {
 	}
 	if len(backups) != 1 {
 		t.Fatalf("persistent backup count = %d, want 1 after duplicate transaction", len(backups))
-	}
-}
-
-func TestRunSyncRollbackRestoresCodexEngramInstructionFiles(t *testing.T) {
-	t.Cleanup(codex.SetRuntimeVersionCommandForTest("", exec.ErrNotFound))
-
-	for _, tc := range []struct {
-		name   string
-		exists bool
-	}{
-		{name: "restores existing instruction contents", exists: true},
-		{name: "removes newly created instruction files", exists: false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
-			codexDir := filepath.Join(home, ".codex")
-			if err := os.MkdirAll(codexDir, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(codexDir, "config.toml"), []byte("custom = true\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-
-			setSyncTestHome(t, home)
-
-			instructionFiles := map[string][]byte{
-				"engram-instructions.md":   []byte("original instructions\n"),
-				"engram-compact-prompt.md": []byte("original compact prompt\n"),
-			}
-			if tc.exists {
-				for name, before := range instructionFiles {
-					if err := os.WriteFile(filepath.Join(codexDir, name), before, 0o644); err != nil {
-						t.Fatal(err)
-					}
-				}
-			}
-
-			selection := model.Selection{
-				Agents:     []model.AgentID{model.AgentCodex},
-				Components: []model.ComponentID{model.ComponentEngram},
-			}
-			rt, err := newSyncRuntimeWithScope(home, selection, ScopeGlobal)
-			if err != nil {
-				t.Fatal(err)
-			}
-			plan := rt.stagePlan()
-			backupStep, ok := plan.Prepare[0].(prepareBackupStep)
-			if !ok {
-				t.Fatalf("prepare step = %T, want prepareBackupStep", plan.Prepare[0])
-			}
-			backupTargets := backupStep.targets[:0]
-			for _, target := range backupStep.targets {
-				rel, err := filepath.Rel(home, target)
-				if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-					backupTargets = append(backupTargets, target)
-				}
-			}
-			backupStep.targets = backupTargets
-			plan.Prepare[0] = backupStep
-			plan.Apply = append(plan.Apply[:2], failingSyncStep{})
-			result := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy()).Execute(plan)
-			if result.Err == nil || !result.Rollback.Success {
-				t.Fatalf("sync rollback success=%t error=%v rollback error=%v", result.Rollback.Success, result.Err, result.Rollback.Err)
-			}
-
-			for name, before := range instructionFiles {
-				path := filepath.Join(codexDir, name)
-				if tc.exists {
-					got, err := os.ReadFile(path)
-					if err != nil || !bytes.Equal(got, before) {
-						t.Fatalf("rollback did not restore %q: got=%q error=%v", path, got, err)
-					}
-					continue
-				}
-				if _, err := os.Stat(path); !os.IsNotExist(err) {
-					t.Fatalf("rollback did not remove newly created %q: stat error=%v", path, err)
-				}
-			}
-		})
-	}
-}
-
-func TestSyncBackupTargetsOpenClawSkillsUseGlobalRoot(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentOpenClaw},
-		Components: []model.ComponentID{model.ComponentSkills},
-		Skills:     []model.SkillID{model.SkillGoTesting},
-	}
-
-	targets, err := syncBackupTargetsScoped(home, workspace, ScopeGlobal, selection, resolveAdapters(selection.Agents))
-	if err != nil {
-		t.Fatalf("syncBackupTargets() error = %v", err)
-	}
-
-	workspaceReference := filepath.Join(workspace, ".openclaw", "skills", "go-testing", "references", "examples.md")
-	if containsPath(targets, workspaceReference) {
-		t.Errorf("sync backup targets include OpenClaw workspace skill path %q\ntargets = %v", workspaceReference, targets)
-	}
-
-	homeReference := filepath.Join(home, ".openclaw", "skills", "go-testing", "references", "examples.md")
-	if !containsPath(targets, homeReference) {
-		t.Errorf("sync backup targets missing OpenClaw home-root skill path %q\ntargets = %v", homeReference, targets)
 	}
 }
 
@@ -1143,7 +994,7 @@ func TestRunSyncDryRunDoesNotWriteFiles(t *testing.T) {
 	runCommand = func(string, ...string) error { return nil }
 	cmdLookPath = func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
 
-	result, err := RunSync([]string{"--agents", "opencode", "--dry-run"})
+	result, err := RunSync([]string{"--agents", "claude-code", "--dry-run"})
 	if err != nil {
 		t.Fatalf("RunSync() error = %v", err)
 	}
@@ -1156,8 +1007,8 @@ func TestRunSyncDryRunDoesNotWriteFiles(t *testing.T) {
 		t.Fatalf("execution should be empty in dry-run")
 	}
 
-	// No AGENTS.md should have been created.
-	agentsMDPath := filepath.Join(home, ".config", "opencode", "AGENTS.md")
+	// No CLAUDE.md should have been created.
+	agentsMDPath := filepath.Join(home, ".claude", "CLAUDE.md")
 	if _, err := os.Stat(agentsMDPath); err == nil {
 		t.Errorf("dry-run should NOT create files, but %q was created", agentsMDPath)
 	}
@@ -2021,27 +1872,9 @@ func setSyncTestHome(t *testing.T, home string) {
 // TestBuildSyncSelectionDoesNotHardcodePersona verifies that BuildSyncSelection
 // leaves Persona empty so RunSync can resolve it from state.
 func TestBuildSyncSelectionDoesNotHardcodePersona(t *testing.T) {
-	sel := BuildSyncSelection(SyncFlags{}, []model.AgentID{model.AgentOpenCode})
+	sel := BuildSyncSelection(SyncFlags{}, []model.AgentID{model.AgentClaudeCode})
 	if sel.Persona != "" {
 		t.Errorf("BuildSyncSelection().Persona = %q, want empty (state-resolved)", sel.Persona)
-	}
-}
-
-// TestSyncPersonaPathsExcludeOpenCodeAgentJson verifies the install/sync
-// contract split: syncPersonaPaths must NOT declare opencode.json (that JSON
-// merge is install-only because it conflicts with SDD).
-func TestSyncPersonaPathsExcludeOpenCodeAgentJson(t *testing.T) {
-	home := t.TempDir()
-	reg, _ := agents.NewDefaultRegistry()
-	a, _ := reg.Get(model.AgentOpenCode)
-
-	paths := syncPersonaPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{Persona: model.PersonaGentleman}, []agents.Adapter{a})
-
-	settingsPath := filepath.Join(home, ".config", "opencode", "opencode.json")
-	for _, p := range paths {
-		if p == settingsPath {
-			t.Errorf("syncPersonaPaths should NOT declare opencode.json (install-only); got %v", paths)
-		}
 	}
 }
 
@@ -2287,142 +2120,6 @@ func TestRunSyncFallsBackToNeutralWhenStateLacksPersona(t *testing.T) {
 	}
 }
 
-func TestRunSyncWithSelectionPiRejectsInvalidPersistedPersonaWithoutMutation(t *testing.T) {
-	tests := []struct {
-		name       string
-		stateJSON  string
-		stateAsDir bool
-		wantErr    string
-	}{
-		{name: "malformed JSON", stateJSON: `{"installed_agents":["pi"],"persona":`, wantErr: "read persisted installation state"},
-		{name: "unreadable state", stateAsDir: true, wantErr: "read persisted installation state"},
-		{name: "unsupported persona", stateJSON: `{"installed_agents":["pi"],"persona":"unknown"}`, wantErr: `unsupported persona "unknown"`},
-		{name: "explicit empty persona", stateJSON: `{"installed_agents":["pi"],"persona":""}`, wantErr: "explicitly empty persona"},
-		{name: "whitespace-only persona", stateJSON: `{"installed_agents":["pi"],"persona":" \t "}`, wantErr: "whitespace-only persona"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			workspace := t.TempDir()
-			t.Chdir(workspace)
-			piPath := filepath.Join(workspace, ".pi", "gentle-ai", "persona.json")
-			originalPi := []byte("{\n  \"mode\": \"gentleman\"\n}\n")
-			mustWriteFile(t, piPath, originalPi)
-
-			if tt.stateAsDir {
-				if err := os.MkdirAll(state.Path(home), 0o755); err != nil {
-					t.Fatalf("MkdirAll(state path) error = %v", err)
-				}
-			} else {
-				mustWriteFile(t, state.Path(home), []byte(tt.stateJSON))
-			}
-
-			result, err := RunSyncWithSelection(home, model.Selection{
-				Agents:     []model.AgentID{model.AgentPi},
-				Components: []model.ComponentID{model.ComponentPersona},
-			})
-			if err == nil {
-				t.Fatal("RunSyncWithSelection() error = nil, want persisted persona validation error")
-			}
-			if !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("RunSyncWithSelection() error = %q, want %q", err, tt.wantErr)
-			}
-			if result.Selection.Persona != "" {
-				t.Fatalf("Selection.Persona = %q, want unchanged empty persona", result.Selection.Persona)
-			}
-			if got := readTextFile(t, piPath); got != string(originalPi) {
-				t.Fatalf("Pi persona config mutated after rejected sync: got %q, want %q", got, originalPi)
-			}
-		})
-	}
-}
-
-// Ambiguous persisted state must stop sync before the global Pi persona or
-// the state file is rewritten (#1677).
-func TestRunSyncWithSelectionPiRejectsAmbiguousPersistedStateWithoutMutation(t *testing.T) {
-	for _, tc := range []struct {
-		name      string
-		stateJSON string
-	}{
-		{name: "null document", stateJSON: "null"},
-		{name: "case variant empty persona", stateJSON: `{"installed_agents":["pi"],"Persona":""}`},
-		{name: "duplicate unknown then neutral", stateJSON: `{"installed_agents":["pi"],"persona":"unknown","persona":"neutral"}`},
-		{name: "duplicate neutral then unknown", stateJSON: `{"installed_agents":["pi"],"persona":"neutral","persona":"unknown"}`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
-			setSyncTestHome(t, home)
-			t.Chdir(t.TempDir())
-			piPath := filepath.Join(home, ".pi", "gentle-ai", "persona.json")
-			originalPi := "{\n  \"mode\": \"gentleman\"\n}\n"
-			mustWriteFile(t, piPath, []byte(originalPi))
-			mustWriteFile(t, state.Path(home), []byte(tc.stateJSON))
-
-			result, err := RunSyncWithSelection(home, model.Selection{
-				Agents:     []model.AgentID{model.AgentPi},
-				Components: []model.ComponentID{model.ComponentPersona},
-			})
-			if err == nil || !strings.Contains(err.Error(), "read persisted installation state") {
-				t.Fatalf("RunSyncWithSelection() error = %v, want persisted state read error", err)
-			}
-			if result.Selection.Persona != "" {
-				t.Fatalf("Selection.Persona = %q, want unchanged empty persona", result.Selection.Persona)
-			}
-			if got := readTextFile(t, piPath); got != originalPi {
-				t.Fatalf("global Pi persona config mutated after rejected sync: got %q, want %q", got, originalPi)
-			}
-			if got := readTextFile(t, state.Path(home)); got != tc.stateJSON {
-				t.Fatalf("state file mutated after rejected sync: got %q, want %q", got, tc.stateJSON)
-			}
-		})
-	}
-}
-
-// An explicit programmatic persona must be validated before the alias
-// migration or any persona/state write; whitespace is not an omission (#1677).
-func TestRunSyncWithSelectionScopePiRejectsInvalidExplicitPersonaWithoutMutation(t *testing.T) {
-	for _, tc := range []struct {
-		name, persona, stateJSON, wantErr string
-		scope                             InstallScope
-	}{
-		{name: "unknown", persona: "unknown", stateJSON: `{"installed_agents":["pi"],"persona":"gentleman"}`, wantErr: `unsupported persona "unknown"`, scope: ScopeGlobal},
-		{name: "whitespace", persona: " \t ", stateJSON: `{"installed_agents":["pi"],"persona":"gentleman"}`, wantErr: "whitespace-only persona", scope: ScopeGlobal},
-		{name: "unknown with persisted alias", persona: "unknown", stateJSON: `{"installed_agents":["pi"],"persona":"gentleman-neutral-artifacts"}`, wantErr: `unsupported persona "unknown"`, scope: ScopeGlobal},
-		{name: "unknown workspace", persona: "unknown", stateJSON: `{"installed_agents":["pi"],"persona":"gentleman"}`, wantErr: `unsupported persona "unknown"`, scope: ScopeWorkspace},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
-			setSyncTestHome(t, home)
-			workspace := t.TempDir()
-			t.Chdir(workspace)
-			originalPi := "{\n  \"mode\": \"gentleman\"\n}\n"
-			piPaths := []string{filepath.Join(home, ".pi", "gentle-ai", "persona.json"), filepath.Join(workspace, ".pi", "gentle-ai", "persona.json")}
-			for _, path := range piPaths {
-				mustWriteFile(t, path, []byte(originalPi))
-			}
-			mustWriteFile(t, state.Path(home), []byte(tc.stateJSON))
-
-			_, err := RunSyncWithSelectionScope(home, model.Selection{
-				Agents:     []model.AgentID{model.AgentPi},
-				Components: []model.ComponentID{model.ComponentPersona},
-				Persona:    model.PersonaID(tc.persona),
-			}, tc.scope)
-			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-				t.Fatalf("RunSyncWithSelectionScope() error = %v, want %q", err, tc.wantErr)
-			}
-			for _, path := range piPaths {
-				if got := readTextFile(t, path); got != originalPi {
-					t.Fatalf("Pi persona config %s mutated after rejected sync: got %q", path, got)
-				}
-			}
-			if got := readTextFile(t, state.Path(home)); got != tc.stateJSON {
-				t.Fatalf("state file mutated after rejected sync: got %q, want %q", got, tc.stateJSON)
-			}
-		})
-	}
-}
-
 // The inner sync must resolve persona from the caller's preflight snapshot,
 // not a second read; the alias migration keeps its own locked re-read (#1677).
 func TestRunSyncWithSelectionScopeUsesCapturedPersistedState(t *testing.T) {
@@ -2470,55 +2167,6 @@ func TestRunSyncWithSelectionScopeKeepsCapturedReadError(t *testing.T) {
 	}
 	if got := readTextFile(t, state.Path(home)); got != later {
 		t.Fatalf("state file = %q, want %q untouched", got, later)
-	}
-}
-
-func TestRunSyncPiRejectsUnsupportedPersistedPersonaBeforeMutation(t *testing.T) {
-	home := t.TempDir()
-	setSyncTestHome(t, home)
-	workspace := t.TempDir()
-	t.Chdir(workspace)
-	piPath := filepath.Join(workspace, ".pi", "gentle-ai", "persona.json")
-	originalPi := []byte("{\n  \"mode\": \"gentleman\"\n}\n")
-	mustWriteFile(t, piPath, originalPi)
-	mustWriteFile(t, state.Path(home), []byte(`{"installed_agents":["pi"],"persona":"unknown"}`))
-
-	result, err := RunSync([]string{"--agents", "pi"})
-	if err == nil {
-		t.Fatal("RunSync() error = nil, want unsupported persisted persona error")
-	}
-	if !strings.Contains(err.Error(), `unsupported persona "unknown"`) {
-		t.Fatalf("RunSync() error = %q, want unsupported persona", err)
-	}
-	if result.Selection.Persona != "" {
-		t.Fatalf("Selection.Persona = %q, want unchanged empty persona", result.Selection.Persona)
-	}
-	if got := readTextFile(t, piPath); got != string(originalPi) {
-		t.Fatalf("Pi persona config mutated after rejected sync: got %q, want %q", got, originalPi)
-	}
-}
-
-func TestRunSyncWithSelectionPiCustomPersistedPersonaIsByteStable(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-	t.Chdir(workspace)
-	piPath := filepath.Join(workspace, ".pi", "gentle-ai", "persona.json")
-	originalPi := []byte("user-owned Pi persona bytes\n")
-	mustWriteFile(t, piPath, originalPi)
-	mustWriteFile(t, state.Path(home), []byte(`{"installed_agents":["pi"],"persona":"custom"}`))
-
-	result, err := RunSyncWithSelection(home, model.Selection{
-		Agents:     []model.AgentID{model.AgentPi},
-		Components: []model.ComponentID{model.ComponentPersona},
-	})
-	if err != nil {
-		t.Fatalf("RunSyncWithSelection() error = %v", err)
-	}
-	if got, want := result.Selection.Persona, model.PersonaCustom; got != want {
-		t.Fatalf("Selection.Persona = %q, want %q", got, want)
-	}
-	if got := readTextFile(t, piPath); got != string(originalPi) {
-		t.Fatalf("custom Pi persona config changed: got %q, want %q", got, originalPi)
 	}
 }
 
@@ -3122,44 +2770,6 @@ func TestDedupPathsFiltersEmptyStrings(t *testing.T) {
 			t.Errorf("dedupPaths[%d] = %q, want %q", i, p, want[i])
 		}
 	}
-}
-
-func TestCodexODDVerificationDoesNotRequireRetiredProfiles(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentCodex}, Components: []model.ComponentID{model.ComponentEngram}}
-	adapter, err := agents.NewAdapter(model.AgentCodex)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range verificationComponentPaths(home, "", ScopeGlobal, selection, []agents.Adapter{adapter}, model.ComponentEngram) {
-		if strings.HasSuffix(path, "sdd-strong.config.toml") || strings.HasSuffix(path, "sdd-mid.config.toml") || strings.HasSuffix(path, "sdd-cheap.config.toml") {
-			t.Errorf("active verification requires retired profile %s", path)
-		}
-	}
-}
-
-// ─── WU-3 RED: RunSync restores CodexCarrilModelAssignments ──────────────────
-
-// setupCodexSyncHome creates a temp home with a state.json containing the codex
-// agent and the provided carril model map, returning the home directory.
-func setupCodexSyncHome(t *testing.T, carrilModels map[string]string, effortAssignments map[string]string) string {
-	return setupCodexSyncHomeWithPhaseModels(t, carrilModels, effortAssignments, nil)
-}
-
-func setupCodexSyncHomeWithPhaseModels(t *testing.T, carrilModels map[string]string, effortAssignments map[string]string, phaseModels map[string]string) string {
-	t.Helper()
-	t.Cleanup(codex.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil))
-	home := t.TempDir()
-	s := state.InstallState{
-		InstalledAgents:             []string{"codex"},
-		CodexModelAssignments:       effortAssignments,
-		CodexCarrilModelAssignments: carrilModels,
-		CodexPhaseModelAssignments:  phaseModels,
-	}
-	if err := state.Write(home, s); err != nil {
-		t.Fatalf("state.Write() error = %v", err)
-	}
-	return home
 }
 
 // ─── Organic routing guidance is refreshed for every configured agent ──────

@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"io"
 	"path/filepath"
 	"testing"
@@ -49,41 +47,3 @@ func (r noRead) Read([]byte) (int, error) {
 	r.t.Fatal("read event without permission")
 	return 0, io.EOF
 }
-
-// releasedOpenCodeSDDAgents reads the agent map of a real v3.7.0 OpenCode
-// render (multi mode plus a "fallback" profile): shape "v1" is the `agent`
-// map, "v2" the plural native `agents` map 3.7.0 wrote when it detected a
-// native config (#5182). Orchestrator and reviewer prompts are trimmed to
-// their opening lines; every sdd-* phase entry is byte-for-byte as rendered.
-func releasedOpenCodeSDDAgents(t *testing.T, shape string, names ...string) map[string]any {
-	t.Helper()
-	root, err := filemerge.UnmarshalJSONObject(releasedSDDRender(t, "opencode-"+shape+".json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	key := "agent"
-	if shape == "v2" {
-		key = "agents"
-	}
-	all, _ := root[key].(map[string]any)
-	picked := map[string]any{}
-	for _, name := range names {
-		entry, ok := all[name]
-		if !ok {
-			t.Fatalf("fixture %s has no %s.%s", shape, key, name)
-		}
-		picked[name] = entry
-	}
-	return picked
-}
-
-func indentedJSON(t *testing.T, value any) string {
-	t.Helper()
-	data, err := json.MarshalIndent(value, "  ", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
-
-var userSDDInit = map[string]any{"mode": "subagent", "description": "My own init", "prompt": "Initialize the way I like."}

@@ -111,27 +111,6 @@ func TestRemoveReviewExecutionContractDeletesOnlyTheManagedFile(t *testing.T) {
 	}
 }
 
-func TestReviewExecutionContractFileIsClaudeOnly(t *testing.T) {
-	home := t.TempDir()
-	for _, agent := range []model.AgentID{model.AgentCodex} {
-		adapter, err := agents.NewAdapter(agent)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if path := reviewassets.ReviewExecutionContractPath(home, adapter); path != "" {
-			t.Errorf("%s has a contract file path %q, want none", agent, path)
-		}
-		result, err := reviewassets.InstallReviewExecutionContract(home, adapter)
-		if err != nil || result.Changed || len(result.Files) != 0 {
-			t.Errorf("%s install = %+v, %v; want a no-op", agent, result, err)
-		}
-	}
-	entries, err := os.ReadDir(home)
-	if err != nil || len(entries) != 0 {
-		t.Errorf("non-Claude runtimes wrote into home: %v, %v", entries, err)
-	}
-}
-
 func TestInstallReviewExecutionContractRefusesWhenSharedIsAFile(t *testing.T) {
 	home := t.TempDir()
 	adapter := claudeAdapter(t)

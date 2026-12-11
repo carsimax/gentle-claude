@@ -122,19 +122,6 @@ func TestSetClaudeGuardHookRemoveWithoutSettingsWritesNothing(t *testing.T) {
 	}
 }
 
-func TestSetClaudeGuardHookIgnoresOtherAgents(t *testing.T) {
-	stubGuardBinary(t, "")
-	home := t.TempDir()
-	adapter, path := hookSettingsPath(t, home, model.AgentCodex)
-	res, err := SetClaudeGuardHook(home, adapter, true)
-	if err != nil || res.Changed {
-		t.Fatalf("non-Claude add = %+v, %v", res, err)
-	}
-	if _, err := os.Stat(path); err == nil {
-		t.Fatal("non-Claude agent got a file")
-	}
-}
-
 func TestSetClaudeGuardHookKeepsOtherPreToolUseHookInSameGroup(t *testing.T) {
 	stubGuardBinary(t, "")
 	home := t.TempDir()

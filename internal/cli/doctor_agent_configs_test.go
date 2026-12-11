@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 // Exercise the public doctor entry point with isolated homes and deterministic
@@ -21,30 +19,12 @@ func TestRunDoctor_AgentConfigDirectories(t *testing.T) {
 		dir string
 	}{
 		{"claude-code", ".claude"},
-		{"opencode", ".config/opencode"},
-		{"cursor", ".cursor"},
-		{"windsurf", ".codeium/windsurf"},
-		{"codex", ".codex"},
-		{"pi", ".pi"},
-		{"gemini-cli", ".gemini"},
-		{"kilocode", ".config/kilo"},
-		{"vscode-copilot", ".copilot"},
-		{"kiro-ide", ".kiro"},
-		{"kimi", ".kimi"},
-		{"qwen-code", ".qwen"},
-		{"openclaw", ".openclaw"},
-		{"trae-ide", ".trae"},
-		{"hermes", ".hermes"},
-		{"antigravity", ".gemini/config"},
 	}
 	for _, tt := range tests {
 		for _, present := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/present=%t", tt.id, present), func(t *testing.T) {
 				home := t.TempDir()
 				dir := filepath.Join(home, filepath.FromSlash(tt.dir))
-				if tt.id == "hermes" {
-					dir = system.HermesConfigDir(home)
-				}
 				if present {
 					if err := os.MkdirAll(dir, 0o755); err != nil {
 						t.Fatal(err)
@@ -77,6 +57,7 @@ func TestRunDoctor_AgentConfigSpecialCases(t *testing.T) {
 		dirs                []string
 	}{
 		{"unknown", `{"installed_agents":["future-agent"]}`, "  [!!]  state:json                     state lists unrecognized agent IDs: future-agent; inspect or repair the state file, then re-run 'gentle-ai doctor'", nil},
+		{"retired runtime", `{"installed_agents":["opencode"]}`, "  [!!]  state:json                     state lists unrecognized agent IDs: opencode; inspect or repair the state file, then re-run 'gentle-ai doctor'", nil},
 		{"unknown and missing", `{"installed_agents":["future-agent","claude-code"]}`, "  [!!]  state:json                     state lists unrecognized agent IDs: future-agent; inspect or repair the state file, then re-run 'gentle-ai doctor'; config dirs are missing: claude-code", nil},
 	}
 	for _, tt := range tests {

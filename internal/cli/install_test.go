@@ -24,7 +24,7 @@ func TestInstallFlagsRetiredModeRejectedAndHelpOmitted(t *testing.T) {
 }
 
 func TestExplicitRetiredSDDComponentIsRejected(t *testing.T) {
-	_, err := RunInstall([]string{"--agent", "opencode", "--component", "sdd"}, system.DetectionResult{})
+	_, err := RunInstall([]string{"--agent", "claude-code", "--component", "sdd"}, system.DetectionResult{})
 	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "sdd") {
 		t.Fatalf("explicit retired SDD selection must be rejected before installation, got %v", err)
 	}
@@ -198,16 +198,16 @@ func TestNormalizeInstallFlagsCustomAcceptsOptionalGentlemanInstallables(t *test
 	}
 }
 
-func TestNormalizeInstallFlagsPiOnlyRespectsExplicitPreset(t *testing.T) {
+func TestNormalizeInstallFlagsClaudeOnlyRespectsExplicitPreset(t *testing.T) {
 	input, err := NormalizeInstallFlags(InstallFlags{
-		Agents: []string{string(model.AgentPi)},
+		Agents: []string{string(model.AgentClaudeCode)},
 		Preset: string(model.PresetMinimal),
 	}, system.DetectionResult{})
 	if err != nil {
 		t.Fatalf("NormalizeInstallFlags() error = %v", err)
 	}
 
-	// Pi + explicit minimal preset with default gentleman persona now includes ComponentPersona.
+	// Claude + explicit minimal preset with default gentleman persona now includes ComponentPersona.
 	// Persona is persona-screen-driven; preset only controls the ecosystem stack.
 	want := []model.ComponentID{model.ComponentEngram, model.ComponentPersona}
 	if !reflect.DeepEqual(input.Selection.Components, want) {

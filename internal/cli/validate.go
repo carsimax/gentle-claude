@@ -301,7 +301,7 @@ func asAgentIDs(values []string) ([]model.AgentID, error) {
 	for _, value := range values {
 		id := model.AgentID(value)
 		if _, ok := allowed[id]; !ok {
-			return nil, fmt.Errorf("unsupported agent %q (valid: %s)", value, strings.Join(names, ", "))
+			return nil, fmt.Errorf("%w: %q", errUnsupportedRuntime, value)
 		}
 		agents = append(agents, id)
 	}

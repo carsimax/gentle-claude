@@ -136,60 +136,6 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 	return InjectionResult{Changed: changed, Files: files}, nil
 }
 
-// isExactLegacyPersonaAsset returns true when the file content is an exact
-// match of one of the known persona assets (gentleman or neutral). This handles
-// the case where an old installer wrote the asset as the entire file with no
-// markers — we can safely replace it because there is zero user content.
-func isExactLegacyPersonaAsset(existing string) bool {
-	trimmed := strings.TrimSpace(existing)
-	if trimmed == "" {
-		return false
-	}
-	for _, assetPath := range []string{
-		"opencode/persona-gentleman.md",
-		"generic/persona-gentleman.md",
-		"generic/persona-neutral.md",
-	} {
-		asset := strings.TrimSpace(assets.MustRead(assetPath))
-		if trimmed == asset {
-			return true
-		}
-	}
-	return false
-}
-
-// stripExactLegacyPersonaAsset removes installer-owned legacy persona content
-// from existing when it is byte-for-byte one of the known legacy persona
-// assets. Two safe cases are handled:
-//
-//  1. The whole file is the legacy asset (no markers at all) — the old
-//     installer owned the entire file, so it can be replaced wholesale.
-//  2. The pre-marker zone (content before the first <!-- gentle-ai: -->
-//     marker) is exactly the legacy asset, followed by managed sections that
-//     later install steps appended (engram, SDD). Only the installer-owned
-//     zone is removed; every marker section is preserved. This migrates the
-//     markerless persona prose written by installers up to v1.43.2
-//     (issue #981).
-//
-// Anything else — including user content that merely resembles the persona —
-// is returned unchanged.
-func stripExactLegacyPersonaAsset(existing string) string {
-	if strings.TrimSpace(existing) == "" {
-		return existing
-	}
-	firstMarkerIdx := strings.Index(existing, "<!-- gentle-ai:")
-	if firstMarkerIdx < 0 {
-		if isExactLegacyPersonaAsset(existing) {
-			return ""
-		}
-		return existing
-	}
-	if isExactLegacyPersonaAsset(existing[:firstMarkerIdx]) {
-		return existing[firstMarkerIdx:]
-	}
-	return existing
-}
-
 // isGentlemanConversationPersona reports whether the persona keeps the voseo
 // conversation tone. The gentleman-neutral-artifacts legacy alias is remapped
 // to neutral (cli.normalizePersona in internal/cli/validate.go) and is

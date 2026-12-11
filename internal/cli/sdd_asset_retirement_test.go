@@ -45,7 +45,7 @@ func seedRetiredSDDAssets(t *testing.T, home string) (owned map[string][]byte, e
 		filepath.Join(home, ".claude", "skills", "sdd-init", "SKILL.md"):                         releasedSDDAsset(t, "v3.7.0", "skill-sdd-init.md"),
 		filepath.Join(home, ".claude", "skills", "sdd-verify", "references", "report-format.md"): releasedSDDAsset(t, "v3.7.0", "skill-sdd-verify-report-format.md"),
 		filepath.Join(home, ".claude", "skills", "_shared", "sdd-orchestrator-sections.md"):      releasedSDDAsset(t, "v3.7.0", "skill-shared-sdd-orchestrator-sections.md"),
-		filepath.Join(home, ".qwen", "commands", "sdd-init.md"):                                  releasedSDDAsset(t, "v3.7.0", "opencode-sdd-init.md"),
+		filepath.Join(home, ".qwen", "commands", "sdd-init.md"):                                  releasedSDDAsset(t, "v2.0.0", "claude-sdd-init.md"),
 		filepath.Join(home, ".qwen", "skills", "sdd-init", "SKILL.md"):                           releasedSDDAsset(t, "v3.7.0", "skill-sdd-init.md"),
 	}
 	edited = map[string][]byte{

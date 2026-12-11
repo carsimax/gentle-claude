@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
@@ -16,11 +15,6 @@ import (
 var commandNames = [...]string{
 	"sdd-init", "sdd-new", "sdd-continue", "sdd-status", "sdd-explore",
 	"sdd-research", "sdd-ff", "sdd-apply", "sdd-verify", "sdd-archive", "sdd-onboard",
-}
-
-var promptPhases = [...]string{
-	"sdd-init", "sdd-explore", "sdd-research", "sdd-propose", "sdd-spec",
-	"sdd-design", "sdd-tasks", "sdd-apply", "sdd-verify", "sdd-archive", "sdd-onboard",
 }
 
 // piAgentNames are the SDD agents the Pi package installed in the Pi agent
@@ -42,16 +36,6 @@ func SlashCommandPaths(agent model.AgentID, commandsDir string) []string {
 		paths = append(paths, filepath.Join(commandsDir, name+".md"))
 	}
 	return paths
-}
-
-// SharedPromptDir is the historical OpenCode prompt location (including XDG).
-func SharedPromptDir(homeDir string) string {
-	return filepath.Join(opencode.ConfigPath(homeDir), "prompts", "sdd")
-}
-
-// SharedPromptPhases returns an independent copy of historical prompt names.
-func SharedPromptPhases() []string {
-	return append([]string(nil), promptPhases[:]...)
 }
 
 // IsRetiredPiAgentPath matches exactly the retired SDD agent files directly

@@ -4,18 +4,12 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kiro"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/trae"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/vscode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/windsurf"
 )
 
-// TestProductConfigDirsMatchAdapterResolvers pins that the restore candidates
-// are exactly the directories the gga and adapter resolvers write to on
-// Windows, for the real home and any other home, whatever %APPDATA% holds. The
-// per-GOOS resolver results are pinned by each adapter's TestUserDirPerGOOS.
-func TestProductConfigDirsMatchAdapterResolvers(t *testing.T) {
+// TestProductConfigDirsAreOnlyTheLegacyGGADirectory pins that the Windows
+// restore candidates are exactly the legacy GGA directory, for the real home
+// and any other home, whatever %APPDATA% holds, and none elsewhere.
+func TestProductConfigDirsAreOnlyTheLegacyGGADirectory(t *testing.T) {
 	useConfigRootsGOOS(t, "windows")
 	base := t.TempDir()
 	realHome := filepath.Join(base, "real")
@@ -26,13 +20,7 @@ func TestProductConfigDirsMatchAdapterResolvers(t *testing.T) {
 		for _, home := range []string{realHome, otherHome} {
 			t.Run(home+" APPDATA="+appData, func(t *testing.T) {
 				t.Setenv("APPDATA", appData)
-				want := []string{
-					legacyGGAConfigDir(home, "windows"),
-					kiro.UserDir(home, "windows"),
-					windsurf.UserDir(home, "windows"),
-					vscode.UserDir(home, "windows"),
-					trae.UserDir(home, "windows"),
-				}
+				want := []string{filepath.Clean(legacyGGAConfigDir(home, "windows"))}
 				if got := productConfigDirs(home); !slices.Equal(got, want) {
 					t.Fatalf("productConfigDirs() = %v, want %v", got, want)
 				}

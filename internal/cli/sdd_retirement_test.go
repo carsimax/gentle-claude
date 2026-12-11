@@ -64,10 +64,10 @@ func (s sddRetirementFailingStep) Run() error {
 func TestSyncRollbackRestoresRetiredSDDAgents(t *testing.T) {
 	home := t.TempDir()
 	setSyncTestHome(t, home)
-	agentPath := filepath.Join(home, ".kiro", "agents", "sdd-apply.md")
-	released := releasedSDDRender(t, "kiro-sdd-apply.md")
+	agentPath := filepath.Join(home, ".claude", "agents", "sdd-apply.md")
+	released := releasedSDDRender(t, "claude-sdd-apply.md")
 	mustWriteFile(t, agentPath, released)
-	selection := BuildSyncSelection(SyncFlags{}, []model.AgentID{model.AgentKiroIDE})
+	selection := BuildSyncSelection(SyncFlags{}, []model.AgentID{model.AgentClaudeCode})
 	rt, err := newSyncRuntimeWithScope(home, selection, ScopeGlobal)
 	if err != nil {
 		t.Fatal(err)
@@ -76,9 +76,9 @@ func TestSyncRollbackRestoresRetiredSDDAgents(t *testing.T) {
 	if !slices.Contains(rt.managedPaths, agentPath) {
 		t.Fatalf("sync snapshot does not declare %s", agentPath)
 	}
-	retireIndex := slices.IndexFunc(plan.Apply, func(step pipeline.Step) bool { return step.ID() == "sync:agent:retire-sdd:kiro-ide" })
+	retireIndex := slices.IndexFunc(plan.Apply, func(step pipeline.Step) bool { return step.ID() == "sync:agent:retire-sdd:claude-code" })
 	if retireIndex < 0 {
-		t.Fatal("sync plan has no SDD retirement step for Kiro")
+		t.Fatal("sync plan has no SDD retirement step for Claude")
 	}
 	removedBeforeFailure := false
 	plan.Apply = append(plan.Apply[:retireIndex+1:retireIndex+1], sddRetirementFailingStep{observe: func() {
