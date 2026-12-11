@@ -315,9 +315,6 @@ func TestOrchestratorsProjectOrganicRouting(t *testing.T) {
 		}
 
 		delegationHeading := "### Delegation Rules"
-		if path == "codex/orchestrator.md" {
-			delegationHeading = "## General Delegation Rules (Always Active)"
-		}
 		start := strings.Index(content, delegationHeading)
 		end := strings.Index(content, "#### Delegation Triggers")
 		if start < 0 || end <= start {

@@ -532,7 +532,7 @@ func rctx2ReviewRepositoryContextForTest(t *testing.T, repo string, binding revi
 // collect inputs carry; the relay resolves it from any process cwd.
 func openCodeReviewRepositoryContextForTest(t *testing.T, repo string, binding reviewtransaction.ReviewRepositoryContextBinding) string {
 	t.Helper()
-	handle, err := reviewtransaction.DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), repo, binding)
+	handle, err := reviewtransaction.DeriveSealedReviewRepositoryContextHandle(t.Context(), repo, binding)
 	if err != nil {
 		t.Fatal(err)
 	}

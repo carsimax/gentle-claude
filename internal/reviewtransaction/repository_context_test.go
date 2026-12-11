@@ -313,7 +313,7 @@ func isolatedRctx3KeyHome(t *testing.T) string {
 func TestRctx3HandleSealsItsRootOpaquely(t *testing.T) {
 	fixture := newCompactReviewerCaptureFixture(t, "rctx3-opaque")
 	binding := rctx3FixtureBinding(t, fixture.store)
-	handle, err := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), fixture.store.repo, binding)
+	handle, err := DeriveSealedReviewRepositoryContextHandle(t.Context(), fixture.store.repo, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +357,7 @@ func TestRctx3HandleResolvesFromAnyCallerRepositoryWithoutMutation(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	handle, err := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), fixture.store.repo, binding)
+	handle, err := DeriveSealedReviewRepositoryContextHandle(t.Context(), fixture.store.repo, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,7 +434,7 @@ func assertRctx3ResolvesWithoutMutation(t *testing.T, host, target, lineage stri
 	binding := ReviewRepositoryContextBinding{
 		LineageID: record.State.LineageID, TargetIdentity: record.State.InitialSnapshot.Identity, Revision: record.State.CapturePhaseRevision,
 	}
-	handle, err := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), target, binding)
+	handle, err := DeriveSealedReviewRepositoryContextHandle(t.Context(), target, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +458,7 @@ func assertRctx3ResolvesWithoutMutation(t *testing.T, host, target, lineage stri
 func TestRctx3HandleRefusesTamperedAndForgedHandlesWithoutMutation(t *testing.T) {
 	fixture := newCompactReviewerCaptureFixture(t, "rctx3-refusals")
 	binding := rctx3FixtureBinding(t, fixture.store)
-	handle, err := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), fixture.store.repo, binding)
+	handle, err := DeriveSealedReviewRepositoryContextHandle(t.Context(), fixture.store.repo, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -483,7 +483,7 @@ func TestRctx3HandleRefusesTamperedAndForgedHandlesWithoutMutation(t *testing.T)
 	}
 	// A genuine handle for the same binding derived at an unrelated repository
 	// matches its digest, but that repository holds no live authority for it.
-	foreign, err := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), other, binding)
+	foreign, err := DeriveSealedReviewRepositoryContextHandle(t.Context(), other, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +531,7 @@ func TestRctx3HandleRefusesTamperedAndForgedHandlesWithoutMutation(t *testing.T)
 			if !strings.Contains(err.Error(), "repository context") {
 				t.Fatalf("refusal does not name the repository context: %v", err)
 			}
-			if _, _, relayErr := ResolveOpenCodeReviewRepositoryContextBinding(t.Context(), candidate, candidateBinding); relayErr == nil {
+			if _, _, relayErr := ResolveSealedReviewRepositoryContextBinding(t.Context(), candidate, candidateBinding); relayErr == nil {
 				t.Fatal("the OpenCode relay resolver accepted a handle the shared resolver refused")
 			}
 			if strings.Contains(err.Error(), fixture.store.repo) || strings.Contains(err.Error(), other) {
@@ -551,7 +551,7 @@ func TestRctx3HandleRefusesTamperedAndForgedHandlesWithoutMutation(t *testing.T)
 func TestRctx3HandleRejectsAMovedOrReplacedWorktree(t *testing.T) {
 	fixture := newCompactReviewerCaptureFixture(t, "rctx3-moved-worktree")
 	binding := rctx3FixtureBinding(t, fixture.store)
-	handle, err := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), fixture.store.repo, binding)
+	handle, err := DeriveSealedReviewRepositoryContextHandle(t.Context(), fixture.store.repo, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -595,7 +595,7 @@ func TestRctx3HandleIsDeterministicAcrossProcesses(t *testing.T) {
 		if err := json.Unmarshal([]byte(os.Getenv("GENTLE_AI_RCTX3_DERIVE_BINDING")), &binding); err != nil {
 			t.Fatal(err)
 		}
-		handle, err := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), os.Getenv("GENTLE_AI_RCTX3_DERIVE_REPO"), binding)
+		handle, err := DeriveSealedReviewRepositoryContextHandle(t.Context(), os.Getenv("GENTLE_AI_RCTX3_DERIVE_REPO"), binding)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -608,11 +608,11 @@ func TestRctx3HandleIsDeterministicAcrossProcesses(t *testing.T) {
 	binding := ReviewRepositoryContextBinding{
 		LineageID: record.State.LineageID, TargetIdentity: record.State.InitialSnapshot.Identity, Revision: record.State.CapturePhaseRevision,
 	}
-	handle, err := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), repo, binding)
+	handle, err := DeriveSealedReviewRepositoryContextHandle(t.Context(), repo, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), repo, binding)
+	again, err := DeriveSealedReviewRepositoryContextHandle(t.Context(), repo, binding)
 	if err != nil || again != handle {
 		t.Fatalf("in-process rederivation = %q, %v; want %q", again, err, handle)
 	}
@@ -639,7 +639,7 @@ func TestRctx3HandleSealedUnderAnotherUsersKeyIsRefused(t *testing.T) {
 	binding := ReviewRepositoryContextBinding{
 		LineageID: record.State.LineageID, TargetIdentity: record.State.InitialSnapshot.Identity, Revision: record.State.CapturePhaseRevision,
 	}
-	handle, err := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), repo, binding)
+	handle, err := DeriveSealedReviewRepositoryContextHandle(t.Context(), repo, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -652,7 +652,7 @@ func TestRctx3HandleSealedUnderAnotherUsersKeyIsRefused(t *testing.T) {
 	if _, _, err := ResolveReviewRepositoryContextBinding(t.Context(), repo, handle, binding); err == nil {
 		t.Fatal("a handle resolved for a user who holds no sealing key")
 	}
-	ownHandle, err := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), repo, binding)
+	ownHandle, err := DeriveSealedReviewRepositoryContextHandle(t.Context(), repo, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -755,7 +755,7 @@ func TestReviewRepositoryContextKeyRefusesUnsafeFiles(t *testing.T) {
 			binding := ReviewRepositoryContextBinding{
 				LineageID: record.State.LineageID, TargetIdentity: record.State.InitialSnapshot.Identity, Revision: record.State.CapturePhaseRevision,
 			}
-			handle, err := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), repo, binding)
+			handle, err := DeriveSealedReviewRepositoryContextHandle(t.Context(), repo, binding)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -768,7 +768,7 @@ func TestReviewRepositoryContextKeyRefusesUnsafeFiles(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, deriveErr := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), repo, binding)
+			_, deriveErr := DeriveSealedReviewRepositoryContextHandle(t.Context(), repo, binding)
 			_, _, resolveErr := ResolveReviewRepositoryContextBinding(t.Context(), repo, handle, binding)
 			for _, err := range []error{deriveErr, resolveErr} {
 				if !errors.Is(err, ErrReviewRepositoryContextKeyUnsafe) ||
@@ -809,7 +809,7 @@ func deadRegisteredWorktree(t *testing.T, host string) string {
 func TestOpenCodeRelayResolverAcceptsOnlyTheSealedHandle(t *testing.T) {
 	fixture := newCompactReviewerCaptureFixture(t, "rctx3-relay-only")
 	binding := rctx3FixtureBinding(t, fixture.store)
-	sealed, err := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), fixture.store.repo, binding)
+	sealed, err := DeriveSealedReviewRepositoryContextHandle(t.Context(), fixture.store.repo, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -821,10 +821,10 @@ func TestOpenCodeRelayResolverAcceptsOnlyTheSealedHandle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if root, resolved, err := ResolveOpenCodeReviewRepositoryContextBinding(t.Context(), sealed, binding); err != nil || root != fixture.store.repo || resolved != binding {
+	if root, resolved, err := ResolveSealedReviewRepositoryContextBinding(t.Context(), sealed, binding); err != nil || root != fixture.store.repo || resolved != binding {
 		t.Fatalf("relay resolution of rctx3 = %q, %#v, %v", root, resolved, err)
 	}
-	root, resolved, err := ResolveOpenCodeReviewRepositoryContextBinding(t.Context(), digest, binding)
+	root, resolved, err := ResolveSealedReviewRepositoryContextBinding(t.Context(), digest, binding)
 	if err == nil || root != "" || resolved != (ReviewRepositoryContextBinding{}) || !errors.Is(err, ErrUnsealedReviewRepositoryContext) ||
 		!strings.Contains(err.Error(), "gentle-ai review status") || !strings.Contains(err.Error(), "--lineage "+binding.LineageID) {
 		t.Fatalf("relay resolution of rctx2 = %q, %#v, %v; want a typed refusal naming a fresh OpenCode STATUS", root, resolved, err)

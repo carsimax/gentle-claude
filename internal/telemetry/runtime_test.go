@@ -114,7 +114,7 @@ func TestRuntimeMixedCoverageRetained(t *testing.T) {
 				t.Fatal("independent observation coverage changed")
 			}
 		}
-		assertRuntimeRetained(t, got.Rows[0], "pi")
+		assertRuntimeRetained(t, got.Rows[0], "claude-code")
 	}
 }
 
@@ -129,7 +129,7 @@ func TestRuntimeMetricCanonicalization(t *testing.T) {
 	if string(row.ReasoningTokens) != `{"reported":1,"unavailable":2,"unsupported":0,"sum":3}` || string(row.Duration.MeasuredCount) != "2" || string(row.Duration.SumMS) != "125e-1" {
 		t.Fatal("not canonical")
 	}
-	assertRuntimeRetained(t, row, "pi")
+	assertRuntimeRetained(t, row, "claude-code")
 }
 
 func TestRuntimeSchemaParity(t *testing.T) {
@@ -154,7 +154,7 @@ func TestRuntimeSchemaParity(t *testing.T) {
 		valid      bool
 	}{
 		{"valid", runtimeFixture, true},
-		{"opencode sanitized", strings.Replace(runtimeFixture, `{"provider":"anthropic","id":"claude-opus-5"}`, `{"provider":"opencode","id":"custom"}`, 1), true},
+		{"opencode sanitized is no longer a carve-out", strings.Replace(runtimeFixture, `{"provider":"anthropic","id":"claude-opus-5"}`, `{"provider":"opencode","id":"custom"}`, 1), false},
 		{"opencode raw model", strings.Replace(runtimeFixture, `{"provider":"anthropic","id":"claude-opus-5"}`, `{"provider":"opencode","id":"PRIVATE_MODEL"}`, 1), false},
 		// The family-pattern registry has no host-specific carve-out: any provider
 		// paired with a publicly recognized model family id is valid on the wire.
@@ -333,7 +333,7 @@ func TestNormalizeRuntimeModelFamilyPatterns(t *testing.T) {
 		{"oversized id becomes custom", "nan", "claude-" + strings.Repeat("a", 60), RuntimeModel{Provider: "custom", ID: "custom"}},
 		{"provider with dot becomes custom, id kept", "Nano.GPT", "glm-5.3", RuntimeModel{Provider: "custom", ID: "glm-5.3"}},
 		{"uppercase provider lowered", "OPENAI", "gpt-5.4", RuntimeModel{Provider: "openai", ID: "gpt-5.4"}},
-		{"opencode literal private id becomes opencode/custom", "opencode", "whatever-private", RuntimeModel{Provider: "opencode", ID: "custom"}},
+		{"opencode literal private id becomes custom/custom", "opencode", "whatever-private", RuntimeModel{Provider: "custom", ID: "custom"}},
 		{"opencode literal public id passes through", "opencode", "gpt-5.4", RuntimeModel{Provider: "opencode", ID: "gpt-5.4"}},
 		{"empty provider", "", "gpt-5.4", RuntimeModel{Provider: "unknown", ID: "unknown"}},
 		{"empty id", "openai", "", RuntimeModel{Provider: "unknown", ID: "unknown"}},
@@ -385,4 +385,49 @@ func TestRuntimeModelPatternsMatchSchema(t *testing.T) {
 	if generic.ID.Pattern != runtimeModelIDPattern {
 		t.Fatalf("schema id pattern = %q, want Go constant %q", generic.ID.Pattern, runtimeModelIDPattern)
 	}
+}
+
+// TestRuntimeHostIsClaudeCodeOnly pins the host enumeration of the runtime
+// contract: Go and the JSON Schema accept claude-code and reject every
+// retired host.
+func TestRuntimeHostIsClaudeCodeOnly(t *testing.T) {
+	data, err := os.ReadFile("../../contracts/telemetry/runtime/v1/schemas/aggregate.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document struct {
+		Properties struct {
+			Host struct {
+				Enum []string `json:"enum"`
+			} `json:"host"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(data, &document); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(document.Properties.Host.Enum, []string{"claude-code"}) {
+		t.Fatalf("schema host enum = %v, want [claude-code]", document.Properties.Host.Enum)
+	}
+	for _, host := range []string{"claude-code", "pi", "opencode", "codex"} {
+		valid := host == "claude-code"
+		body := strings.Replace(runtimeFixture, `"host":"claude-code"`, `"host":"`+host+`"`, 1)
+		if _, err := decodeRuntime([]byte(body)); (err == nil) != valid {
+			t.Errorf("decodeRuntime host %q: err=%v, want valid=%v", host, err, valid)
+		}
+		event := `{"schema":"` + RuntimeEventSchema + `","registry":1,"delivery_id":"0123456789abcdef0123456789abcdef","host":"` + host + `","rows":` + runtimeRowsJSON(t) + `}`
+		if _, err := ParseRuntimeEvent([]byte(event)); (err == nil) != valid {
+			t.Errorf("ParseRuntimeEvent host %q: err=%v, want valid=%v", host, err, valid)
+		}
+	}
+}
+
+func runtimeRowsJSON(t *testing.T) string {
+	t.Helper()
+	var root struct {
+		Rows json.RawMessage `json:"rows"`
+	}
+	if err := json.Unmarshal([]byte(runtimeFixture), &root); err != nil {
+		t.Fatal(err)
+	}
+	return string(root.Rows)
 }

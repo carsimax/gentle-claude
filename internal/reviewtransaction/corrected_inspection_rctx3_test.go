@@ -11,7 +11,7 @@ import (
 func TestResolveCorrectedCandidateInspectionBindingAcceptsSealedOpenCodeHandle(t *testing.T) {
 	repo, request, correction, _, binding, _ := correctedInspectionFixture(t, "corrected-inspection-rctx3", nil)
 	ctx := context.Background()
-	handle, err := DeriveOpenCodeReviewRepositoryContextHandle(ctx, repo, binding)
+	handle, err := DeriveSealedReviewRepositoryContextHandle(ctx, repo, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestResolveCorrectedCandidateInspectionBindingAcceptsSealedOpenCodeHandle(t
 func TestResolveCorrectedCandidateInspectionSealedHandleUsesFrozenRequestAfterLiveDrift(t *testing.T) {
 	repo, request, correction, _, binding, store := correctedInspectionFixture(t, "corrected-inspection-rctx3-drift", nil)
 	ctx := context.Background()
-	handle, err := DeriveOpenCodeReviewRepositoryContextHandle(ctx, repo, binding)
+	handle, err := DeriveSealedReviewRepositoryContextHandle(ctx, repo, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestResolveCorrectedCandidateInspectionSealedHandleFailsClosed(t *testing.T
 		ctx := context.Background()
 		other := binding
 		other.TargetIdentity = hash("9")
-		handle, err := DeriveOpenCodeReviewRepositoryContextHandle(ctx, repo, other)
+		handle, err := DeriveSealedReviewRepositoryContextHandle(ctx, repo, other)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -72,7 +72,7 @@ func TestResolveCorrectedCandidateInspectionSealedHandleFailsClosed(t *testing.T
 	t.Run("request target mismatch", func(t *testing.T) {
 		repo, request, _, _, binding, _ := correctedInspectionFixture(t, "corrected-inspection-rctx3-mismatch", nil)
 		ctx := context.Background()
-		handle, err := DeriveOpenCodeReviewRepositoryContextHandle(ctx, repo, binding)
+		handle, err := DeriveSealedReviewRepositoryContextHandle(ctx, repo, binding)
 		if err != nil {
 			t.Fatal(err)
 		}

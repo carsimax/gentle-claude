@@ -188,7 +188,7 @@ func TestBOMOutputDoesNotAliasBaseOrBOM(t *testing.T) {
 
 // Every JSONC refusal returns the original document, BOM included, so a
 // caller that writes the returned bytes leaves the user's file unchanged.
-func TestMergeOpenCodeJSONCObjectsRefusalReturnsBOMBase(t *testing.T) {
+func TestMergeJSONCObjectsRefusalReturnsBOMBase(t *testing.T) {
 	for _, tc := range []struct{ name, body, overlay string }{
 		{"duplicate keys", "{\"a\":1,\"a\":2}", `{"theme":"x"}`},
 		{"malformed", "{\"a\":", `{"theme":"x"}`},
@@ -197,7 +197,7 @@ func TestMergeOpenCodeJSONCObjectsRefusalReturnsBOMBase(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := []byte(utf8BOM + tc.body)
-			got, err := MergeOpenCodeJSONCObjects(base, []byte(tc.overlay))
+			got, err := MergeJSONCObjects(base, []byte(tc.overlay))
 			if err == nil {
 				t.Fatalf("want refusal, got %q", got)
 			}

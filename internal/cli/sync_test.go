@@ -1796,13 +1796,13 @@ func TestRunSyncPlainSyncHonoursPersistedComponentsWithoutProfile(t *testing.T) 
 }
 
 func TestRestorePersistedSelectionDoesNotActivateLegacySDDForAssignments(t *testing.T) {
-	selection := model.Selection{Components: []model.ComponentID{model.ComponentSDD}, ModelAssignments: map[string]model.ModelAssignment{"explore": {ProviderID: "openai", ModelID: "gpt-5"}}}
+	selection := model.Selection{Components: []model.ComponentID{model.ComponentSDD}}
 	persisted := state.InstallState{SelectionConfigured: true, Components: []model.ComponentID{model.ComponentSkills, model.ComponentSDD}, SDDMode: model.SDDModeMulti, StrictTDD: true}
 	RestorePersistedSelection(&selection, persisted, SyncFlags{})
 	if selection.HasComponent(model.ComponentSDD) || selection.SDDMode != "" {
 		t.Fatalf("retired SDD activated: %+v", selection)
 	}
-	if selection.StrictTDD || selection.ModelAssignments["explore"].ModelID != "gpt-5" || !selection.HasComponent(model.ComponentSkills) {
+	if selection.StrictTDD || !selection.HasComponent(model.ComponentSkills) {
 		t.Fatalf("retained sync options lost: %+v", selection)
 	}
 }
@@ -2688,9 +2688,6 @@ func TestRunSyncDryRunResolvesPersonaFromState(t *testing.T) {
 		ClaudeModelAssignments: map[string]string{
 			"sdd-apply": "sonnet",
 		},
-		ModelAssignments: map[string]state.ModelAssignmentState{
-			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
-		},
 	}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
@@ -2723,9 +2720,6 @@ func TestRunSyncDryRunFallsBackToNeutralWhenStateLacksPersona(t *testing.T) {
 		// No Persona field — pre-persona-persistence install.
 		ClaudeModelAssignments: map[string]string{
 			"sdd-apply": "sonnet",
-		},
-		ModelAssignments: map[string]state.ModelAssignmentState{
-			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
 		},
 	}); err != nil {
 		t.Fatalf("state.Write: %v", err)

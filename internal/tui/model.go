@@ -693,7 +693,6 @@ func NewModel(detection system.DetectionResult, version string, installState ...
 		Components:             components,
 		ClaudeModelAssignments: installStateClaudeAssignments(s.ClaudeModelAssignments),
 		ClaudePhaseAssignments: installStateClaudePhaseAssignments(s.ClaudePhaseAssignments),
-		ModelAssignments:       installStateModelAssignments(s.ModelAssignments),
 		// The persisted tier is both the pre-selection and what Gentle manages.
 		// Saved full-delegation shows in the Claude picker; "" keeps organic.
 		ClaudeOrchestratorMode: s.ClaudeOrchestratorMode,
@@ -769,21 +768,6 @@ func claudePhaseAssignmentsToLegacy(assignments map[string]model.ClaudePhaseAssi
 	for phase, assignment := range assignments {
 		if assignment.Model.Valid() {
 			out[phase] = assignment.Model
-		}
-	}
-	return out
-}
-
-func installStateModelAssignments(assignments map[string]state.ModelAssignmentState) map[string]model.ModelAssignment {
-	if len(assignments) == 0 {
-		return nil
-	}
-	out := make(map[string]model.ModelAssignment, len(assignments))
-	for phase, assignment := range assignments {
-		out[phase] = model.ModelAssignment{
-			ProviderID: assignment.ProviderID,
-			ModelID:    assignment.ModelID,
-			Effort:     assignment.Effort,
 		}
 	}
 	return out

@@ -167,6 +167,7 @@ func EnsureATLIgnored(cwd string) error {
 		prefix = "\n"
 	}
 	header := ""
+	// "# Local Pi runtime state" is the legacy header of an older generated file.
 	if !strings.Contains(existing, "# Local AI runtime state") && !strings.Contains(existing, "# Local Pi runtime state") {
 		header = "# Local AI runtime state\n"
 	}
@@ -203,7 +204,7 @@ func RenderRegistry(cwd string, sources []string, entries []SkillEntry) string {
 		lines = append(lines, "- "+src)
 	}
 	lines = append(lines, "", "## Contract", "")
-	lines = append(lines, "**Delegator use only.** This disk index is not a summary and excludes session-only runtime skills. Pi delegators use their effective session view; other delegators use these rows. Pass exact `SKILL.md` paths to subagents.", "")
+	lines = append(lines, "**Delegator use only.** This disk index is not a summary and excludes session-only runtime skills. Delegators use these rows. Pass exact `SKILL.md` paths to subagents.", "")
 	lines = append(lines, "`SKILL.md` remains the source of truth. Do not inject generated summaries or compact rules by default; pass paths so subagents load the full runtime contract and preserve author intent.", "")
 	lines = append(lines, sectionMarker, "")
 	lines = append(lines, "| Skill | Trigger / description | Scope | Path |")

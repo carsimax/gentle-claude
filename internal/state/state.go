@@ -18,17 +18,6 @@ import (
 const stateDir = ".gentle-ai"
 const stateFile = "state.json"
 
-// ModelAssignmentState is the JSON-serialisable form of a provider+model pair
-// used by OpenCode-style model assignments. It mirrors model.ModelAssignment
-// but lives in the state package to avoid an import cycle.
-// Effort is the reasoning effort level ("" | "low" | "medium" | "high");
-// omitempty ensures backward-compatibility with existing state files.
-type ModelAssignmentState struct {
-	ProviderID string `json:"provider_id"`
-	ModelID    string `json:"model_id"`
-	Effort     string `json:"effort,omitempty"`
-}
-
 // ClaudePhaseAssignmentState is the JSON-serialisable form of a Claude
 // subagent model+effort assignment. Empty Effort means Claude Code default.
 type ClaudePhaseAssignmentState struct {
@@ -62,9 +51,6 @@ type InstallState struct {
 	// ClaudePhaseAssignments maps SDD phase names to Claude model+effort assignments.
 	// It supersedes ClaudeModelAssignments while preserving backward compatibility.
 	ClaudePhaseAssignments map[string]ClaudePhaseAssignmentState `json:"claude_phase_assignments,omitempty"`
-
-	// ModelAssignments maps sub-agent names to provider/model pairs (OpenCode).
-	ModelAssignments map[string]ModelAssignmentState `json:"model_assignments,omitempty"`
 
 	// Persona records the persona the user installed ("gentleman", "neutral",
 	// "custom"). Persisted so that `gentle-ai sync` regenerates the same persona
@@ -106,21 +92,6 @@ type InstallState struct {
 	// recorded is authority, not a cosmetic audit field. Nil for state files
 	// written before the switch existed.
 	RDDModeRecordedAt *time.Time `json:"rdd_mode_recorded_at,omitempty"`
-
-	BackgroundIntent model.OpenCodeBackgroundIntent `json:"opencode_background_subagents,omitempty"`
-
-	// PiBackgroundIntent is the managed Pi background-subagent choice. It is
-	// persisted separately from the OpenCode field because each key is part of
-	// an independent state contract.
-	PiBackgroundIntent model.PiBackgroundIntent `json:"pi_background_subagents,omitempty"`
-
-	// PiBackgroundDefaultOnApplied is a state flag, not a policy value: the
-	// one-time default-on switch no longer applies to this state, because
-	// PiBackgroundIntent was saved after Pi background subagents became on by
-	// default, so a saved off is a real choice. Unset, a saved off comes from
-	// the old opt-in default and is switched on once. Older versions ignore
-	// the unknown key when decoding.
-	PiBackgroundDefaultOnApplied bool `json:"pi_background_default_on_applied,omitempty"`
 
 	// ClaudeOrchestratorMode is the persisted Claude Code orchestrator workflow
 	// mode. Only the non-default full-delegation value is stored: organic is
@@ -295,7 +266,6 @@ func MergeAgents(existing InstallState, newAgents []string) InstallState {
 		StrictTDD:                false,
 		CommunityTools:           existing.CommunityTools,
 		CommunityToolsConfigured: existing.CommunityToolsConfigured,
-		ModelAssignments:         existing.ModelAssignments,
 		ClaudeModelAssignments:   existing.ClaudeModelAssignments,
 		ClaudePhaseAssignments:   existing.ClaudePhaseAssignments,
 		Persona:                  existing.Persona,
@@ -305,25 +275,10 @@ func MergeAgents(existing InstallState, newAgents []string) InstallState {
 		RDDMode:                  existing.RDDMode,
 		RDDModeRecordedAt:        existing.RDDModeRecordedAt,
 
-		BackgroundIntent:             existing.BackgroundIntent,
-		PiBackgroundIntent:           existing.PiBackgroundIntent,
-		PiBackgroundDefaultOnApplied: existing.PiBackgroundDefaultOnApplied,
-		ClaudeOrchestratorMode:       existing.ClaudeOrchestratorMode,
-		ClaudePermissionMode:         existing.ClaudePermissionMode,
-		LastSyncedAt:                 existing.LastSyncedAt,
+		ClaudeOrchestratorMode: existing.ClaudeOrchestratorMode,
+		ClaudePermissionMode:   existing.ClaudePermissionMode,
+		LastSyncedAt:           existing.LastSyncedAt,
 	}
-}
-
-// RecordPiBackground saves a newly resolved Pi background choice. Every such
-// choice is made under the on-by-default policy, so it also sets the
-// PiBackgroundDefaultOnApplied state flag that keeps a saved off from being
-// switched on again. Empty is a no-op.
-func (s *InstallState) RecordPiBackground(intent model.PiBackgroundIntent) {
-	if intent == "" {
-		return
-	}
-	s.PiBackgroundIntent = intent
-	s.PiBackgroundDefaultOnApplied = true
 }
 
 // RecordClaudeOrchestratorMode stores a resolved Claude orchestrator mode.

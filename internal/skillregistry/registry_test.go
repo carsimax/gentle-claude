@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
 )
 
 func TestRegenerateWritesRegistryAndCacheThenHitsCache(t *testing.T) {

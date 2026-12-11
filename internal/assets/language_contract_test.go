@@ -95,14 +95,11 @@ func TestODDOrchestratorAssetsEnforceLanguageContract(t *testing.T) {
 	}
 }
 
-// The templated prompts use the shared ODD language section; Codex carries
-// the contract inline. Verify the binding before examining effective wording.
+// The templated prompts use the shared ODD language section. Verify the
+// binding before examining effective wording.
 func oddLanguageContractContent(t *testing.T, path string) string {
 	t.Helper()
 	content := MustRead(path)
-	if path == "codex/orchestrator.md" {
-		return content
-	}
 	const placeholder = "{{GENTLE_AI_ODD_SECTION:Language Domain Contract}}"
 	if strings.Count(content, placeholder) != 1 {
 		t.Fatalf("%s must reference the shared ODD language contract exactly once", path)

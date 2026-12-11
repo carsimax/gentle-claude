@@ -258,7 +258,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 		CommunityToolsConfigured: true,
 		ClaudeModelAssignments:   claudeLegacyAssignmentsForState(input.Selection.ClaudeModelAssignments, claudePhaseState),
 		ClaudePhaseAssignments:   claudePhaseState,
-		ModelAssignments:         modelAssignmentsToState(input.Selection.ModelAssignments),
 		Persona:                  string(input.Selection.Persona),
 	}
 	newState.RecordClaudeOrchestratorMode(input.Selection.ClaudeOrchestratorMode)
@@ -318,7 +317,7 @@ func mergeFullInstallState(existing, fresh state.InstallState) state.InstallStat
 	merged.Preset, merged.SDDMode, merged.StrictTDD = fresh.Preset, fresh.SDDMode, false
 	merged.CommunityTools, merged.CommunityToolsConfigured = fresh.CommunityTools, fresh.CommunityToolsConfigured
 	merged.ClaudeModelAssignments, merged.ClaudePhaseAssignments = fresh.ClaudeModelAssignments, fresh.ClaudePhaseAssignments
-	merged.ModelAssignments, merged.Persona = fresh.ModelAssignments, fresh.Persona
+	merged.Persona = fresh.Persona
 	// The fresh mode is already resolved against the persisted one.
 	merged.ClaudeOrchestratorMode = fresh.ClaudeOrchestratorMode
 	merged.ClaudePermissionMode = fresh.ClaudePermissionMode
@@ -351,9 +350,6 @@ func mergeExplicitAgentInstallState(homeDir string, newState state.InstallState,
 	// The fresh mode is already resolved against the persisted one.
 	merged.ClaudeOrchestratorMode = newState.ClaudeOrchestratorMode
 	merged.ClaudePermissionMode = newState.ClaudePermissionMode
-	if newState.ModelAssignments != nil {
-		merged.ModelAssignments = newState.ModelAssignments
-	}
 	if newState.ClaudeModelAssignments != nil {
 		merged.ClaudeModelAssignments = newState.ClaudeModelAssignments
 	}
@@ -2630,19 +2626,6 @@ func claudePhaseAssignmentsToState(m map[string]model.ClaudePhaseAssignment) map
 			continue
 		}
 		out[k] = state.ClaudePhaseAssignmentState{Model: string(v.Model), Effort: string(v.Effort)}
-	}
-	return out
-}
-
-// modelAssignmentsToState converts model.ModelAssignment maps to the
-// state-serialisable form.
-func modelAssignmentsToState(m map[string]model.ModelAssignment) map[string]state.ModelAssignmentState {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make(map[string]state.ModelAssignmentState, len(m))
-	for k, v := range m {
-		out[k] = state.ModelAssignmentState{ProviderID: v.ProviderID, ModelID: v.ModelID, Effort: v.Effort}
 	}
 	return out
 }

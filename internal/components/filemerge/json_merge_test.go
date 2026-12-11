@@ -135,7 +135,7 @@ func TestMergeJSONObjectsSupportsJSONCBase(t *testing.T) {
 	}
 }
 
-func TestMergeOpenCodeJSONCObjectsKeepsCommentsAndTrailingCommas(t *testing.T) {
+func TestMergeJSONCObjectsKeepsCommentsAndTrailingCommas(t *testing.T) {
 	base := []byte(`{
   // user provider note
   "provider": {
@@ -148,9 +148,9 @@ func TestMergeOpenCodeJSONCObjectsKeepsCommentsAndTrailingCommas(t *testing.T) {
 }`)
 	overlay := []byte(`{"mcp":{"context7":{"type":"remote","enabled":true}}}`)
 
-	merged, err := MergeOpenCodeJSONCObjects(base, overlay)
+	merged, err := MergeJSONCObjects(base, overlay)
 	if err != nil {
-		t.Fatalf("MergeOpenCodeJSONCObjects() error = %v", err)
+		t.Fatalf("MergeJSONCObjects() error = %v", err)
 	}
 	text := string(merged)
 	for _, want := range []string{"// user provider note", `"m": {},`, "// managed server note"} {
@@ -171,15 +171,15 @@ func TestMergeOpenCodeJSONCObjectsKeepsCommentsAndTrailingCommas(t *testing.T) {
 	}
 }
 
-func TestMergeOpenCodeJSONCObjectsInsertsMissingKeyAndUnwrapsSentinel(t *testing.T) {
+func TestMergeJSONCObjectsInsertsMissingKeyAndUnwrapsSentinel(t *testing.T) {
 	base := []byte(`{
   "provider": {"local": {}} // keep provider note
 }`)
 	overlay := []byte(`{"mcp":{"engram":{"__replace__":{"command":["engram","mcp"],"type":"local"}}}}`)
 
-	merged, err := MergeOpenCodeJSONCObjects(base, overlay)
+	merged, err := MergeJSONCObjects(base, overlay)
 	if err != nil {
-		t.Fatalf("MergeOpenCodeJSONCObjects() error = %v", err)
+		t.Fatalf("MergeJSONCObjects() error = %v", err)
 	}
 	text := string(merged)
 	if strings.Contains(text, "__replace__") {
@@ -199,7 +199,7 @@ func TestMergeOpenCodeJSONCObjectsInsertsMissingKeyAndUnwrapsSentinel(t *testing
 	}
 }
 
-func TestMergeOpenCodeJSONCObjectsInsertionIgnoresClosingBraceComments(t *testing.T) {
+func TestMergeJSONCObjectsInsertionIgnoresClosingBraceComments(t *testing.T) {
 	base := []byte(`{
   "provider": {"local": {}} // keep provider note
 }
@@ -207,9 +207,9 @@ func TestMergeOpenCodeJSONCObjectsInsertionIgnoresClosingBraceComments(t *testin
 `)
 	overlay := []byte(`{"mcp":{"context7":{"type":"remote"}}}`)
 
-	merged, err := MergeOpenCodeJSONCObjects(base, overlay)
+	merged, err := MergeJSONCObjects(base, overlay)
 	if err != nil {
-		t.Fatalf("MergeOpenCodeJSONCObjects() error = %v", err)
+		t.Fatalf("MergeJSONCObjects() error = %v", err)
 	}
 	if _, err := UnmarshalJSONObject(merged); err != nil {
 		t.Fatalf("merged JSONC no longer parses: %v\n%s", err, string(merged))
@@ -219,37 +219,37 @@ func TestMergeOpenCodeJSONCObjectsInsertionIgnoresClosingBraceComments(t *testin
 	}
 }
 
-func TestMergeOpenCodeJSONCObjectsExistingFinalMemberIdempotent(t *testing.T) {
+func TestMergeJSONCObjectsExistingFinalMemberIdempotent(t *testing.T) {
 	base := []byte("{\n  \"theme\": \"default\"  \n}\n")
 	overlay := []byte(`{"theme":"gentleman"}`)
 
-	merged, err := MergeOpenCodeJSONCObjects(base, overlay)
+	merged, err := MergeJSONCObjects(base, overlay)
 	if err != nil {
-		t.Fatalf("MergeOpenCodeJSONCObjects() error = %v", err)
+		t.Fatalf("MergeJSONCObjects() error = %v", err)
 	}
-	mergedAgain, err := MergeOpenCodeJSONCObjects(merged, overlay)
+	mergedAgain, err := MergeJSONCObjects(merged, overlay)
 	if err != nil {
-		t.Fatalf("MergeOpenCodeJSONCObjects() second merge error = %v", err)
+		t.Fatalf("MergeJSONCObjects() second merge error = %v", err)
 	}
 	if string(mergedAgain) != string(merged) {
 		t.Fatalf("repeated merge changed bytes:\nfirst:\n%s\nsecond:\n%s", string(merged), string(mergedAgain))
 	}
 }
 
-func TestMergeOpenCodeJSONCObjectsRejectsMalformedInputWithoutReplacingBytes(t *testing.T) {
+func TestMergeJSONCObjectsRejectsMalformedInputWithoutReplacingBytes(t *testing.T) {
 	base := []byte("// interrupted user edit\n{\n  \"mcp\": {\n")
 	overlay := []byte(`{"mcp":{"context7":{"type":"remote"}}}`)
 
-	merged, err := MergeOpenCodeJSONCObjects(base, overlay)
+	merged, err := MergeJSONCObjects(base, overlay)
 	if err == nil {
-		t.Fatal("MergeOpenCodeJSONCObjects() error = nil, want refusal for malformed JSONC")
+		t.Fatal("MergeJSONCObjects() error = nil, want refusal for malformed JSONC")
 	}
 	if string(merged) != string(base) {
 		t.Fatalf("malformed JSONC was replaced:\n got: %q\nwant: %q", merged, base)
 	}
 }
 
-func TestMergeOpenCodeJSONCObjectsRejectsDuplicateTouchedTopLevelKey(t *testing.T) {
+func TestMergeJSONCObjectsRejectsDuplicateTouchedTopLevelKey(t *testing.T) {
 	base := []byte(`{
   "agent": {"effective": "stale"},
   "agent": {"effective": "current"}
@@ -257,9 +257,9 @@ func TestMergeOpenCodeJSONCObjectsRejectsDuplicateTouchedTopLevelKey(t *testing.
 `)
 	overlay := []byte(`{"agent":{"managed":true}}`)
 
-	merged, err := MergeOpenCodeJSONCObjects(base, overlay)
+	merged, err := MergeJSONCObjects(base, overlay)
 	if err == nil {
-		t.Fatal("MergeOpenCodeJSONCObjects() error = nil, want refusal for duplicate touched top-level key")
+		t.Fatal("MergeJSONCObjects() error = nil, want refusal for duplicate touched top-level key")
 	}
 	if string(merged) != string(base) {
 		t.Fatalf("duplicate-key JSONC was modified on refusal:\n got: %q\nwant: %q", merged, base)

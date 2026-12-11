@@ -66,16 +66,12 @@ func fullyPopulatedInstallState() InstallState {
 		ClaudePhaseAssignments: map[string]ClaudePhaseAssignmentState{
 			"sdd-apply": {Model: "opus", Effort: "max"},
 		},
-		ModelAssignments: map[string]ModelAssignmentState{
-			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4", Effort: "medium"},
-		},
 		Persona:           "neutral",
 		PersonaPresent:    true,
 		LastUpdateCheck:   &lastUpdateCheck,
 		PendingSync:       true,
 		RDDMode:           "off",
 		RDDModeRecordedAt: &rddModeRecordedAt,
-		BackgroundIntent:  model.OpenCodeBackgroundOn,
 	}
 }
 
@@ -86,7 +82,10 @@ func TestStateWithRetiredRuntimeKeysLoadsKeepsClaudeDataAndDropsThemOnWrite(t *t
 		`"kiro_model_assignments":{"default":"auto"},"antigravity_model_assignments":{"role":"pro"},` +
 		`"codexModelAssignments":{"sdd-apply":"high"},"codexOrchestratorAssignment":{"model":"gpt","effort":"low"},` +
 		`"codexServiceTier":"priority","codexCarrilModelAssignments":{"sdd-strong":"m"},` +
-		`"codexPhaseModelAssignments":{"sdd-apply":"m"},"persona":"neutral"}`)
+		`"codexPhaseModelAssignments":{"sdd-apply":"m"},` +
+		`"model_assignments":{"sdd-init":{"provider_id":"anthropic","model_id":"claude-sonnet-4","effort":"medium"}},` +
+		`"opencode_background_subagents":"on","pi_background_subagents":"on","pi_background_default_on_applied":true,` +
+		`"persona":"neutral"}`)
 	if err := os.MkdirAll(Dir(home), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -111,8 +110,9 @@ func TestStateWithRetiredRuntimeKeysLoadsKeepsClaudeDataAndDropsThemOnWrite(t *t
 		t.Fatal(err)
 	}
 	for _, key := range []string{"kiro_model_assignments", "antigravity_model_assignments", "codexModelAssignments",
-		"codexOrchestratorAssignment", "codexServiceTier", "codexCarrilModelAssignments", "codexPhaseModelAssignments"} {
-		if strings.Contains(string(written), key) {
+		"codexOrchestratorAssignment", "codexServiceTier", "codexCarrilModelAssignments", "codexPhaseModelAssignments",
+		"model_assignments", "opencode_background_subagents", "pi_background_subagents", "pi_background_default_on_applied"} {
+		if strings.Contains(string(written), `"`+key+`"`) {
 			t.Fatalf("retired key %q was rewritten: %s", key, written)
 		}
 	}
@@ -169,9 +169,6 @@ func TestInstallStatePreservesEveryField(t *testing.T) {
 // TestMergeAgents verifies that MergeAgents appends new agents to existing
 // installed_agents with deduplication and preserves all other fields.
 func TestMergeAgents(t *testing.T) {
-	existingAssignments := map[string]ModelAssignmentState{
-		"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
-	}
 	existingClaude := map[string]string{"sdd-explore": "sonnet", "sdd-archive": "haiku"}
 	existingCommunityTools := []string{"codegraph"}
 
@@ -211,7 +208,6 @@ func TestMergeAgents(t *testing.T) {
 				InstalledAgents:          []string{"opencode"},
 				CommunityTools:           existingCommunityTools,
 				CommunityToolsConfigured: true,
-				ModelAssignments:         existingAssignments,
 				ClaudeModelAssignments:   existingClaude,
 				Persona:                  "gentleman",
 			},
@@ -229,9 +225,6 @@ func TestMergeAgents(t *testing.T) {
 			}
 
 			// Verify all preserved fields are unchanged.
-			if !reflect.DeepEqual(got.ModelAssignments, tt.existing.ModelAssignments) {
-				t.Errorf("ModelAssignments not preserved: got %v, want %v", got.ModelAssignments, tt.existing.ModelAssignments)
-			}
 			if !reflect.DeepEqual(got.ClaudeModelAssignments, tt.existing.ClaudeModelAssignments) {
 				t.Errorf("ClaudeModelAssignments not preserved: got %v, want %v", got.ClaudeModelAssignments, tt.existing.ClaudeModelAssignments)
 			}
@@ -690,9 +683,6 @@ func TestModelAssignmentsRoundTrip(t *testing.T) {
 			"sdd-propose":  "fable",
 			"sdd-archive":  "haiku",
 		},
-		ModelAssignments: map[string]ModelAssignmentState{
-			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
-		},
 	}
 
 	if err := Write(home, want); err != nil {
@@ -706,9 +696,6 @@ func TestModelAssignmentsRoundTrip(t *testing.T) {
 
 	if !reflect.DeepEqual(got.ClaudeModelAssignments, want.ClaudeModelAssignments) {
 		t.Errorf("ClaudeModelAssignments = %v, want %v", got.ClaudeModelAssignments, want.ClaudeModelAssignments)
-	}
-	if !reflect.DeepEqual(got.ModelAssignments, want.ModelAssignments) {
-		t.Errorf("ModelAssignments = %v, want %v", got.ModelAssignments, want.ModelAssignments)
 	}
 }
 
@@ -737,57 +724,6 @@ func TestClaudePhaseAssignmentsRoundTrip(t *testing.T) {
 	}
 }
 
-// TestModelAssignmentStateEffortRoundTrip verifies that Effort field survives
-// a JSON serialization round-trip.
-func TestModelAssignmentStateEffortRoundTrip(t *testing.T) {
-	home := t.TempDir()
-
-	want := InstallState{
-		ModelAssignments: map[string]ModelAssignmentState{
-			"sdd-apply": {ProviderID: "anthropic", ModelID: "claude-opus-4", Effort: "high"},
-		},
-	}
-
-	if err := Write(home, want); err != nil {
-		t.Fatalf("Write() error = %v", err)
-	}
-
-	got, err := Read(home)
-	if err != nil {
-		t.Fatalf("Read() error = %v", err)
-	}
-
-	a := got.ModelAssignments["sdd-apply"]
-	if a.Effort != "high" {
-		t.Errorf("Effort after round-trip = %q, want %q", a.Effort, "high")
-	}
-}
-
-// TestModelAssignmentStateEffortLegacyMissing verifies that a state.json file
-// with no "effort" key in a phase assignment deserializes to Effort="" with no error.
-func TestModelAssignmentStateEffortLegacyMissing(t *testing.T) {
-	home := t.TempDir()
-
-	if err := os.MkdirAll(filepath.Join(home, stateDir), 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	// Legacy format: no effort field
-	legacy := `{"installed_agents":["opencode"],"model_assignments":{"sdd-apply":{"provider_id":"anthropic","model_id":"claude-opus-4"}}}` + "\n"
-	if err := os.WriteFile(Path(home), []byte(legacy), 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	s, err := Read(home)
-	if err != nil {
-		t.Fatalf("Read() error = %v", err)
-	}
-
-	a := s.ModelAssignments["sdd-apply"]
-	if a.Effort != "" {
-		t.Errorf("legacy missing effort field: got %q, want empty string", a.Effort)
-	}
-}
-
 // TestBackwardCompatNoAssignments verifies that a state.json written before
 // model assignment support was added still reads correctly (fields are nil).
 func TestBackwardCompatNoAssignments(t *testing.T) {
@@ -812,9 +748,6 @@ func TestBackwardCompatNoAssignments(t *testing.T) {
 	}
 	if s.ClaudeModelAssignments != nil {
 		t.Errorf("ClaudeModelAssignments = %v, want nil", s.ClaudeModelAssignments)
-	}
-	if s.ModelAssignments != nil {
-		t.Errorf("ModelAssignments = %v, want nil", s.ModelAssignments)
 	}
 }
 

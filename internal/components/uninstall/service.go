@@ -884,8 +884,6 @@ func context7Targets(adapter agents.Adapter, homeDir string) []string {
 			return []string{claude.UserConfigPath(homeDir), adapter.SettingsPath(homeDir), adapter.MCPConfigPath(homeDir, "context7")}
 		}
 		return []string{adapter.MCPConfigPath(homeDir, "context7")}
-	case model.StrategyMergeIntoSettings, model.StrategyMCPConfigFile:
-		return []string{adapter.MCPConfigPath(homeDir, "context7")}
 	default:
 		return nil
 	}
@@ -900,12 +898,6 @@ func context7Operations(adapter agents.Adapter, homeDir string) []operation {
 		}
 		path := adapter.MCPConfigPath(homeDir, "context7")
 		return []operation{removeFile(path), removeDirIfEmpty(filepath.Dir(path))}
-	case model.StrategyMergeIntoSettings:
-		path := adapter.SettingsPath(homeDir)
-		return []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "context7"})}
-	case model.StrategyMCPConfigFile:
-		path := adapter.MCPConfigPath(homeDir, "context7")
-		return []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "context7"})}
 	default:
 		return nil
 	}
@@ -917,10 +909,6 @@ func engramTargets(adapter agents.Adapter, homeDir string) []string {
 		if adapter.Agent() == model.AgentClaudeCode {
 			return []string{claude.UserConfigPath(homeDir), adapter.MCPConfigPath(homeDir, "engram")}
 		}
-		return []string{adapter.MCPConfigPath(homeDir, "engram")}
-	case model.StrategyMergeIntoSettings:
-		return settingsTargets(homeDir, adapter)
-	case model.StrategyMCPConfigFile:
 		return []string{adapter.MCPConfigPath(homeDir, "engram")}
 	}
 	return nil
@@ -934,12 +922,6 @@ func engramOperations(adapter agents.Adapter, homeDir string) []operation {
 			return []operation{rewriteClaudeUserConfig(homeDir, jsonPath{"mcpServers", "engram"}), removeManagedEngramFile(path)}
 		}
 		return []operation{removeFile(path), removeDirIfEmpty(filepath.Dir(path))}
-	case model.StrategyMergeIntoSettings:
-		path := adapter.SettingsPath(homeDir)
-		return []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "engram"})}
-	case model.StrategyMCPConfigFile:
-		path := adapter.MCPConfigPath(homeDir, "engram")
-		return []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "engram"})}
 	default:
 		return nil
 	}
@@ -1180,7 +1162,7 @@ func removeSkillRegistryHook(raw []byte) ([]byte, bool, error) {
 		if err != nil {
 			return nil, false, err
 		}
-		updated, err := filemerge.MergeOpenCodeJSONCObjects(raw, overlay)
+		updated, err := filemerge.MergeJSONCObjects(raw, overlay)
 		if err != nil {
 			return nil, false, err
 		}

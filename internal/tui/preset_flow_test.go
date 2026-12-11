@@ -242,7 +242,7 @@ Toggle components with enter or space.
   [ ] permissions
     Security-first defaults and guardrails
   [ ] theme
-    Visual polish: OpenCode color theme
+    Visual polish: Gentleman theme selection
   [ ] claude-theme
     Visual polish: Gentleman and Gentleman Cute theme assets
 

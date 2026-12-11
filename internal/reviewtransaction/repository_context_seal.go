@@ -110,11 +110,11 @@ func (reviewRepositoryContextUnsealedError) Unwrap() error {
 // refusal of a handle that is not rctx3, such as an rctx2 digest.
 var ErrUnsealedReviewRepositoryContext error = reviewRepositoryContextUnsealedError{}
 
-// DeriveOpenCodeReviewRepositoryContextHandle derives the sealed rctx3 handle
-// issued to OpenCode hosts. It is deterministic, so START and every later
+// DeriveSealedReviewRepositoryContextHandle derives the sealed rctx3 handle
+// issued to sealed-handle hosts. It is deterministic, so START and every later
 // STATUS render the same handle; its only side effect is creating this user's
 // private sealing key on first use.
-func DeriveOpenCodeReviewRepositoryContextHandle(ctx context.Context, repo string, binding ReviewRepositoryContextBinding) (string, error) {
+func DeriveSealedReviewRepositoryContextHandle(ctx context.Context, repo string, binding ReviewRepositoryContextBinding) (string, error) {
 	if ctx == nil || ctx.Err() != nil || validateReviewRepositoryContextBinding(binding) != nil {
 		return "", errInvalidReviewRepositoryContextV3
 	}
@@ -137,11 +137,11 @@ func DeriveOpenCodeReviewRepositoryContextHandle(ctx context.Context, repo strin
 	return sealReviewRepositoryContextV3(key, identity.RepositoryRoot, digest, binding)
 }
 
-// ResolveOpenCodeReviewRepositoryContextBinding is the OpenCode relay's only
+// ResolveSealedReviewRepositoryContextBinding is the relay's only
 // resolver. It accepts the sealed rctx3 handle alone; an rctx2 digest names no
 // root, so the relay refuses it with the STATUS that reissues the Task instead
 // of searching the host session for a candidate.
-func ResolveOpenCodeReviewRepositoryContextBinding(ctx context.Context, handle string, binding ReviewRepositoryContextBinding) (string, ReviewRepositoryContextBinding, error) {
+func ResolveSealedReviewRepositoryContextBinding(ctx context.Context, handle string, binding ReviewRepositoryContextBinding) (string, ReviewRepositoryContextBinding, error) {
 	// The binding is validated first: the refusal below echoes its lineage
 	// into an operator-facing command, so it must be canonical.
 	if validateReviewRepositoryContextBinding(binding) != nil {
