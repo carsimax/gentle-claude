@@ -70,7 +70,7 @@ func TestRenderRoutingCommitsWorkUnitsInReviewableSlices(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := oddRule
-		if model.SupportsReceiptDrivenDevelopment(agent.ID) {
+		if agent.ID == model.AgentClaudeCode {
 			want = rule
 		}
 		if !strings.Contains(rendered, want) {
@@ -338,7 +338,7 @@ func TestRenderRoutingOrganicTaskContinuity(t *testing.T) {
 		}},
 	}
 	// rddTests hold the receipt-driven development clauses: only runtimes in
-	// model.SupportsReceiptDrivenDevelopment receive them.
+	// Claude Code receive them.
 	rddTests := []struct {
 		name    string
 		clauses []string
@@ -385,7 +385,7 @@ func TestRenderRoutingOrganicTaskContinuity(t *testing.T) {
 				t.Fatal("ODD must follow the mutation-authorization guard")
 			}
 			applicable := tests
-			if model.SupportsReceiptDrivenDevelopment(agent.ID) {
+			if agent.ID == model.AgentClaudeCode {
 				applicable = append(append(applicable[:0:0], tests...), rddTests...)
 			}
 			for _, tt := range applicable {
@@ -444,7 +444,7 @@ func TestRenderRoutingClosesEachTaskWithAWorkUnitCommitAndReviewsIt(t *testing.T
 		}},
 	}
 	// rddTests hold the native review assessment clauses: only runtimes in
-	// model.SupportsReceiptDrivenDevelopment receive them.
+	// Claude Code receive them.
 	rddTests := []struct {
 		name    string
 		clauses []string
@@ -506,7 +506,7 @@ func TestRenderRoutingClosesEachTaskWithAWorkUnitCommitAndReviewsIt(t *testing.T
 				t.Fatal(err)
 			}
 			applicable := append(tests[:0:0], tests...)
-			if model.SupportsReceiptDrivenDevelopment(agent.ID) {
+			if agent.ID == model.AgentClaudeCode {
 				applicable = append(applicable, rddTests...)
 			} else {
 				applicable = append(applicable, oddTests...)
@@ -580,7 +580,7 @@ func TestRenderRoutingMakesTheReviewKillSwitchDiscoverable(t *testing.T) {
 			if err != nil {
 				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
 			}
-			if !model.SupportsReceiptDrivenDevelopment(agent.ID) {
+			if agent.ID != model.AgentClaudeCode {
 				if strings.Contains(rendered, "gentle-ai review mode") {
 					t.Fatalf("RenderRouting(%q) names the RDD switch on a runtime without RDD:\n%s", agent.ID, rendered)
 				}
@@ -876,7 +876,7 @@ func TestRenderRoutingSizesTasksByUnderstandingRiskAndResumability(t *testing.T)
 					t.Fatalf("RenderRouting(%q) keeps retired count-based sizing %q", agent.ID, retired)
 				}
 			}
-			if model.SupportsReceiptDrivenDevelopment(agent.ID) {
+			if agent.ID == model.AgentClaudeCode {
 				for _, want := range []string{
 					"--escalate-item <1-6> --escalate-reason",
 					"never lower it",

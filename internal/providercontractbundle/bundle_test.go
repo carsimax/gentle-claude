@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
 )
 
 // currentShapeContractSemver labels fixtures built by generatedFiles/Generate

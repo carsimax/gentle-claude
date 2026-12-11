@@ -94,7 +94,7 @@ func TestInstallAndSyncDeliverOrchestratorOnceForEveryRuntime(t *testing.T) {
 				t.Fatal("installed prompt lost the ODD assumption challenge")
 			}
 			// Receipt-driven development reaches only its runtimes.
-			rdd := model.SupportsReceiptDrivenDevelopment(agent)
+			rdd := agent == model.AgentClaudeCode
 			for _, marker := range []string{
 				"Native Compact Review Orchestration",
 				"Gentle AI Provider Defect Handoff",

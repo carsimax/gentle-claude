@@ -80,7 +80,7 @@ func TestRenderedOrchestratorsKeepOnlyTheProviderDefectStub(t *testing.T) {
 	// with receipt-driven development carry it.
 	var want []model.AgentID
 	for _, agent := range claudeAgents() {
-		if model.SupportsReceiptDrivenDevelopment(agent.ID) {
+		if agent.ID == model.AgentClaudeCode {
 			want = append(want, agent.ID)
 		}
 	}

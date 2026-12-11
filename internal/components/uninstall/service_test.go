@@ -1241,3 +1241,15 @@ func TestUninstallSkillsRemovesLegacySharedMarkerAfterUpgrade(t *testing.T) {
 		})
 	}
 }
+
+// withoutComponent returns componentIDs with every occurrence of excluded
+// removed, preserving order. Test-only helper for building partial plans.
+func withoutComponent(componentIDs []model.ComponentID, excluded model.ComponentID) []model.ComponentID {
+	kept := make([]model.ComponentID, 0, len(componentIDs))
+	for _, componentID := range componentIDs {
+		if componentID != excluded {
+			kept = append(kept, componentID)
+		}
+	}
+	return kept
+}

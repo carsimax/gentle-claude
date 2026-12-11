@@ -120,14 +120,6 @@ func InjectWorkspaceWithOptions(workspaceDir string, adapter agents.Adapter, opt
 	return injectWithOptions(workspaceDir, workspaceDir, adapter, opts, false)
 }
 
-// InjectWithPromptDir writes Engram's MCP configuration using configHomeDir and
-// writes prompt protocol files using promptDir. This is needed for agents such
-// as OpenClaw where MCP is loaded from the global config but instructions are
-// read from an active workspace.
-func InjectWithPromptDir(configHomeDir, promptDir string, adapter agents.Adapter) (InjectionResult, error) {
-	return injectWithOptions(configHomeDir, promptDir, adapter, InjectOptions{}, true)
-}
-
 func injectWithOptions(configHomeDir, promptDir string, adapter agents.Adapter, opts InjectOptions, userScope bool) (InjectionResult, error) {
 	if !adapter.SupportsMCP() {
 		return InjectionResult{}, nil
@@ -250,20 +242,6 @@ func claudeEngramPluginEnabled(homeDir string) bool {
 		return false
 	}
 	return settings.EnabledPlugins["engram@engram"]
-}
-
-func mergeJSONFile(path string, overlay []byte) (filemerge.WriteResult, error) {
-	baseJSON, err := osReadFile(path)
-	if err != nil {
-		return filemerge.WriteResult{}, err
-	}
-
-	merged, err := filemerge.MergeJSONObjectsForPath(path, baseJSON, overlay)
-	if err != nil {
-		return filemerge.WriteResult{}, err
-	}
-
-	return filemerge.WriteFileAtomic(path, merged, filemerge.ExistingFileMode(path, 0o644))
 }
 
 var osReadFile = func(path string) ([]byte, error) {

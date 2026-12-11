@@ -57,27 +57,6 @@ func InstallReviewExecutionContract(home string, adapter agents.Adapter) (Instal
 	return InstallResult{Changed: true, Files: []string{path}}, nil
 }
 
-// RemoveReviewExecutionContract deletes the installed contract file and reports
-// whether one was removed. It leaves every other file in the directory alone.
-func RemoveReviewExecutionContract(home string, adapter agents.Adapter) (bool, error) {
-	path := ReviewExecutionContractPath(home, adapter)
-	if path == "" {
-		return false, nil
-	}
-	if _, exists, err := managedContractFile(path); err != nil || !exists {
-		return false, err
-	}
-	journal := mutationjournal.New(adapter.SkillsDir(home))
-	if err := journal.Validate(path); err != nil {
-		return false, err
-	}
-	removed, err := journal.Remove(path)
-	if err != nil {
-		return false, fmt.Errorf("remove review execution contract: %w", err)
-	}
-	return removed, nil
-}
-
 func managedContractFile(path string) ([]byte, bool, error) {
 	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {

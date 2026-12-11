@@ -104,7 +104,7 @@ func TestInjectRoutingInstallsOrchestratorForEveryRuntime(t *testing.T) {
 			// review lifecycle, whose placeholder section every other runtime
 			// loses.
 			wantReview := 0
-			if model.SupportsReceiptDrivenDevelopment(agent) {
+			if agent == model.AgentClaudeCode {
 				wantReview = 1
 			}
 			for _, heading := range []string{

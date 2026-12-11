@@ -5,7 +5,6 @@ package legacyassets
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -36,18 +35,6 @@ func SlashCommandPaths(agent model.AgentID, commandsDir string) []string {
 		paths = append(paths, filepath.Join(commandsDir, name+".md"))
 	}
 	return paths
-}
-
-// IsRetiredPiAgentPath matches exactly the retired SDD agent files directly
-// inside the Pi agent home's agents or subagents directory.
-func IsRetiredPiAgentPath(agentDir, path string) bool {
-	path = filepath.Clean(path)
-	dir := filepath.Dir(path)
-	if dir != filepath.Join(agentDir, "agents") && dir != filepath.Join(agentDir, "subagents") {
-		return false
-	}
-	name, ok := strings.CutSuffix(filepath.Base(path), ".md")
-	return ok && slices.Contains(piAgentNames[:], name)
 }
 
 // IsLegacyClaudeCommandPath matches exactly the retired unprefixed Claude files.

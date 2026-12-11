@@ -359,3 +359,8 @@ func sha256Hex(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])
 }
+
+// Write is a test-only shorthand for WriteWithMode with no explicit mode.
+func (j *Journal) Write(path string, data []byte) (OwnedFile, error) {
+	return j.WriteWithMode(path, data, 0)
+}

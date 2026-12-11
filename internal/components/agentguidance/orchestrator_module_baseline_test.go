@@ -118,7 +118,7 @@ func TestOrchestratorModuleBaseline(t *testing.T) {
 				t.Fatal(err)
 			}
 			variant := moduleVariant{
-				ID: input.id, Asset: input.asset, RDD: model.SupportsReceiptDrivenDevelopment(input.agent),
+				ID: input.id, Asset: input.asset, RDD: input.agent == model.AgentClaudeCode,
 				RawBytes: len(raw), RawSHA256: sha256Hex(raw),
 				RenderedBytes: len(rendered), RenderedSHA256: sha256Hex(rendered),
 				Installed: installedFiles(t, input),

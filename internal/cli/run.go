@@ -1819,16 +1819,6 @@ func resolveEngramInstalledPath(profile system.PlatformProfile) (string, bool) {
 	return "", false
 }
 
-// homebrewAvailable reports whether brew is on PATH or at a standard Homebrew
-// prefix, the same locations resolveBrewCommand uses.
-func homebrewAvailable() bool {
-	if _, err := cmdLookPath("brew"); err == nil {
-		return true
-	}
-	_, found := standardHomebrewExecutable("brew")
-	return found
-}
-
 // resolveBrewCommand avoids environment-sensitive shell profile probing. The
 // inherited PATH and Homebrew's documented standard prefixes are sufficient.
 func resolveBrewCommand() string {

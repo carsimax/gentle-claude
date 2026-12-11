@@ -110,15 +110,6 @@ var agentBuilderEngineAvailableFn = func(id model.AgentID) bool {
 	return engine != nil && engine.Available()
 }
 
-func containsString(values []string, target string) bool {
-	for _, value := range values {
-		if value == target {
-			return true
-		}
-	}
-	return false
-}
-
 // TickMsg drives the spinner animation on the installing screen.
 type TickMsg time.Time
 

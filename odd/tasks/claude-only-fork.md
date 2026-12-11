@@ -25,7 +25,7 @@ Assets the Claude path consumes even though they sit in generic or other-runtime
 - `contracts/review-integration/v2/schemas/opencode-provider-role.schema.json` and the OpenCode transport constants in `cli/review_transport_capability.go` stay until the digest-pinned contract test `cli/review_provider_artifact_contract_test.go` is reworked in C3.
 - Premise correction (C3): `persona.isExactLegacyPersonaAsset`/`stripExactLegacyPersonaAsset` and `internal/assets/opencode/persona-gentleman.md` never ran on the Claude path. Their only callers were the OpenCode and Codex branches; Claude uses `filemerge.StripLegacyPersonaBlock`. They are now unused, so they moved to the C4 removal targets (the `opencode/persona-gentleman.md` mention in the persona KEEP item above no longer applies).
 - The Kimi pair-handling in `legacyassets/sdd_agents.go` stays, because an old Claude install with a user-authored YAML under `~/.claude/agents` can still reach it. `legacyassets/retired_shared_assets.go` registers the 8 released digests of the Pi ledger contract outside the generated registry (the generator rewrites `sdd_asset_digests.go`).
-- `legacyassets/opencode_{sdd_digests,settings}.go` stay for now: `uninstall/retired_sdd.go` and the `scripts/gen-sdd-agent-digests` generator use them. Deferred to C4.
+- `legacyassets/opencode_{sdd_digests,settings}.go` were kept until C4 because `uninstall/retired_sdd.go` and the `scripts/gen-sdd-agent-digests` generator used them; they were deleted in C4 (commit bd2c05dea).
 
 ## Tasks
 

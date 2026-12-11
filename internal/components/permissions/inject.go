@@ -71,21 +71,11 @@ func agentOverlay(id model.AgentID) []byte {
 	}
 }
 
-func Inject(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
-	return InjectAtPath(TargetPath(homeDir, adapter), adapter)
-}
-
 // InjectWithMode is Inject with the Claude permission mode. The mode only
 // affects Claude Code; previous is the mode persisted before this run and
 // only matters for the chuck-norris to yolo/super-yolo transition.
 func InjectWithMode(homeDir string, adapter agents.Adapter, mode, previous model.ClaudePermissionMode) (InjectionResult, error) {
 	return InjectAtPathWithMode(TargetPath(homeDir, adapter), adapter, mode, previous)
-}
-
-// InjectAtPath writes the permission overlay to the caller-selected settings
-// path while preserving each adapter's permission capability check.
-func InjectAtPath(settingsPath string, adapter agents.Adapter) (InjectionResult, error) {
-	return InjectAtPathWithMode(settingsPath, adapter, "", "")
 }
 
 // InjectAtPathWithMode is InjectAtPath with the Claude permission mode; see

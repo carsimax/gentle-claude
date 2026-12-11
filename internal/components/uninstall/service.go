@@ -247,18 +247,6 @@ func (s *Service) partialUninstall(agentIDs []model.AgentID, componentIDs []mode
 	return result, nil
 }
 
-// withoutComponent returns componentIDs with every occurrence of excluded
-// removed, preserving order.
-func withoutComponent(componentIDs []model.ComponentID, excluded model.ComponentID) []model.ComponentID {
-	kept := make([]model.ComponentID, 0, len(componentIDs))
-	for _, componentID := range componentIDs {
-		if componentID != excluded {
-			kept = append(kept, componentID)
-		}
-	}
-	return kept
-}
-
 func expandVisualPolishUninstallComponents(components []model.ComponentID) []model.ComponentID {
 	shouldExpand := false
 	visualPolish := model.VisualPolishComponents()

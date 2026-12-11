@@ -20,7 +20,7 @@ func TestRDDNeverReplacesTheRiskTierVerification(t *testing.T) {
 	t.Parallel()
 
 	for _, agent := range orchestratorRuntimes(t) {
-		if !model.SupportsReceiptDrivenDevelopment(agent) {
+		if agent != model.AgentClaudeCode {
 			continue
 		}
 		t.Run(string(agent), func(t *testing.T) {

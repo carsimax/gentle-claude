@@ -369,3 +369,13 @@ func TestInjectClaudeCodeDefaultDenyRulesApplied(t *testing.T) {
 		t.Errorf("expected defaultMode=bypassPermissions after overlay, got %q", mode)
 	}
 }
+
+// Inject and InjectAtPath are test-only shorthands for the mode-aware
+// variants the product calls.
+func Inject(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
+	return InjectAtPath(TargetPath(homeDir, adapter), adapter)
+}
+
+func InjectAtPath(settingsPath string, adapter agents.Adapter) (InjectionResult, error) {
+	return InjectAtPathWithMode(settingsPath, adapter, "", "")
+}

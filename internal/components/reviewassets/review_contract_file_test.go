@@ -85,32 +85,6 @@ func TestInstallReviewExecutionContractRefusesNonRegularTarget(t *testing.T) {
 	}
 }
 
-func TestRemoveReviewExecutionContractDeletesOnlyTheManagedFile(t *testing.T) {
-	home := t.TempDir()
-	adapter := claudeAdapter(t)
-	if _, err := reviewassets.InstallReviewExecutionContract(home, adapter); err != nil {
-		t.Fatal(err)
-	}
-	note := filepath.Join(filepath.Dir(reviewassets.ReviewExecutionContractPath(home, adapter)), "user-note.md")
-	if err := os.WriteFile(note, []byte("mine"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	removed, err := reviewassets.RemoveReviewExecutionContract(home, adapter)
-	if err != nil || !removed {
-		t.Fatalf("RemoveReviewExecutionContract = %v, %v; want removed", removed, err)
-	}
-	if _, err := os.Stat(reviewassets.ReviewExecutionContractPath(home, adapter)); !os.IsNotExist(err) {
-		t.Errorf("contract file still present: %v", err)
-	}
-	if _, err := os.Stat(note); err != nil {
-		t.Errorf("user note was removed: %v", err)
-	}
-	if removed, err := reviewassets.RemoveReviewExecutionContract(home, adapter); err != nil || removed {
-		t.Errorf("second remove = %v, %v; want a quiet no-op", removed, err)
-	}
-}
-
 func TestInstallReviewExecutionContractRefusesWhenSharedIsAFile(t *testing.T) {
 	home := t.TempDir()
 	adapter := claudeAdapter(t)

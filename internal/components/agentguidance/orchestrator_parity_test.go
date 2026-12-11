@@ -310,7 +310,7 @@ func TestInstalledOrchestratorDelegatesForReason(t *testing.T) {
 				"Check that commands that existed before the change produce the same output as at the baseline commit",
 				"The writer adds the probes as regression tests; the parent commits them when authorized.",
 			}
-			if model.SupportsReceiptDrivenDevelopment(agent) {
+			if agent == model.AgentClaudeCode {
 				// Native RDD review allows exactly one correction attempt
 				// (reviewtransaction.MaxCompactCorrectionAttempts); the
 				// same-blocker second correction applies to the verifier only.

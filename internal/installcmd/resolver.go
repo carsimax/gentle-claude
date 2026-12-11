@@ -73,45 +73,6 @@ func resolveClaudeCodeInstall(profile system.PlatformProfile) CommandSequence {
 	return CommandSequence{{"npm", "install", "-g", "--ignore-scripts", pkg}}
 }
 
-// npmBasedAgents is the set of agents whose auto-install runs npm commands.
-// When any of these agents is selected, npm (and therefore Node.js) must be
-// present before the pipeline reaches the agent install step.
-var npmBasedAgents = map[model.AgentID]struct{}{
-	model.AgentClaudeCode: {},
-}
-
-// ValidateAgentInstallPreflight validates agent-specific prerequisites that must
-// exist before running installation commands.
-func ValidateAgentInstallPreflight(profile system.PlatformProfile, agent model.AgentID) error {
-	if _, ok := npmBasedAgents[agent]; ok {
-		if err := validateNpmInstallPreflight(profile); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// validateNpmInstallPreflight ensures npm (and therefore Node.js) is available
-// before attempting any npm-based agent install. Called for all agents in
-// npmBasedAgents so the user gets a clear, actionable error instead of a
-// cryptic "exec: npm: executable file not found in PATH" mid-pipeline.
-func validateNpmInstallPreflight(profile system.PlatformProfile) error {
-	if _, err := cmdLookPath("npm"); err != nil {
-		hint := system.InstallHintForDep("node", profile)
-		msg := fmt.Sprintf(
-			"Node.js / npm is required but `npm` was not found in PATH.\n"+
-				"Install Node.js (npm is included) and retry:\n"+
-				"  %s",
-			hint,
-		)
-		if profile.PackageManager == "rpm-ostree" {
-			msg += "\nIf a pending deployment prevents --apply-live, stage without it and reboot:\n  rpm-ostree install -y nodejs npm && systemctl reboot"
-		}
-		return fmt.Errorf("%s", msg)
-	}
-	return nil
-}
-
 func (profileResolver) ResolveComponentInstall(profile system.PlatformProfile, component model.ComponentID) (CommandSequence, error) {
 	switch component {
 	case model.ComponentEngram:
@@ -173,61 +134,6 @@ func resolveHomebrewComponentInstall(formula, action string) CommandSequence {
 		commands = append(commands, []string{"brew", "trust", "--formula", "gentleman-programming/tap/" + formula})
 	}
 	return append(commands, []string{"brew", action, formula})
-}
-
-func bashScriptPath(profile system.PlatformProfile, path string) string {
-	if profile.OS == "windows" {
-		return strings.ReplaceAll(path, `\`, "/")
-	}
-	return path
-}
-
-// GitBashPath is the exported wrapper so other packages (e.g. cli) can
-// resolve the Git Bash binary without duplicating the detection logic.
-func GitBashPath() string { return gitBashPath() }
-
-// gitBashPath returns the path to Git Bash on Windows.
-// It resolves git on PATH, then finds bash.exe relative to it
-// (Git for Windows always installs both in the same bin/ directory).
-// Falls back to well-known locations, then to bare "bash" as last resort.
-func gitBashPath() string {
-	// Strategy 1: find git on PATH and derive bash.exe from it.
-	if gitPath, err := cmdLookPath("git"); err == nil {
-		// gitPath is e.g. "C:\Program Files\Git\cmd\git.exe"
-		// bash.exe lives in the sibling bin/ directory.
-		gitDir := filepath.Dir(gitPath) // .../cmd or .../bin
-		parent := filepath.Dir(gitDir)  // .../Git
-
-		candidate := filepath.Join(parent, "bin", "bash.exe")
-		if _, err := osStat(candidate); err == nil {
-			return candidate
-		}
-
-		// git might already be in bin/ (not cmd/).
-		candidate = filepath.Join(gitDir, "bash.exe")
-		if _, err := osStat(candidate); err == nil {
-			return candidate
-		}
-	}
-
-	// Strategy 2: well-known locations.
-	candidates := []string{
-		filepath.Join(os.Getenv("ProgramFiles"), "Git", "bin", "bash.exe"),
-		filepath.Join(os.Getenv("ProgramFiles(x86)"), "Git", "bin", "bash.exe"),
-		`C:\Program Files\Git\bin\bash.exe`,
-	}
-
-	for _, c := range candidates {
-		if c == "" {
-			continue
-		}
-		if _, err := osStat(c); err == nil {
-			return c
-		}
-	}
-
-	// Last resort — bare "bash" and hope it's Git Bash, not WSL.
-	return "bash"
 }
 
 // validateGoForModuleInstall checks that Go ≥1.24 is installed and GO111MODULE is not

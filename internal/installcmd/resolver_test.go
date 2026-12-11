@@ -2,8 +2,6 @@ package installcmd
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -220,73 +218,6 @@ func TestResolveDependencyInstall(t *testing.T) {
 	}
 }
 
-func TestGitBashPathResolvesFromGitOnPath(t *testing.T) {
-	// Create a fake directory structure mimicking Git for Windows layout:
-	// tmpdir/cmd/git.exe  (git binary)
-	// tmpdir/bin/bash.exe (git bash)
-	tmpDir := t.TempDir()
-	cmdDir := filepath.Join(tmpDir, "cmd")
-	binDir := filepath.Join(tmpDir, "bin")
-	if err := os.MkdirAll(cmdDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(binDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	fakeGit := filepath.Join(cmdDir, "git.exe")
-	if err := os.WriteFile(fakeGit, []byte("fake"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	fakeBash := filepath.Join(binDir, "bash.exe")
-	if err := os.WriteFile(fakeBash, []byte("fake"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	// Override cmdLookPath to return our fake git.
-	original := cmdLookPath
-	cmdLookPath = func(file string) (string, error) {
-		if file == "git" {
-			return fakeGit, nil
-		}
-		return "", fmt.Errorf("not found")
-	}
-	t.Cleanup(func() { cmdLookPath = original })
-
-	got := gitBashPath()
-	if got != fakeBash {
-		t.Fatalf("gitBashPath() = %q, want %q", got, fakeBash)
-	}
-}
-
-func TestGitBashPathFallsBackToBareWhenNoGit(t *testing.T) {
-	origLookPath := cmdLookPath
-	cmdLookPath = func(file string) (string, error) {
-		return "", fmt.Errorf("not found")
-	}
-	t.Cleanup(func() { cmdLookPath = origLookPath })
-
-	origStat := osStat
-	osStat = func(name string) (os.FileInfo, error) {
-		return nil, fmt.Errorf("not found")
-	}
-	t.Cleanup(func() { osStat = origStat })
-
-	got := gitBashPath()
-	if got != "bash" {
-		t.Fatalf("gitBashPath() = %q, want %q", got, "bash")
-	}
-}
-
-func TestBashScriptPathWindowsUsesForwardSlashes(t *testing.T) {
-	profile := system.PlatformProfile{OS: "windows", PackageManager: "winget"}
-	got := bashScriptPath(profile, `C:\Users\jorge\AppData\Local\Temp\gentleman-guardian-angel\install.sh`)
-	want := "C:/Users/jorge/AppData/Local/Temp/gentleman-guardian-angel/install.sh"
-	if got != want {
-		t.Fatalf("bashScriptPath() = %q, want %q", got, want)
-	}
-}
-
 func TestResolveAgentInstall(t *testing.T) {
 	r := NewResolver()
 
@@ -355,77 +286,6 @@ func TestResolveAgentInstall(t *testing.T) {
 
 			if !reflect.DeepEqual(command, tt.want) {
 				t.Fatalf("ResolveAgentInstall() = %v, want %v", command, tt.want)
-			}
-		})
-	}
-}
-
-func TestValidateAgentInstallPreflight(t *testing.T) {
-	tests := []struct {
-		name        string
-		profile     system.PlatformProfile
-		agent       model.AgentID
-		lookPath    func(string) (string, error)
-		wantErr     bool
-		errContains string
-	}{
-		{
-			// ClaudeCode does not require uv (that is Kimi-specific), but it does
-			// require npm. This case verifies that npm being present is sufficient
-			// for the preflight to pass — uv absence is irrelevant.
-			name:    "non kimi npm agent does not require uv but does require npm (npm present)",
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true},
-			agent:   model.AgentClaudeCode,
-			lookPath: func(file string) (string, error) {
-				if file == "npm" {
-					return "/usr/local/bin/npm", nil
-				}
-				return "", fmt.Errorf("not found")
-			},
-			wantErr: false,
-		},
-		{
-			// Bug A regression: ClaudeCode with npm absent must fail with a clear,
-			// actionable error (not proceed into the pipeline to surface a cryptic
-			// "exec: npm: executable file not found in PATH" during agent install).
-			name:    "claude-code missing npm returns actionable remediation",
-			profile: system.PlatformProfile{OS: "windows", PackageManager: "winget", Supported: true},
-			agent:   model.AgentClaudeCode,
-			lookPath: func(file string) (string, error) {
-				return "", fmt.Errorf("not found")
-			},
-			wantErr:     true,
-			errContains: "winget install OpenJS.NodeJS.LTS",
-		},
-		{
-			name:    "silverblue missing npm returns actionable remediation and degraded path",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroFedora, PackageManager: "rpm-ostree", Supported: true},
-			agent:   model.AgentClaudeCode,
-			lookPath: func(file string) (string, error) {
-				return "", fmt.Errorf("not found")
-			},
-			wantErr:     true,
-			errContains: "rpm-ostree install -y nodejs npm && systemctl reboot",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			lookPath := tt.lookPath
-			if lookPath == nil {
-				lookPath = func(string) (string, error) { return "", fmt.Errorf("not found") }
-			}
-			origLookPath := cmdLookPath
-			cmdLookPath = lookPath
-			t.Cleanup(func() { cmdLookPath = origLookPath })
-
-			err := ValidateAgentInstallPreflight(tt.profile, tt.agent)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("ValidateAgentInstallPreflight() error = %v, wantErr %v", err, tt.wantErr)
-			}
-
-			if tt.wantErr && !strings.Contains(err.Error(), tt.errContains) {
-				t.Fatalf("ValidateAgentInstallPreflight() error = %q, want to contain %q", err.Error(), tt.errContains)
 			}
 		})
 	}
