@@ -26,19 +26,6 @@ func TestMergeExplicitAgentInstallStatePreservesExistingAssignmentsWhenFreshStat
 		ClaudeModelAssignments: map[string]string{
 			"sdd-apply": "opus",
 		},
-		KiroModelAssignments: map[string]string{
-			"sdd-design": "auto",
-		},
-		AntigravityModelAssignments: map[string]string{"jd-judge-b": "flash"},
-		CodexModelAssignments: map[string]string{
-			"sdd-apply": "low",
-		},
-		CodexCarrilModelAssignments: map[string]string{
-			"sdd-strong": "gpt-5.5",
-		},
-		CodexPhaseModelAssignments: map[string]string{
-			"sdd-verify": "gpt-5.4",
-		},
 		Persona: "neutral",
 	}); err != nil {
 		t.Fatalf("state.Write: %v", err)
@@ -56,21 +43,6 @@ func TestMergeExplicitAgentInstallStatePreservesExistingAssignmentsWhenFreshStat
 	}
 	if merged.ClaudeModelAssignments["sdd-apply"] != "opus" {
 		t.Fatalf("ClaudeModelAssignments not preserved: %#v", merged.ClaudeModelAssignments)
-	}
-	if merged.KiroModelAssignments["sdd-design"] != "auto" {
-		t.Fatalf("KiroModelAssignments not preserved: %#v", merged.KiroModelAssignments)
-	}
-	if merged.AntigravityModelAssignments["jd-judge-b"] != "flash" {
-		t.Fatalf("AntigravityModelAssignments not preserved: %#v", merged.AntigravityModelAssignments)
-	}
-	if merged.CodexModelAssignments["sdd-apply"] != "low" {
-		t.Fatalf("CodexModelAssignments not preserved: %#v", merged.CodexModelAssignments)
-	}
-	if merged.CodexCarrilModelAssignments["sdd-strong"] != "gpt-5.5" {
-		t.Fatalf("CodexCarrilModelAssignments not preserved: %#v", merged.CodexCarrilModelAssignments)
-	}
-	if merged.CodexPhaseModelAssignments["sdd-verify"] != "gpt-5.4" {
-		t.Fatalf("CodexPhaseModelAssignments not preserved: %#v", merged.CodexPhaseModelAssignments)
 	}
 	if merged.Persona != "neutral" {
 		t.Fatalf("Persona = %q, want existing neutral", merged.Persona)

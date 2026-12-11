@@ -959,9 +959,6 @@ func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 	}
 }
 
-// TestApplyOverrides_KiroModelAssignments verifies that a non-nil KiroModelAssignments
-// override replaces the entire KiroModelAssignments map in the selection (same
-// replacement semantics as ClaudeModelAssignments — not a key-level merge).
 func filesUnder(t *testing.T, root string) []string {
 	t.Helper()
 
@@ -986,25 +983,6 @@ func filesUnder(t *testing.T, root string) []string {
 	return files
 }
 
-func TestApplyOverrides_KiroModelAssignments(t *testing.T) {
-	selection := model.Selection{
-		KiroModelAssignments: map[string]model.KiroModelAlias{"sdd-apply": model.KiroModelSonnet},
-	}
-	overrides := &model.SyncOverrides{
-		KiroModelAssignments: map[string]model.KiroModelAlias{"sdd-design": model.KiroModelOpus},
-	}
-
-	applyOverrides(&selection, overrides)
-
-	// The whole map is replaced — prior entries (sdd-apply) are gone.
-	if got := selection.KiroModelAssignments["sdd-design"]; got != model.KiroModelOpus {
-		t.Fatalf("KiroModelAssignments[sdd-design] = %q, want %q", got, model.KiroModelOpus)
-	}
-	if _, exists := selection.KiroModelAssignments["sdd-apply"]; exists {
-		t.Fatal("KiroModelAssignments[sdd-apply] should not exist after full-map replacement")
-	}
-}
-
 // ─── Persist model assignments (TUI path) ───────────────────────────────────
 
 // TestLoadPersistedAssignmentsPopulatesEmptySelection verifies that when
@@ -1013,16 +991,12 @@ func TestApplyOverrides_KiroModelAssignments(t *testing.T) {
 func TestLoadPersistedAssignmentsPopulatesEmptySelection(t *testing.T) {
 	home := t.TempDir()
 
-	// Seed state with assignments including Kiro.
+	// Seed state with Claude and OpenCode-style assignments.
 	err := state.Write(home, state.InstallState{
 		InstalledAgents: []string{"opencode"},
 		ClaudeModelAssignments: map[string]string{
 			"orchestrator": "opus",
 			"sdd-apply":    "sonnet",
-		},
-		KiroModelAssignments: map[string]string{
-			"sdd-design":  "opus",
-			"sdd-archive": "haiku",
 		},
 		ModelAssignments: map[string]state.ModelAssignmentState{
 			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
@@ -1040,12 +1014,6 @@ func TestLoadPersistedAssignmentsPopulatesEmptySelection(t *testing.T) {
 	}
 	if got := selection.ClaudeModelAssignments["sdd-apply"]; got != "sonnet" {
 		t.Errorf("ClaudeModelAssignments[sdd-apply] = %q, want %q", got, "sonnet")
-	}
-	if got := selection.KiroModelAssignments["sdd-design"]; got != model.KiroModelOpus {
-		t.Errorf("KiroModelAssignments[sdd-design] = %q, want %q", got, model.KiroModelOpus)
-	}
-	if got := selection.KiroModelAssignments["sdd-archive"]; got != model.KiroModelHaiku {
-		t.Errorf("KiroModelAssignments[sdd-archive] = %q, want %q", got, model.KiroModelHaiku)
 	}
 	ma := selection.ModelAssignments["sdd-init"]
 	if ma.ProviderID != "anthropic" || ma.ModelID != "claude-sonnet-4" {
@@ -1135,15 +1103,6 @@ func TestPersistAssignmentsClearsNonPhaseAssignmentMaps(t *testing.T) {
 		ClaudeModelAssignments: map[string]string{
 			"sdd-apply": "sonnet",
 		},
-		KiroModelAssignments: map[string]string{
-			"sdd-design": "auto",
-		},
-		CodexModelAssignments: map[string]string{
-			"sdd-apply": "high",
-		},
-		CodexCarrilModelAssignments: map[string]string{
-			"sdd-strong": "gpt-5.4",
-		},
 		ModelAssignments: map[string]state.ModelAssignmentState{
 			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
 		},
@@ -1152,11 +1111,8 @@ func TestPersistAssignmentsClearsNonPhaseAssignmentMaps(t *testing.T) {
 	}
 
 	persistAssignments(home, model.Selection{
-		ClaudeModelAssignments:      map[string]model.ClaudeModelAlias{},
-		KiroModelAssignments:        map[string]model.KiroModelAlias{},
-		CodexModelAssignments:       map[string]model.CodexEffort{},
-		CodexCarrilModelAssignments: map[string]string{},
-		ModelAssignments:            map[string]model.ModelAssignment{},
+		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{},
+		ModelAssignments:       map[string]model.ModelAssignment{},
 	})
 
 	got, err := state.Read(home)
@@ -1165,15 +1121,6 @@ func TestPersistAssignmentsClearsNonPhaseAssignmentMaps(t *testing.T) {
 	}
 	if got.ClaudeModelAssignments != nil {
 		t.Fatalf("ClaudeModelAssignments = %#v, want nil", got.ClaudeModelAssignments)
-	}
-	if got.KiroModelAssignments != nil {
-		t.Fatalf("KiroModelAssignments = %#v, want nil", got.KiroModelAssignments)
-	}
-	if got.CodexModelAssignments != nil {
-		t.Fatalf("CodexModelAssignments = %#v, want nil", got.CodexModelAssignments)
-	}
-	if got.CodexCarrilModelAssignments != nil {
-		t.Fatalf("CodexCarrilModelAssignments = %#v, want nil", got.CodexCarrilModelAssignments)
 	}
 	if got.ModelAssignments != nil {
 		t.Fatalf("ModelAssignments = %#v, want nil", got.ModelAssignments)
@@ -1215,7 +1162,7 @@ func TestPersistAssignmentsSkipsCorruptState(t *testing.T) {
 	}
 
 	persistAssignments(home, model.Selection{
-		CodexPhaseModelAssignments: map[string]string{},
+		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{},
 	})
 
 	got, err := os.ReadFile(statePath)
@@ -1257,34 +1204,6 @@ func TestPersistAssignmentsClearsClaudePhaseAssignments(t *testing.T) {
 	}
 	if len(got.InstalledAgents) != 1 || got.InstalledAgents[0] != string(model.AgentClaudeCode) {
 		t.Fatalf("InstalledAgents = %#v, want preserved claude-code", got.InstalledAgents)
-	}
-}
-
-// TestPersistAndLoadKiroModelAssignments verifies that KiroModelAssignments
-// survive a persist/load round-trip via state.json.
-func TestPersistAndLoadKiroModelAssignments(t *testing.T) {
-	home := t.TempDir()
-
-	selection := model.Selection{
-		KiroModelAssignments: map[string]model.KiroModelAlias{
-			"sdd-design":  model.KiroModelGLM,
-			"sdd-archive": model.KiroModelQwen,
-			"default":     model.KiroModelAuto,
-		},
-	}
-	persistAssignments(home, selection)
-
-	loaded := model.Selection{}
-	loadPersistedAssignments(home, &loaded)
-
-	if got := loaded.KiroModelAssignments["sdd-design"]; got != model.KiroModelGLM {
-		t.Errorf("round-trip KiroModelAssignments[sdd-design] = %q, want %q", got, model.KiroModelGLM)
-	}
-	if got := loaded.KiroModelAssignments["sdd-archive"]; got != model.KiroModelQwen {
-		t.Errorf("round-trip KiroModelAssignments[sdd-archive] = %q, want %q", got, model.KiroModelQwen)
-	}
-	if got := loaded.KiroModelAssignments["default"]; got != model.KiroModelAuto {
-		t.Errorf("round-trip KiroModelAssignments[default] = %q, want %q", got, model.KiroModelAuto)
 	}
 }
 
@@ -1709,264 +1628,6 @@ func TestTUIExecuteRollsBackOnMalformedState(t *testing.T) {
 	}
 	if string(gotState) != string(malformedState) {
 		t.Fatalf("state after failed TUI install = %q, want original malformed content %q", gotState, malformedState)
-	}
-}
-
-// TestApplyOverrides_CodexModelAssignments verifies that a non-nil
-// CodexModelAssignments override sets the selection.
-func TestApplyOverrides_CodexModelAssignments(t *testing.T) {
-	sel := model.Selection{}
-	assignments := model.CodexModelPresetPowerful()
-	overrides := &model.SyncOverrides{
-		CodexModelAssignments: assignments,
-	}
-	applyOverrides(&sel, overrides)
-	if len(sel.CodexModelAssignments) != len(assignments) {
-		t.Fatalf("CodexModelAssignments len = %d, want %d", len(sel.CodexModelAssignments), len(assignments))
-	}
-	if sel.CodexModelAssignments["sdd-apply"] != model.CodexEffortHigh {
-		t.Errorf("CodexModelAssignments[sdd-apply] = %q, want high", sel.CodexModelAssignments["sdd-apply"])
-	}
-}
-
-// TestLoadPersistedAssignments_Codex verifies that state with codexModelAssignments
-// populates selection.CodexModelAssignments.
-func TestLoadPersistedAssignments_Codex(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{"codex"},
-		CodexModelAssignments: map[string]string{
-			"sdd-apply":   "medium",
-			"sdd-explore": "low",
-			"default":     "medium",
-		},
-	}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-
-	sel := model.Selection{}
-	loadPersistedAssignments(home, &sel)
-
-	if sel.CodexModelAssignments["sdd-apply"] != model.CodexEffortMedium {
-		t.Errorf("CodexModelAssignments[sdd-apply] = %q, want medium", sel.CodexModelAssignments["sdd-apply"])
-	}
-}
-
-// TestLoadPersistedAssignments_CodexMissingKey verifies that a state without
-// codexModelAssignments leaves selection.CodexModelAssignments nil.
-func TestLoadPersistedAssignments_CodexMissingKey(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{"codex"},
-	}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-
-	sel := model.Selection{}
-	loadPersistedAssignments(home, &sel)
-
-	if sel.CodexModelAssignments != nil {
-		t.Errorf("CodexModelAssignments = %v, want nil when key absent", sel.CodexModelAssignments)
-	}
-}
-
-// TestPersistAssignments_Codex verifies that non-empty CodexModelAssignments
-// are persisted to state.json.
-func TestPersistAssignments_Codex(t *testing.T) {
-	home := t.TempDir()
-	// Write initial state so state.Read succeeds.
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"codex"}}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-
-	sel := model.Selection{
-		CodexModelAssignments: model.CodexModelPresetLowCost(),
-	}
-	persistAssignments(home, sel)
-
-	s, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read: %v", err)
-	}
-	if s.CodexModelAssignments["sdd-apply"] != "medium" {
-		t.Errorf("state.CodexModelAssignments[sdd-apply] = %q, want medium", s.CodexModelAssignments["sdd-apply"])
-	}
-}
-
-// ─── Carril model assignment tests (W-3 fix) ─────────────────────────────────
-
-// TestApplyOverrides_CodexCarrilModelAssignments verifies that a non-nil
-// CodexCarrilModelAssignments override sets the selection.
-func TestApplyOverrides_CodexCarrilModelAssignments(t *testing.T) {
-	sel := model.Selection{}
-	carrilModels := model.DefaultCarrilModels()
-	overrides := &model.SyncOverrides{
-		CodexCarrilModelAssignments: carrilModels,
-	}
-	applyOverrides(&sel, overrides)
-	if len(sel.CodexCarrilModelAssignments) != len(carrilModels) {
-		t.Fatalf("CodexCarrilModelAssignments len = %d, want %d", len(sel.CodexCarrilModelAssignments), len(carrilModels))
-	}
-	if sel.CodexCarrilModelAssignments["sdd-cheap"] != "gpt-6.1-luna" {
-		t.Errorf("CodexCarrilModelAssignments[sdd-cheap] = %q, want gpt-6.1-luna", sel.CodexCarrilModelAssignments["sdd-cheap"])
-	}
-	if sel.CodexCarrilModelAssignments["sdd-strong"] != "gpt-6.1-sol" {
-		t.Errorf("CodexCarrilModelAssignments[sdd-strong] = %q, want gpt-6.1-sol", sel.CodexCarrilModelAssignments["sdd-strong"])
-	}
-}
-
-func TestLoadPersistedAssignments_CodexCarrilModels(t *testing.T) {
-	tests := []struct {
-		name      string
-		persisted map[string]string
-		want      map[string]string
-	}{
-		{name: "migrates exact legacy defaults", persisted: map[string]string{"sdd-strong": "gpt-5.5", "sdd-mid": "gpt-5.5", "sdd-cheap": "gpt-5.4-mini"}, want: model.DefaultCarrilModels()},
-		{name: "preserves custom tuple", persisted: map[string]string{"sdd-strong": "gpt-5.5", "sdd-mid": "gpt-5.4", "sdd-cheap": "gpt-5.4-mini"}, want: map[string]string{"sdd-strong": "gpt-5.5", "sdd-mid": "gpt-5.4", "sdd-cheap": "gpt-5.4-mini"}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			if err := state.Write(home, state.InstallState{InstalledAgents: []string{"codex"}, CodexCarrilModelAssignments: tt.persisted}); err != nil {
-				t.Fatalf("state.Write: %v", err)
-			}
-
-			sel := model.Selection{}
-			loadPersistedAssignments(home, &sel)
-			if !reflect.DeepEqual(sel.CodexCarrilModelAssignments, tt.want) {
-				t.Fatalf("CodexCarrilModelAssignments = %#v, want %#v", sel.CodexCarrilModelAssignments, tt.want)
-			}
-		})
-	}
-}
-
-// TestPersistAssignments_CodexCarrilModels verifies that non-empty
-// CodexCarrilModelAssignments are persisted to state.json.
-func TestPersistAssignments_CodexCarrilModels(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"codex"}}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-
-	sel := model.Selection{
-		CodexCarrilModelAssignments: map[string]string{
-			"sdd-strong": "gpt-5.5",
-			"sdd-mid":    "gpt-5.5",
-			"sdd-cheap":  "gpt-5.4-mini",
-		},
-	}
-	persistAssignments(home, sel)
-
-	s, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read: %v", err)
-	}
-	if s.CodexCarrilModelAssignments["sdd-cheap"] != "gpt-5.4-mini" {
-		t.Errorf("state.CodexCarrilModelAssignments[sdd-cheap] = %q, want gpt-5.4-mini", s.CodexCarrilModelAssignments["sdd-cheap"])
-	}
-	if s.CodexCarrilModelAssignments["sdd-strong"] != "gpt-5.5" {
-		t.Errorf("state.CodexCarrilModelAssignments[sdd-strong] = %q, want gpt-5.5", s.CodexCarrilModelAssignments["sdd-strong"])
-	}
-}
-
-// ─── BUG-1: Custom→preset via sync path does not clear CodexPhaseModelAssignments ───
-
-// TestPresetSyncClearsCodexPhaseModelAssignments is the RED→GREEN regression test.
-// It simulates:
-//  1. A previous Custom per-phase sync that persisted CodexPhaseModelAssignments to state.json.
-//  2. The user then picks a preset (e.g. Recommended) — the sync carries an empty-map
-//     clear signal for CodexPhaseModelAssignments.
-//
-// After the fix: state.json must NOT contain codexPhaseModelAssignments (or it must be empty).
-// Against current (unfixed) code this test FAILS (stale value survives).
-func TestPresetSyncClearsCodexPhaseModelAssignments(t *testing.T) {
-	home := t.TempDir()
-
-	// Step 1 — persist stale per-phase assignments (as if a previous Custom sync ran).
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{"codex"},
-		CodexPhaseModelAssignments: map[string]string{
-			"sdd-apply":   "o3",
-			"sdd-explore": "gpt-4o-mini",
-			"default":     "o3",
-		},
-	}); err != nil {
-		t.Fatalf("state.Write (seed): %v", err)
-	}
-
-	// Step 2 — simulate a preset sync: overrides carry an empty-map clear signal.
-	// model.go sets CodexPhaseModelAssignments to map[string]string{} (non-nil empty)
-	// when the user picks a preset. Nil means "not provided"; empty means "clear".
-	presetCarril := model.DefaultCarrilModels()
-	overrides := &model.SyncOverrides{
-		TargetAgents:                []model.AgentID{model.AgentID("codex")},
-		CodexModelAssignments:       model.CodexModelPresetRecommended(),
-		CodexCarrilModelAssignments: presetCarril,
-		CodexPhaseModelAssignments:  map[string]string{}, // explicit clear signal
-	}
-
-	selection := model.Selection{}
-	loadPersistedAssignments(home, &selection)
-	applyOverrides(&selection, overrides)
-	persistAssignments(home, selection)
-
-	// Assert: state must no longer contain per-phase assignments.
-	s, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read: %v", err)
-	}
-	if len(s.CodexPhaseModelAssignments) > 0 {
-		t.Fatalf("state.CodexPhaseModelAssignments = %v, want empty after preset sync (stale per-phase map was NOT cleared)", s.CodexPhaseModelAssignments)
-	}
-
-	// Assert: selection must also be cleared.
-	if len(selection.CodexPhaseModelAssignments) > 0 {
-		t.Fatalf("selection.CodexPhaseModelAssignments = %v, want empty after preset sync", selection.CodexPhaseModelAssignments)
-	}
-}
-
-// TestPartialSyncDoesNotWipeCodexPhaseModelAssignments is the guard test.
-// A partial sync that does NOT set CodexPhaseModelAssignments on the override
-// (nil = not provided) must NOT wipe an existing per-phase map from state.
-func TestPartialSyncDoesNotWipeCodexPhaseModelAssignments(t *testing.T) {
-	home := t.TempDir()
-
-	// Seed state with per-phase assignments.
-	existingPhaseAssignments := map[string]string{
-		"sdd-apply":   "o3",
-		"sdd-explore": "gpt-4o-mini",
-		"default":     "o3",
-	}
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents:            []string{"codex"},
-		CodexPhaseModelAssignments: existingPhaseAssignments,
-	}); err != nil {
-		t.Fatalf("state.Write (seed): %v", err)
-	}
-
-	// Partial sync that only updates Claude model assignments — no Codex override.
-	overrides := &model.SyncOverrides{
-		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{
-			"sdd-apply": model.ClaudeModelHaiku,
-		},
-	}
-
-	selection := model.Selection{}
-	loadPersistedAssignments(home, &selection)
-	applyOverrides(&selection, overrides)
-	persistAssignments(home, selection)
-
-	// The per-phase assignments must survive an unrelated partial sync.
-	s, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read: %v", err)
-	}
-	if s.CodexPhaseModelAssignments["sdd-apply"] != "o3" {
-		t.Fatalf("state.CodexPhaseModelAssignments[sdd-apply] = %q, want %q (wiped by unrelated partial sync)", s.CodexPhaseModelAssignments["sdd-apply"], "o3")
-	}
-	if s.CodexPhaseModelAssignments["default"] != "o3" {
-		t.Fatalf("state.CodexPhaseModelAssignments[default] = %q, want %q", s.CodexPhaseModelAssignments["default"], "o3")
 	}
 }
 
@@ -2432,87 +2093,6 @@ func TestRunArgs_NoPendingSync_DoesNotPrintDoctorAdvisory(t *testing.T) {
 	}
 }
 
-func TestCustomSyncClearsPersistedCodexOrchestratorAssignment(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{"codex"},
-		CodexOrchestratorAssignment: &state.CodexOrchestratorAssignmentState{
-			Model: "gpt-5.6-sol", Effort: "low",
-		},
-	}); err != nil {
-		t.Fatalf("state.Write (seed): %v", err)
-	}
-
-	selection := model.Selection{}
-	loadPersistedAssignments(home, &selection)
-	applyOverrides(&selection, &model.SyncOverrides{ClearCodexOrchestratorAssignment: true})
-	if selection.CodexOrchestratorAssignment != nil {
-		t.Fatalf("same-sync selection retained curated orchestrator: %#v", selection.CodexOrchestratorAssignment)
-	}
-	persistAssignments(home, selection)
-
-	persisted, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read: %v", err)
-	}
-	if persisted.CodexOrchestratorAssignment != nil {
-		t.Fatalf("persisted curated orchestrator was not cleared: %#v", persisted.CodexOrchestratorAssignment)
-	}
-}
-
-func TestCustomClearRoundTripLeavesFutureSyncInPreserveMode(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{"codex"},
-		CodexOrchestratorAssignment: &state.CodexOrchestratorAssignmentState{
-			Model: "gpt-5.6-sol", Effort: "low",
-		},
-	}); err != nil {
-		t.Fatalf("state.Write (seed): %v", err)
-	}
-
-	first := model.Selection{}
-	loadPersistedAssignments(home, &first)
-	applyOverrides(&first, &model.SyncOverrides{ClearCodexOrchestratorAssignment: true})
-	persistAssignments(home, first)
-
-	future := model.Selection{}
-	loadPersistedAssignments(home, &future)
-	if future.CodexOrchestratorAssignment != nil || future.ClearCodexOrchestratorAssignment {
-		t.Fatalf("future sync did not return to preserve mode: assignment=%#v clear=%v", future.CodexOrchestratorAssignment, future.ClearCodexOrchestratorAssignment)
-	}
-}
-
-func TestLoadPersistedCodexServiceTierRestoresOnlyValidValues(t *testing.T) {
-	for _, tt := range []struct{ persisted, want string }{
-		{"priority", "priority"},
-		{"priority\nmodel = \"x\"", ""},
-	} {
-		home := t.TempDir()
-		if err := state.Write(home, state.InstallState{InstalledAgents: []string{"codex"}, CodexServiceTier: tt.persisted}); err != nil {
-			t.Fatalf("state.Write (seed): %v", err)
-		}
-		selection := model.Selection{}
-		loadPersistedAssignments(home, &selection)
-		if selection.CodexServiceTier != tt.want || selection.CodexManagedServiceTier != tt.want {
-			t.Fatalf("restored %q: tier = %q managed = %q, want %q", tt.persisted, selection.CodexServiceTier, selection.CodexManagedServiceTier, tt.want)
-		}
-	}
-}
-
-func TestPersistAssignmentsNeverRecordsTheSelectedCodexServiceTier(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"codex"}, CodexServiceTier: "flex"}); err != nil {
-		t.Fatalf("state.Write (seed): %v", err)
-	}
-	if err := persistAssignments(home, model.Selection{CodexServiceTier: "priority", CodexManagedServiceTier: "flex"}); err != nil {
-		t.Fatal(err)
-	}
-	if persisted, err := state.Read(home); err != nil || persisted.CodexServiceTier != "flex" {
-		t.Fatalf("persisted tier = %q, err = %v; want flex (only engram's write result is recorded)", persisted.CodexServiceTier, err)
-	}
-}
-
 // ─── Issue #535: upgrade argument validation pre-effect gate ───────────────
 
 // installUpgradeSentinels replaces every effect that the upgrade preflight
@@ -2587,32 +2167,6 @@ func TestRunArgs_UpgradeUnsupportedOptionStopsBeforeAnyEffect(t *testing.T) {
 				t.Fatalf("RunArgs(upgrade %s) error not identifiable: %v", token, err)
 			}
 		})
-	}
-}
-
-func TestAntigravityModelAssignmentsOverridePersistAndRestore(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{}
-	applyOverrides(&selection, &model.SyncOverrides{
-		AntigravityModelAssignments: map[string]model.AntigravityModelTier{"jd-judge-a": model.AntigravityModelPro},
-	})
-	if err := persistAssignments(home, selection); err != nil {
-		t.Fatalf("persistAssignments: %v", err)
-	}
-	got, err := state.Read(home)
-	if err != nil || got.AntigravityModelAssignments["jd-judge-a"] != "pro" {
-		t.Fatalf("persisted Antigravity tiers = %#v, err %v", got.AntigravityModelAssignments, err)
-	}
-	restored := model.Selection{}
-	loadPersistedAssignments(home, &restored)
-	if restored.AntigravityModelAssignments["jd-judge-a"] != model.AntigravityModelPro {
-		t.Fatalf("restored Antigravity tiers = %#v", restored.AntigravityModelAssignments)
-	}
-	if err := persistAssignments(home, model.Selection{AntigravityModelAssignments: map[string]model.AntigravityModelTier{}}); err != nil {
-		t.Fatalf("persistAssignments clear: %v", err)
-	}
-	if got, _ := state.Read(home); got.AntigravityModelAssignments != nil {
-		t.Fatalf("empty override must reset Antigravity tiers, got %#v", got.AntigravityModelAssignments)
 	}
 }
 

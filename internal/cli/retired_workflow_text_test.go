@@ -62,11 +62,6 @@ var retiredWorkflowLiteralAllowlist = map[string]map[string]string{
 	"internal/tui/screens/claude_model_picker.go": {
 		"sdd-": "legacy Claude model-assignment key prefix",
 	},
-	"internal/tui/screens/codex_model_picker.go": {
-		"sdd-strong": "current Codex preset-matrix key persisted in gentle-ai state; never rendered",
-		"sdd-mid":    "current Codex preset-matrix key persisted in gentle-ai state; never rendered",
-		"sdd-cheap":  "current Codex preset-matrix key persisted in gentle-ai state; never rendered",
-	},
 }
 
 // TestSourceStringsHaveNoRetiredWorkflowText is a ratchet over every string

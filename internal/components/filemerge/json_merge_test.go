@@ -43,7 +43,6 @@ func TestJSONCMergesRefuseDuplicateKeysBeforeMapRewrite(t *testing.T) {
 				fn   func(string, []byte, []byte) ([]byte, error)
 			}{
 				{"overlay", MergeJSONObjectsForPath},
-				{"defaults", MergeOpenCodeJSONDefaultsForPath},
 			} {
 				t.Run(merge.name, func(t *testing.T) {
 					got, err := merge.fn("opencode.jsonc", base, []byte(tc.overlay))
@@ -56,131 +55,6 @@ func TestJSONCMergesRefuseDuplicateKeysBeforeMapRewrite(t *testing.T) {
 				})
 			}
 		})
-	}
-}
-
-func TestRemoveLegacyOpenCodeAgentMarkers(t *testing.T) {
-	for _, path := range []string{"opencode.json", "opencode.jsonc"} {
-		t.Run(path, func(t *testing.T) {
-			raw := []byte(`{"agent":{"gentle-orchestrator":{"__managed_by":"gentle-ai/sdd","prompt":"keep"},"custom":{"__managed_by":"gentle-ai/sdd"},"sdd-apply":{"__managed_by":"other"}},"theme":"keep"}`)
-			got, err := RemoveLegacyOpenCodeAgentMarkers(path, raw, []string{"gentle-orchestrator", "sdd-apply"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			root, err := UnmarshalJSONObject(got)
-			if err != nil {
-				t.Fatal(err)
-			}
-			agents := root["agent"].(map[string]any)
-			if _, ok := agents["gentle-orchestrator"].(map[string]any)["__managed_by"]; ok {
-				t.Fatalf("marker retained: %s", got)
-			}
-			if agents["gentle-orchestrator"].(map[string]any)["prompt"] != "keep" || agents["custom"].(map[string]any)["__managed_by"] != "gentle-ai/sdd" || agents["sdd-apply"].(map[string]any)["__managed_by"] != "other" {
-				t.Fatalf("user data changed: %s", got)
-			}
-			again, err := RemoveLegacyOpenCodeAgentMarkers(path, got, []string{"gentle-orchestrator", "sdd-apply"})
-			if err != nil || string(again) != string(got) {
-				t.Fatalf("not idempotent: %s %v", again, err)
-			}
-			if path == "opencode.jsonc" && !strings.Contains(string(got), `"theme":"keep"`) {
-				t.Fatal("lost unrelated formatting")
-			}
-		})
-	}
-}
-
-func TestRemoveLegacyOpenCodeAgentMarkersJSONCCommentsAndRefusals(t *testing.T) {
-	raw := []byte(`{
- // outside
- "agent": {
-   "gentle-orchestrator": {
-     // retain prompt note
-     "prompt": "keep",
-     "__managed_by": "gentle-ai/sdd",
-   },
-   "custom": {"__managed_by": "gentle-ai/sdd"},
- },
-}`)
-	got, err := RemoveLegacyOpenCodeAgentMarkers("opencode.jsonc", raw, []string{"gentle-orchestrator"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, part := range []string{"// outside", "// retain prompt note", `"custom": {"__managed_by": "gentle-ai/sdd"}`} {
-		if !strings.Contains(string(got), part) {
-			t.Fatalf("lost %q: %s", part, got)
-		}
-	}
-	if _, err := UnmarshalJSONObject(got); err != nil {
-		t.Fatalf("invalid output: %v", err)
-	}
-	for _, bad := range []string{`{"agent":`, `{"agent":{"gentle-orchestrator":{"__managed_by":"gentle-ai/sdd"}},"agent":{"gentle-orchestrator":{"__managed_by":"gentle-ai/sdd"}}}`} {
-		result, err := RemoveLegacyOpenCodeAgentMarkers("opencode.jsonc", []byte(bad), []string{"gentle-orchestrator"})
-		if err == nil || string(result) != bad {
-			t.Fatalf("unsafe rewrite of %q: %s %v", bad, result, err)
-		}
-	}
-}
-
-func TestRemoveLegacyOpenCodeAgentMarkersPreservesInlineCommentByRefusal(t *testing.T) {
-	for _, raw := range []string{
-		`{"agent":{"gentle-orchestrator":{"__managed_by" /* user note */ : "gentle-ai/sdd","prompt":"keep"}}}`,
-		`{"agent":{"gentle-orchestrator":{"__managed_by" // user note
- : "gentle-ai/sdd","prompt":"keep"}}}`,
-		`{"agent":{"gentle-orchestrator":{/* user note */ "__managed_by":"gentle-ai/sdd","prompt":"keep"}}}`,
-		`{"agent":{"gentle-orchestrator":{"__managed_by":"gentle-ai/sdd" /* user's note */,"prompt":"keep"}}}`,
-		`{"agent":{"gentle-orchestrator":{"__managed_by":"gentle-ai/sdd" // user's note
-  ,"prompt":"keep"}}}`,
-	} {
-		got, err := RemoveLegacyOpenCodeAgentMarkers("opencode.jsonc", []byte(raw), []string{"gentle-orchestrator"})
-		if err == nil || string(got) != raw {
-			t.Fatalf("inline comment must be preserved by refusal: %s, %v", got, err)
-		}
-	}
-}
-
-func TestRemoveLegacyOpenCodeAgentMarkersAcceptsEmptySettings(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		path string
-		raw  []byte
-	}{
-		{name: "zero bytes", path: "opencode.json", raw: nil},
-		{name: "whitespace", path: "opencode.json", raw: []byte(" \t\r\n ")},
-		{name: "whitespace JSONC", path: "opencode.jsonc", raw: []byte(" \n ")},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := RemoveLegacyOpenCodeAgentMarkers(tc.path, tc.raw, []string{"gentle-orchestrator"})
-			if err != nil || string(got) != string(tc.raw) {
-				t.Fatalf("empty settings must remain unchanged without error: got %q, err %v", got, err)
-			}
-		})
-	}
-}
-
-func TestRemoveLegacyOpenCodeAgentMarkersRejectsCommentOnlyJSONC(t *testing.T) {
-	raw := []byte("// user note\n")
-	got, err := RemoveLegacyOpenCodeAgentMarkers("opencode.jsonc", raw, []string{"gentle-orchestrator"})
-	if err == nil || string(got) != string(raw) {
-		t.Fatalf("comment-only settings must be refused unchanged: got %q, err %v", got, err)
-	}
-}
-
-func TestRemoveLegacyOpenCodeAgentMarkersRejectsDuplicateKeys(t *testing.T) {
-	cases := []string{
-		`{"agent":{"gentle-orchestrator":{"__managed_by":"gentle-ai/sdd"}},"agent":{"custom":true}}`,
-		`{"agent":{"gentle-orchestrator":{"__managed_by":"gentle-ai/sdd"},"gentle-orchestrator":{"prompt":"user"}}}`,
-		`{"agent":{"gentle-orchestrator":{"__managed_by":"gentle-ai/sdd","__managed_by":"other"}}}`,
-		`{"theme":1,"theme":2,"agent":{"gentle-orchestrator":{"__managed_by":"gentle-ai/sdd"}}}`,
-	}
-	for _, path := range []string{"opencode.json", "opencode.jsonc"} {
-		for _, raw := range cases {
-			t.Run(path+raw, func(t *testing.T) {
-				got, err := RemoveLegacyOpenCodeAgentMarkers(path, []byte(raw), []string{"gentle-orchestrator"})
-				if err == nil || string(got) != raw {
-					t.Fatalf("duplicate key must fail closed: %s %v", got, err)
-				}
-			})
-		}
 	}
 }
 
@@ -197,57 +71,6 @@ func TestPermissionOverlayCannotReplaceRestrictionsWithScalarAllow(t *testing.T)
 		if err != nil || !strings.Contains(string(got), `"deny"`) {
 			t.Fatalf("scalar overlay erased a restriction: %s, %v", got, err)
 		}
-	}
-}
-
-func TestPermissionDefaultsJSONCAndRestrictiveAgent(t *testing.T) {
-	base := []byte("// personal settings\n" + `{"permission":{"bash":{"*":"allow","ssh*":"deny"}},"agent":{"custom":{"permission":"deny"}}}`)
-	got, err := MergeJSONDefaultsForPath("opencode.jsonc", base, []byte(`{"permission":{"bash":{"*":"allow","ssh *":"ask"}}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(string(got), "// personal settings") {
-		t.Fatal("defaults lost JSONC comment")
-	}
-	repeated, err := MergeJSONDefaultsForPath("opencode.jsonc", got, []byte(`{"permission":{"bash":{"*":"allow","ssh *":"ask"}}}`))
-	if err != nil || string(repeated) != string(got) {
-		t.Fatalf("JSONC defaults are not idempotent: %v", err)
-	}
-	got, err = MergeJSONObjectsForPath("opencode.jsonc", got, []byte(`{"agent":{"custom":{"permission":{"bash":"allow"}}}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	compact := strings.Join(strings.Fields(string(got)), "")
-	if !strings.Contains(compact, `"custom":{"permission":"deny"}`) || !strings.Contains(compact, `"bash":{"*":"allow","ssh*":"ask","ssh*":"deny"}`) {
-		t.Fatalf("cross-writer merge weakened restrictive permission: %s", got)
-	}
-}
-
-func TestPermissionOrderSurvivesCrossWriterMerge(t *testing.T) {
-	for _, path := range []string{"opencode.json", "opencode.jsonc"} {
-		t.Run(path, func(t *testing.T) {
-			base := []byte(`{"permission":{"bash":{"ssh *":"allow","*":"deny"}},"agent":{"custom":{"permission":{"bash":{"ssh *":"allow","*":"deny"}}}}}`)
-			// Agent-tools retirement is another settings writer outside the
-			// overlay merge; it must use the same serialization authority.
-			base = []byte(strings.Replace(string(base), `"custom":{`, `"custom":{"tools":{"bash":true},`, 1))
-			base, err := RemoveJSONAgentTools(base, "custom")
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, overlay := range []string{`{"agent":{"gentle-orchestrator":{"prompt":"guidance"}}}`, `{"agent":{"sdd-apply":{"permission":{}}}}`} {
-				got, err := MergeJSONObjectsForPath(path, base, []byte(overlay))
-				if err != nil {
-					t.Fatal(err)
-				}
-				// Both patterns match ssh example.invalid: the final serialized
-				// rule must remain deny, globally and in the custom agent.
-				compact := strings.Join(strings.Fields(string(got)), "")
-				if strings.Count(compact, `"bash":{"ssh*":"allow","*":"deny"}`) != 2 {
-					t.Fatalf("last-match deny was reordered by %s: %s", overlay, got)
-				}
-				base = got
-			}
-		})
 	}
 }
 
@@ -776,52 +599,6 @@ func TestMergeJSONObjects_Issue278_ReplaceSentinelFixesWildcard(t *testing.T) {
 	t.Logf("CONFIRMED: __replace__ produces exactly %d task keys (no wildcard)", len(task))
 }
 
-func TestSharedJSONMergesKeepBaseBehaviorWithoutOpenCodeOptIn(t *testing.T) {
-	kilocodeDefaults := func(base, overlay []byte) ([]byte, error) {
-		return MergeJSONDefaultsForPath("opencode.json", base, overlay)
-	}
-	kilocodeOverlay := func(base, overlay []byte) ([]byte, error) {
-		return MergeJSONObjectsForPath("opencode.json", base, overlay)
-	}
-	for _, tc := range []struct {
-		name, base, overlay string
-		merge               func([]byte, []byte) ([]byte, error)
-	}{
-		{"defaults over duplicate keys", `{"permission":{"bash":{"ssh":"deny","ssh":"allow"}}}`, `{"permission":{"read":{"*":"allow"}}}`, kilocodeDefaults},
-		{"json overlay over duplicate keys", "{\n  // note\n  \"mcp\":{\"a\":1,\"a\":2}\n}\n", `{"theme":"x"}`, kilocodeOverlay},
-		{"json overlay over nested comments", "{\n  \"agent\":{/* keep */\"custom\":{}}\n}\n", `{"agent":{"gentleman":{}}}`, kilocodeOverlay},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := tc.merge([]byte(tc.base), []byte(tc.overlay))
-			if err != nil {
-				t.Fatalf("shared merge must keep base behavior without the OpenCode opt-in; got %v", err)
-			}
-			if _, err := UnmarshalJSONObject(got); err != nil {
-				t.Fatalf("merged output is not a JSON object: %v\n%s", err, got)
-			}
-		})
-	}
-}
-
-func TestJSONCTopLevelKeyIsEscaped(t *testing.T) {
-	for _, tc := range []struct {
-		name, raw string
-		want      bool
-	}{
-		{"escaped touched key", "{\n  // note\n  \"\\u0061gent\": {}\n}\n", true},
-		{"plain key", "{\n  // note\n  \"agent\": {}\n}\n", false},
-		{"absent key", `{"theme":"x"}`, false},
-		{"escaped nested key only", `{"agent":{"\u0067entleman":{}}}`, false},
-		{"unparseable document", `{"\u0061gent":`, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := JSONCTopLevelKeyIsEscaped([]byte(tc.raw), "agent"); got != tc.want {
-				t.Fatalf("JSONCTopLevelKeyIsEscaped() = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
 // exactNumberSettings holds number tokens that float64 decoding would round,
 // reformat or reject (#1672); every rewrite must keep them verbatim.
 const exactNumberSettings = `{"agent":{"gentleman":{"tools":{},"__managed_by":"gentle-ai/sdd"}},` +
@@ -865,14 +642,6 @@ func TestJSONRewritesPreserveExactNumberTokens(t *testing.T) {
 		{"merge normalized jsonc", func() ([]byte, error) { return MergeJSONObjects(jsonc, []byte(`{"added":true}`)) }},
 		{"merge jsonc touched value", func() ([]byte, error) {
 			return MergeJSONObjectsForPath("opencode.jsonc", base, []byte(`{"nested":{"added":true}}`))
-		}},
-		{"defaults", func() ([]byte, error) { return MergeJSONDefaultsForPath("x.json", base, []byte(`{"added":true}`)) }},
-		{"defaults jsonc touched value", func() ([]byte, error) {
-			return MergeOpenCodeJSONDefaultsForPath("x.jsonc", base, []byte(`{"nested":{"added":true}}`))
-		}},
-		{"remove agent tools", func() ([]byte, error) { return RemoveJSONAgentTools(base, "gentleman") }},
-		{"remove legacy markers", func() ([]byte, error) {
-			return RemoveLegacyOpenCodeAgentMarkers("x.json", base, []string{"gentleman"})
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

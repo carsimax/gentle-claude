@@ -87,23 +87,6 @@ func TestUnmarshalJSONObjectAcceptsBOM(t *testing.T) {
 	}
 }
 
-func TestMergeJSONDefaultsForPathKeepsBOMUserKeys(t *testing.T) {
-	body := "{\n  \"model\": \"user-model\"\n}\n"
-	for _, path := range []string{"settings.json", "opencode.jsonc"} {
-		got, err := MergeJSONDefaultsForPath(path, []byte(utf8BOM+body), []byte(`{"model":"default","share":"disabled"}`))
-		if err != nil {
-			t.Fatalf("%s: %v", path, err)
-		}
-		plain, err := MergeJSONDefaultsForPath(path, []byte(body), []byte(`{"model":"default","share":"disabled"}`))
-		if err != nil {
-			t.Fatalf("%s plain: %v", path, err)
-		}
-		if !bytes.Equal(got, append([]byte(utf8BOM), plain...)) || !strings.Contains(string(got), `"user-model"`) {
-			t.Fatalf("%s: BOM defaults output %q, plain %q", path, got, plain)
-		}
-	}
-}
-
 // Only a leading BOM is encoding metadata; a malformed non-BOM base keeps the
 // existing empty-base fallback exactly.
 func TestMergeJSONObjectsInvalidNonBOMBaseUnchanged(t *testing.T) {
@@ -116,21 +99,6 @@ func TestMergeJSONObjectsInvalidNonBOMBaseUnchanged(t *testing.T) {
 	}
 	if _, err := MergeJSONObjectsForPath("opencode.jsonc", []byte("a not json"), []byte(`{"a":1}`)); err == nil {
 		t.Fatal("malformed JSONC base must still be refused")
-	}
-}
-
-func TestRemoveJSONAgentToolsKeepsBOM(t *testing.T) {
-	body := "{\"agent\":{\"build\":{\"tools\":{\"x\":true},\"model\":\"m\"}},\"user\":1}"
-	got, err := RemoveJSONAgentTools([]byte(utf8BOM+body), "build")
-	if err != nil {
-		t.Fatalf("remove: %v", err)
-	}
-	plain, err := RemoveJSONAgentTools([]byte(body), "build")
-	if err != nil {
-		t.Fatalf("remove plain: %v", err)
-	}
-	if !bytes.Equal(got, append([]byte(utf8BOM), plain...)) || strings.Contains(string(got), "tools") {
-		t.Fatalf("BOM output %q, plain %q", got, plain)
 	}
 }
 
@@ -154,9 +122,9 @@ func TestBOMSurvivesRepeatedMergesWithoutStacking(t *testing.T) {
 				if err != nil {
 					t.Fatalf("run %d merge: %v", run, err)
 				}
-				current, err = MergeJSONDefaultsForPath(tc.path, merged, []byte(`{"share":"disabled"}`))
+				current, err = MergeJSONObjectsForPath(tc.path, merged, []byte(`{"share":"disabled"}`))
 				if err != nil {
-					t.Fatalf("run %d defaults: %v", run, err)
+					t.Fatalf("run %d second merge: %v", run, err)
 				}
 				if !bytes.HasPrefix(current, []byte(utf8BOM)) || bytes.Count(current, []byte(utf8BOM)) != 1 {
 					t.Fatalf("run %d: want exactly one leading BOM:\n%q", run, current)
@@ -196,9 +164,6 @@ func TestBOMOutputDoesNotAliasBaseOrBOM(t *testing.T) {
 		}},
 		{"jsonc spare capacity", spare, func(b []byte) ([]byte, error) {
 			return MergeJSONObjectsForPath("opencode.jsonc", b, []byte(`{"theme":"x"}`))
-		}},
-		{"defaults", []byte(utf8BOM + body), func(b []byte) ([]byte, error) {
-			return MergeJSONDefaultsForPath("settings.json", b, []byte(`{"theme":"x"}`))
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
