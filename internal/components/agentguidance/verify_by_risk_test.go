@@ -95,7 +95,7 @@ func TestVerifierRunsOnlyForANamedHighRiskItem(t *testing.T) {
 func TestOpenCodeWorkerReportIsNeverTheVerificationOfRecord(t *testing.T) {
 	t.Parallel()
 
-	worker := assets.MustRead("opencode/agents/gentle-ai-worker.md")
+	worker := assets.MustRead("claude/agents/gentle-ai-worker.md")
 	if strings.Contains(worker, "verification of record") {
 		t.Fatal("OpenCode worker still calls its report the verification of record when RDD is on")
 	}

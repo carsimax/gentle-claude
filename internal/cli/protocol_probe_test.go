@@ -9,12 +9,6 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/gemini"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kilocode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/openclaw"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/qwen"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/testenv"
 )
@@ -41,7 +35,7 @@ var telemetryTestSpawnRecorder *telemetry.RecordingSpawner
 // invocations exactly — see the exact-argv assertions in
 // run_integration_test.go).
 //
-// It does the same for claude/opencode/gemini/qwen/kilocode/openclaw's own
+// It does the same for claude's own
 // LookPathOverride: since gentle-ai now refuses instead of installing a
 // missing agent runtime (agentInstallStep in run.go), the many tests in this
 // package whose real target is protocol forwarding, engram provisioning,
@@ -69,11 +63,6 @@ func TestMain(m *testing.M) {
 	// (Gentle Shell does) would otherwise redirect these tests into the real
 	// ~/.pi regardless of the sandboxed HOME set up below.
 	testenv.Isolate()
-	// The Codex GPT-5.6 runtime check shells out to `codex --version` on its
-	// own exec boundary, past every LookPathOverride. Pin a supported version
-	// so a missing, broken, or older host codex never decides these tests;
-	// tests that exercise the requirement set their own probe.
-	_ = codex.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil)
 	// Subprocess stand-in (#4434 regression): re-executed with the CLI
 	// arguments of an emitted continuation command, this test binary must
 	// run the real CLI dispatch (flag parsing, agent selection, sync
@@ -87,11 +76,6 @@ func TestMain(m *testing.M) {
 		}
 		agentPresent := func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
 		claude.LookPathOverride = agentPresent
-		opencode.LookPathOverride = agentPresent
-		gemini.LookPathOverride = agentPresent
-		qwen.LookPathOverride = agentPresent
-		kilocode.LookPathOverride = agentPresent
-		openclaw.LookPathOverride = agentPresent
 		// The same routing app.RunArgs performs for the sync subcommand
 		// (internal/app/app.go: cli.RunSync(args[1:]) -- it cannot be imported
 		// here without an import cycle): strip the verb, reject anything else,
@@ -138,11 +122,6 @@ func TestMain(m *testing.M) {
 
 	agentPresent := func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
 	claude.LookPathOverride = agentPresent
-	opencode.LookPathOverride = agentPresent
-	gemini.LookPathOverride = agentPresent
-	qwen.LookPathOverride = agentPresent
-	kilocode.LookPathOverride = agentPresent
-	openclaw.LookPathOverride = agentPresent
 
 	// Telemetry hermeticity for the whole binary: countless tests in this
 	// package exercise install/sync/review-outcome code paths that now call

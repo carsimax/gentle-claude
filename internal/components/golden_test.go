@@ -8,15 +8,7 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/antigravity"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	codexagent "github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/cursor"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/gemini"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kiro"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/vscode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/windsurf"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mcp"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
@@ -26,15 +18,7 @@ import (
 
 var update = flag.Bool("update", false, "update golden files")
 
-func claudeAdapter() agents.Adapter      { return claude.NewAdapter() }
-func opencodeAdapter() agents.Adapter    { return opencode.NewAdapter() }
-func cursorAdapter() agents.Adapter      { return cursor.NewAdapter() }
-func geminiAdapter() agents.Adapter      { return gemini.NewAdapter() }
-func vscodeAdapter() agents.Adapter      { return vscode.NewAdapter() }
-func codexAdapter() agents.Adapter       { return codexagent.NewAdapter() }
-func antigravityAdapter() agents.Adapter { return antigravity.NewAdapter() }
-func windsurfAdapter() agents.Adapter    { return windsurf.NewAdapter() }
-func kiroAdapter() agents.Adapter        { return kiro.NewAdapter() }
+func claudeAdapter() agents.Adapter { return claude.NewAdapter() }
 
 // ---------------------------------------------------------------------------
 // Existing golden tests (context7 and presets)
@@ -119,36 +103,6 @@ func TestGoldenPersona_Claude_Neutral(t *testing.T) {
 	assertGolden(t, "persona-claude-neutral-outputstyle.golden", outputStyle)
 }
 
-func TestGoldenPersona_OpenCode_Gentleman(t *testing.T) {
-	home := t.TempDir()
-
-	result, err := persona.Inject(home, opencodeAdapter(), model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("persona.Inject(opencode, gentleman) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("persona.Inject(opencode, gentleman) changed = false")
-	}
-
-	agentsMD := readTestFile(t, filepath.Join(home, ".config", "opencode", "AGENTS.md"))
-	assertGolden(t, "persona-opencode-gentleman.golden", agentsMD)
-}
-
-func TestGoldenPersona_OpenCode_Neutral(t *testing.T) {
-	home := t.TempDir()
-
-	result, err := persona.Inject(home, opencodeAdapter(), model.PersonaNeutral)
-	if err != nil {
-		t.Fatalf("persona.Inject(opencode, neutral) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("persona.Inject(opencode, neutral) changed = false")
-	}
-
-	agentsMD := readTestFile(t, filepath.Join(home, ".config", "opencode", "AGENTS.md"))
-	assertGolden(t, "persona-opencode-neutral.golden", agentsMD)
-}
-
 func TestGoldenPersona_Claude_Custom(t *testing.T) {
 	home := t.TempDir()
 
@@ -163,37 +117,6 @@ func TestGoldenPersona_Claude_Custom(t *testing.T) {
 	if len(result.Files) != 0 {
 		t.Fatalf("persona.Inject(claude, custom) returned files %v, want none", result.Files)
 	}
-}
-
-func TestGoldenPersona_OpenCode_Custom(t *testing.T) {
-	home := t.TempDir()
-
-	result, err := persona.Inject(home, opencodeAdapter(), model.PersonaCustom)
-	if err != nil {
-		t.Fatalf("persona.Inject(opencode, custom) error = %v", err)
-	}
-	// Custom persona does nothing — no files written.
-	if result.Changed {
-		t.Fatalf("persona.Inject(opencode, custom) changed = true, want false")
-	}
-	if len(result.Files) != 0 {
-		t.Fatalf("persona.Inject(opencode, custom) returned files %v, want none", result.Files)
-	}
-}
-
-func TestGoldenPersona_Windsurf_Gentleman(t *testing.T) {
-	home := t.TempDir()
-
-	result, err := persona.Inject(home, windsurfAdapter(), model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("persona.Inject(windsurf, gentleman) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("persona.Inject(windsurf, gentleman) changed = false")
-	}
-
-	globalRules := readTestFile(t, filepath.Join(home, ".codeium", "windsurf", "memories", "global_rules.md"))
-	assertGolden(t, "persona-windsurf-gentleman.golden", globalRules)
 }
 
 // ---------------------------------------------------------------------------
@@ -250,68 +173,6 @@ func TestGoldenSkills_Claude(t *testing.T) {
 	assertGolden(t, "skills-claude-skill-creator.golden", skillCreator)
 }
 
-func TestGoldenSkills_OpenCode(t *testing.T) {
-	home := t.TempDir()
-
-	skillIDs := []model.SkillID{model.SkillGoTesting, model.SkillCreator}
-	result, err := skills.Inject(home, opencodeAdapter(), skillIDs)
-	if err != nil {
-		t.Fatalf("skills.Inject(opencode) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("skills.Inject(opencode) changed = false")
-	}
-
-	goTestingSkill := readTestFile(t, filepath.Join(home, ".config", "opencode", "skills", "go-testing", "SKILL.md"))
-	assertGolden(t, "skills-opencode-go-testing.golden", goTestingSkill)
-
-	skillCreator := readTestFile(t, filepath.Join(home, ".config", "opencode", "skills", "skill-creator", "SKILL.md"))
-	assertGolden(t, "skills-opencode-skill-creator.golden", skillCreator)
-}
-
-func TestGoldenSkills_Windsurf(t *testing.T) {
-	home := t.TempDir()
-
-	skillIDs := []model.SkillID{model.SkillGoTesting, model.SkillCreator}
-	result, err := skills.Inject(home, windsurfAdapter(), skillIDs)
-	if err != nil {
-		t.Fatalf("skills.Inject(windsurf) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("skills.Inject(windsurf) changed = false")
-	}
-
-	skillsDir := filepath.Join(home, ".codeium", "windsurf", "skills")
-	goTestingSkill := readTestFile(t, filepath.Join(skillsDir, "go-testing", "SKILL.md"))
-	assertGolden(t, "skills-windsurf-go-testing.golden", goTestingSkill)
-
-	skillCreator := readTestFile(t, filepath.Join(skillsDir, "skill-creator", "SKILL.md"))
-	assertGolden(t, "skills-windsurf-skill-creator.golden", skillCreator)
-}
-
-func TestGoldenSkills_Kiro(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
-
-	adapter := kiroAdapter()
-	skillIDs := []model.SkillID{model.SkillGoTesting, model.SkillCreator}
-	result, err := skills.Inject(home, adapter, skillIDs)
-	if err != nil {
-		t.Fatalf("skills.Inject(kiro) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("skills.Inject(kiro) changed = false")
-	}
-
-	skillsDir := adapter.SkillsDir(home)
-	goTestingSkill := readTestFile(t, filepath.Join(skillsDir, "go-testing", "SKILL.md"))
-	assertGolden(t, "skills-kiro-go-testing.golden", goTestingSkill)
-
-	skillCreatorFile := readTestFile(t, filepath.Join(skillsDir, "skill-creator", "SKILL.md"))
-	assertGolden(t, "skills-kiro-skill-creator.golden", skillCreatorFile)
-}
-
 // ---------------------------------------------------------------------------
 // Combined injection golden test (multiple components writing to same CLAUDE.md)
 // ---------------------------------------------------------------------------
@@ -336,42 +197,9 @@ func TestGoldenCombined_Claude(t *testing.T) {
 	assertGolden(t, "combined-claude-claudemd.golden", claudeMD)
 }
 
-func TestGoldenCombined_Windsurf(t *testing.T) {
-	home := t.TempDir()
-
-	engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
-
-	// Combine retained persona and Engram components.
-	if _, err := persona.Inject(home, windsurfAdapter(), model.PersonaGentleman); err != nil {
-		t.Fatalf("persona.Inject(windsurf) error = %v", err)
-	}
-	if _, err := engram.Inject(home, windsurfAdapter()); err != nil {
-		t.Fatalf("engram.Inject(windsurf) error = %v", err)
-	}
-
-	// global_rules.md retains the persona section.
-	globalRules := readTestFile(t, filepath.Join(home, ".codeium", "windsurf", "memories", "global_rules.md"))
-	assertGolden(t, "combined-windsurf-global-rules.golden", globalRules)
-}
-
 // ---------------------------------------------------------------------------
 // Antigravity golden tests
 // ---------------------------------------------------------------------------
-
-func TestGoldenPersona_Antigravity_Gentleman(t *testing.T) {
-	home := t.TempDir()
-
-	result, err := persona.Inject(home, antigravityAdapter(), model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("persona.Inject(antigravity, gentleman) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("persona.Inject(antigravity, gentleman) changed = false")
-	}
-
-	rulesFile := readTestFile(t, antigravityAdapter().SystemPromptFile(home))
-	assertGolden(t, "persona-antigravity-gentleman.golden", rulesFile)
-}
 
 // ---------------------------------------------------------------------------
 // Helpers

@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// #3817: ODD orchestrators are hand-maintained across twelve runtimes. Keep
+// #3817: ODD orchestrators are hand-maintained across two runtimes. Keep
 // historical ceilings for retained shared sections. The lossless-prompt
 // section's ceiling rises from four to six for the intentional ODD rewrite;
 // its common safety anchors remain checked on every runtime below. Removing
@@ -18,12 +18,11 @@ var orchestratorSectionDriftRatchet = []struct {
 	name        string
 	maxVariants int
 }{
-	{"Delegation Rules", 11},
-	{"State and Conventions", 10},
-	{"Skill Resolution Feedback", 8},
-	{"Agent Teams Orchestrator", 6},
-	{"Lossless Blocking Prompts (MANDATORY)", 6},
-	{"Language Domain Contract", 2},
+	{"Delegation Rules", 2},
+	{"Skill Resolution Feedback", 1},
+	{"Agent Teams Orchestrator", 1},
+	{"Lossless Blocking Prompts (MANDATORY)", 2},
+	{"Language Domain Contract", 1},
 }
 
 var orchestratorHeading = regexp.MustCompile(`(?m)^#{2,3} .+$`)
@@ -67,13 +66,13 @@ func orchestratorSectionVariants(t *testing.T) map[string]map[string]struct{} {
 	if err != nil {
 		t.Fatalf("walk orchestrator assets: %v", err)
 	}
-	for _, runtime := range []string{"antigravity", "claude", "codex", "cursor", "gemini", "generic", "hermes", "kimi", "kiro", "opencode", "qwen", "windsurf"} {
+	for _, runtime := range []string{"claude", "generic"} {
 		if !seen[runtime] {
 			t.Errorf("missing ODD orchestrator for %s", runtime)
 		}
 	}
-	if len(seen) != 12 {
-		t.Errorf("ODD orchestrator inventory changed: got %d runtimes, want 12; update the ratchet deliberately", len(seen))
+	if len(seen) != 2 {
+		t.Errorf("ODD orchestrator inventory changed: got %d runtimes, want 2; update the ratchet deliberately", len(seen))
 	}
 	return variants
 }

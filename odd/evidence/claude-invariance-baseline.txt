@@ -20,7 +20,6 @@ b88add369c14e6e280bf42dd5974a1d0faf6f3f8a7dc73c01770558ae598c887  644  .claude/a
 8b0d62d7e54fd406f1ecddeb2e6f80fd4e275b5e49a965fb5d025ba3a9f94985  644  .claude/skills/_shared/provider-defect-report.md
 4afd4f329a5da9beab1c559a37bc9809607bcdf350eaa7da52b04518311eaada  644  .claude/skills/_shared/research-lifecycle.md
 15bb8e8d9af5454f885ccbf6294e0eac4418557867e117a5980b354ced616c1f  644  .claude/skills/_shared/review-execution-contract.md
-e0c978bc67eca6db19b0ecb38352e201f7e9f91900d7c3797896d5cd15a5f415  644  .claude/skills/_shared/review-ledger-contract-pi.md
 31dc1cd8bbe507b1c4953b3b04553f7165714decd09865a8f55ecbd9aae6e447  644  .claude/skills/_shared/review-ledger-contract.md
 d0933bb042cabe5aa7d5d9771d374d3b0ae176ae0f6b40f465b73892889f34d6  644  .claude/skills/_shared/skill-resolver.md
 3f85280bdaf8097b0382da5eebe25be3d2e1507f8a71da2099caad2a18645857  644  .claude/skills/_shared/verify-method.md

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"syscall"
@@ -32,14 +31,8 @@ type SDDRuntimeFiles struct {
 // (<ws>/.codex, <ws>/.kimi). The prompt edits are confined to the Codex home
 // and the Kimi root, like the profiles and the module.
 func RetiredSDDRuntimeFiles(agent model.AgentID, root string) SDDRuntimeFiles {
-	switch agent {
-	case model.AgentCodex:
-		home := filepath.Join(root, ".codex")
-		return SDDRuntimeFiles{Dirs: SDDAssetDirs{CodexHome: home}, Prompt: filepath.Join(home, "agents.md"), Active: filepath.Join(home, "AGENTS.md")}
-	case model.AgentKimi:
-		home := filepath.Join(root, ".kimi")
-		return SDDRuntimeFiles{Dirs: SDDAssetDirs{KimiHome: home}, Hub: filepath.Join(home, "KIMI.md")}
-	}
+	// Only the Codex and Kimi runtimes ever wrote such files; neither is
+	// supported anymore, so no supported runtime has any.
 	return SDDRuntimeFiles{}
 }
 

@@ -69,7 +69,7 @@ func TestRenderedGateGivesTheParentTheExhaustedWorkerLoop(t *testing.T) {
 func TestWorkerReturnsExhaustionWithACauseAndSeparatesREDConstruction(t *testing.T) {
 	t.Parallel()
 
-	worker, err := assets.Read("opencode/agents/gentle-ai-worker.md")
+	worker, err := assets.Read("claude/agents/gentle-ai-worker.md")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -27,11 +27,11 @@ var skillRuntimes = []model.AgentID{
 	model.AgentOpenClaw, model.AgentTrae, model.AgentHermes,
 }
 
-// v370SharedReferences is the exact non-SDD skills/_shared set v3.7.0
-// installed. odd-orchestrator-sections.md is embedded source material only.
+// v370SharedReferences is the non-SDD skills/_shared set v3.7.0 installed that
+// this fork still ships (the Pi review contract was dropped with Pi). odd-orchestrator-sections.md is embedded source material only.
 var v370SharedReferences = []string{
 	"README.md", "engram-convention.md", "persistence-contract.md", "research-lifecycle.md",
-	"review-ledger-contract-pi.md", "review-ledger-contract.md", "skill-resolver.md",
+	"review-ledger-contract.md", "skill-resolver.md",
 }
 
 func installFullGentleman(t *testing.T, agent model.AgentID) string {

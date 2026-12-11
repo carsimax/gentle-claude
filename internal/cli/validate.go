@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sort"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
@@ -290,12 +289,9 @@ func rejectRetiredRuntimes(agents []model.AgentID) error {
 func asAgentIDs(values []string) ([]model.AgentID, error) {
 	supported := catalog.AllAgents()
 	allowed := make(map[model.AgentID]struct{}, len(supported))
-	names := make([]string, 0, len(supported))
 	for _, agent := range supported {
 		allowed[agent.ID] = struct{}{}
-		names = append(names, string(agent.ID))
 	}
-	sort.Strings(names)
 
 	agents := make([]model.AgentID, 0, len(values))
 	for _, value := range values {

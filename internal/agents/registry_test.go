@@ -59,14 +59,13 @@ func (m mockAdapter) SupportsMCP() bool {
 
 func TestRegistrySupportedAgentsSorted(t *testing.T) {
 	r, err := NewRegistry(
-		mockAdapter{agent: model.AgentCodex},
 		mockAdapter{agent: model.AgentClaudeCode},
 	)
 	if err != nil {
 		t.Fatalf("NewRegistry() returned error: %v", err)
 	}
 
-	if !reflect.DeepEqual(r.SupportedAgents(), []model.AgentID{model.AgentClaudeCode, model.AgentCodex}) {
+	if !reflect.DeepEqual(r.SupportedAgents(), []model.AgentID{model.AgentClaudeCode}) {
 		t.Fatalf("SupportedAgents() = %v", r.SupportedAgents())
 	}
 }

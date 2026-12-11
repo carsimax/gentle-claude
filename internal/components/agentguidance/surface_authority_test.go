@@ -234,7 +234,7 @@ func TestInstalledAllowedEditSurfacesKeepDerivationFirst(t *testing.T) {
 func TestWorkerNeverAuthorizesItsOwnSurfaces(t *testing.T) {
 	t.Parallel()
 
-	worker := assets.MustRead("opencode/agents/gentle-ai-worker.md")
+	worker := assets.MustRead("claude/agents/gentle-ai-worker.md")
 	context := workerSection(t, worker, "## Context contract")
 	interaction := workerSection(t, worker, "## Interaction contract")
 	rules := workerSection(t, worker, "## Implementation rules")
