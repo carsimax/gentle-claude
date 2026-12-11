@@ -175,7 +175,7 @@ func TestCompleteUninstallKeepsExecutableRemovalAction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "To completely remove gentle-claude from your system, delete the executable (e.g., rm -f $(which gentle-claude))"
+	want := "To completely remove gentle-claude from your system, delete the executable and the legacy alias (e.g., rm -f $(which gentle-claude) $(which gentle-ai))"
 	if !slices.Contains(result.ManualActions, want) {
 		t.Fatalf("ManualActions = %v, want %q", result.ManualActions, want)
 	}

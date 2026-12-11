@@ -12,7 +12,7 @@ import (
 // collect). The direct, manual, non-negotiated surfaces the project
 // explicitly KEPT for "explicit/manual non-negotiated callers" --
 // internal/assets/skills/_shared/review-ledger-contract.md: "Direct
-// `gentle-ai review start` remains compatibility-supported for
+// `gentle-claude review start` remains compatibility-supported for
 // explicit/manual non-negotiated callers" -- were never in the corpus at
 // all. A direct `review start --base-ref ... --committed-only` could create a
 // lineage no reviewer lens could ever complete, and NOTHING in ~57 journeys
@@ -52,7 +52,7 @@ const compatibilityAxis = "compatibility"
 
 // compatBaseDiffCandidate reproduces the issue #2447 repro shape: a base
 // commit, a feature branch, and a committed candidate on top -- exactly the
-// sequence `gentle-ai review start --base-ref <base-sha> --committed-only`
+// sequence `gentle-claude review start --base-ref <base-sha> --committed-only`
 // was reported against.
 func compatBaseDiffCandidate(sandbox *Sandbox) error {
 	if err := baseRepo(sandbox); err != nil {

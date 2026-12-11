@@ -90,7 +90,7 @@ func setupRecording(realBinary, outPath string) error {
 	if err := os.MkdirAll(shimDir, 0o755); err != nil {
 		return err
 	}
-	shim := filepath.Join(shimDir, "gentle-ai")
+	shim := filepath.Join(shimDir, "gentle-claude")
 	script := "#!/bin/sh\n" +
 		"exec " + shellQuote(self) + " __shim --real " + shellQuote(real) +
 		" --log " + shellQuote(out) + " -- \"$@\"\n"

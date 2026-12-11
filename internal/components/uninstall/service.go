@@ -291,7 +291,7 @@ func (s *Service) CompleteUninstall() (Result, error) {
 		return result, err
 	}
 
-	result.ManualActions = append(result.ManualActions, "To completely remove gentle-claude from your system, delete the executable (e.g., rm -f $(which gentle-claude))")
+	result.ManualActions = append(result.ManualActions, "To completely remove gentle-claude from your system, delete the executable and the legacy alias (e.g., rm -f $(which gentle-claude) $(which gentle-ai))")
 	return result, nil
 }
 

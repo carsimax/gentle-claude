@@ -1166,7 +1166,7 @@ func TestReviewModePartiallyAppliedMutationKeepsItsResolvedState(t *testing.T) {
 	want := "receipt-driven development: on (decided by default)\n" +
 		"  global:      unset\n" +
 		"  clone-local: unset\n" +
-		"  note:        applied for this gentle-ai only; a gentle-ai installed before the switch moved reads a location this command could not open, and keeps enforcing the value it holds there\n"
+		"  note:        applied for this gentle-claude only; a gentle-claude installed before the switch moved reads a location this command could not open, and keeps enforcing the value it holds there\n"
 	if got := output.String(); got != want {
 		t.Fatalf("partially applied enable output = %q, want %q", got, want)
 	}

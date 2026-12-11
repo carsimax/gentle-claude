@@ -694,7 +694,7 @@ const (
 	// reviewPreconditionUndeclared is the zero value, and validateCorpus
 	// rejects it. A new journey has to say which world it runs in.
 	reviewPreconditionUndeclared ReviewPrecondition = ""
-	// reviewOptedIn runs `gentle-ai review mode enable --scope global` in the
+	// reviewOptedIn runs `gentle-claude review mode enable --scope global` in the
 	// sandbox HOME before the journey's first product command, exactly as a
 	// user opts in, and fails the journey if the product does not then report
 	// the switch on. Global is the only scope that can assert "on": a clone may

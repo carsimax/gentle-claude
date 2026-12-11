@@ -637,7 +637,7 @@ func emitReviewMode(stdout io.Writer, result ReviewModeResult, emitJSON bool, un
 	// still enforcing review.
 	_, err = fmt.Fprint(
 		stdout,
-		"  note:        applied for this gentle-ai only; a gentle-ai installed before the switch moved reads a location this command could not open, and keeps enforcing the value it holds there\n",
+		"  note:        applied for this gentle-claude only; a gentle-claude installed before the switch moved reads a location this command could not open, and keeps enforcing the value it holds there\n",
 	)
 	return err
 }

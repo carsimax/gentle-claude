@@ -76,7 +76,7 @@ type statusEnvelope struct {
 		// Continuation is set only on the one stop reason_code
 		// (managed_assets_outdated) whose stop is itself the
 		// candidate-preserving continuation (#3299, #4170): the exact
-		// `gentle-ai sync` invocation that reconciles the recorded digest.
+		// `gentle-claude sync` invocation that reconciles the recorded digest.
 		Continuation *struct {
 			Operation   string   `json:"operation"`
 			Command     string   `json:"command"`
@@ -824,7 +824,7 @@ func assertReviewParseRefusalsPreflight(run *journeyRun, operation, booleanFlag 
 				if got := strings.TrimSpace(observation.Stderr); got != "Error: "+test.cause {
 					return fmt.Errorf("%s %s plain diagnostic = %q, want %q", operation, test.name, got, "Error: "+test.cause)
 				}
-				usage := "Usage: gentle-ai review " + operation + " [flags]"
+				usage := "Usage: gentle-claude review " + operation + " [flags]"
 				if got := strings.Contains(observation.Stdout, usage); got != test.usage {
 					return fmt.Errorf("%s %s plain usage %t, want %t", operation, test.name, got, test.usage)
 				}
