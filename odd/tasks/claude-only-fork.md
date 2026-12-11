@@ -23,13 +23,15 @@ Assets the Claude path consumes even though they sit in generic or other-runtime
 - The Claude entries in `legacyassets` (`claude_hook.go`, `claudeSDDWorkflowKey`, the `testdata/*/claude-*` files). The digest tables are not partitioned per agent, so prune them carefully, because uninstall of OLD Claude installs must keep working.
 - The Claude entries in `capabilitymanifest`, the `agenthooks` Claude files and `skill_registry.go`, and `internal/assets/assets.go` `go:embed` (trim it together with the deletions).
 - `contracts/review-integration/v2/schemas/opencode-provider-role.schema.json` and the OpenCode transport constants in `cli/review_transport_capability.go` stay until the digest-pinned contract test `cli/review_provider_artifact_contract_test.go` is reworked in C3.
+- Premise correction (C3): `persona.isExactLegacyPersonaAsset`/`stripExactLegacyPersonaAsset` and `internal/assets/opencode/persona-gentleman.md` never ran on the Claude path. Their only callers were the OpenCode and Codex branches; Claude uses `filemerge.StripLegacyPersonaBlock`. They are now unused, so they moved to the C4 removal targets (the `opencode/persona-gentleman.md` mention in the persona KEEP item above no longer applies).
+- `legacyassets/opencode_{sdd_digests,settings}.go` stay for now: `uninstall/retired_sdd.go` and the `scripts/gen-sdd-agent-digests` generator use them. Deferred to C4.
 
 ## Tasks
 
 - [x] C0 (S2) route: explore + delegated writer. Done. Verified that Claude consumes assets named after other runtimes; see the KEEP list under Specs. Evidence: invariance snapshot commit ec4e38b39, RDD review approved and acknowledged, baseline at `odd/evidence/claude-invariance-baseline.txt` (44 entries).
 - [x] C1 (S1, S3) route pending. Rescoped (L5): `.upstream/` is not part of the repository (git-excluded via `.git/info/exclude`, 0 tracked files), so there is nothing to commit-remove there. The gentle-shell scripts are `go:embed`-ed (`scripts/runtime_helpers.go:8`, `scripts/user_helpers.go:13`, `scripts/user_windows_helpers.go:12`) and imported by `internal/shellinstaller`. C1 must therefore remove, together in one buildable change: `e2e/shell-*`, the shell workflows, the gentle-shell scripts and their embedding helpers, `internal/shellinstaller`, `internal/cli/shell_install*`, `internal/app/shell_install_pty_linux_test.go`, the `internal/tui/shell_*` and `tui/screens/shell_*` files, and the non-Claude docs. Done. Route: delegated writer. Commit 14ad1e9df. Evidence: independent verifier PASS on S1, S2 and S3, all 7 probes; probes pinned as regression tests in `internal/tui/welcome_route_probe_test.go`, `internal/app/shell_command_removed_test.go` and `cmd/gentle-ai/main_exit_test.go`. Native RDD review: unavailable. START returned the typed failure `lens_context_budget_exceeded` ("The candidate's complete reviewer evidence exceeds the native context budget, so no review authority was created"). The candidate is a 95.7k-line deletion. No review authority was created and no PASS is claimed.
 - [x] C2 (S1, S3) route: delegated writer; the parent performed the deletions with git rm. Done in commits ea8a61cd9 (slice A) and f0ec5a198 (slice B). Evidence: see L8 and L9. The isolated packages not removed here are deferred to C3 (below). Remove the isolated runtime packages `internal/opencode`, the `opencode*` components, `antigravityrules`, `geminimodules`, `gga`, and `communitytool/pi_codegraph.go`. GGA removal (D6, L6) is part of C2: component `gga`, `internal/components/gga`, `internal/assets/gga`. Note: removing GGA from the fork does not uninstall the user's machine copy (`/opt/homebrew/bin/gga` 2.10.1, `~/.config/gga`); that cleanup is a separate user decision.
-- [ ] C3 (S1, S3) route pending. Remove the per-runtime branches in `internal/cli` (run, sync, validate, review transports for OpenCode, Codex and Pi), `tui`, `uninstall`, `engram`, `persona`, `permissions`, `mcp`, `telemetry` and `agentbuilder`. TUI risk: trimming `catalog.AllAgents()` can change Claude's default selection (`tui/model.go:4483-4488`).
+- [x] C3 (S1, S3) route: delegated writers in 3 waves plus one correction batch; the parent ran the deletions with `git rm`. Done. Commits: `36cdf5fef` wave 1 (leaf components), `8f0e8692d` wave 2 (cli, tui, app, uninstall/upgrade and the review transport), `bd9f634b8` wave 3 (OpenCode family packages and runtime shims), `62df27563` verifier blocker fixes. Evidence: see L11-L15. Scope: remove the per-runtime branches in `internal/cli` (run, sync, validate, review transports for OpenCode, Codex and Pi), `tui`, `uninstall`, `engram`, `persona`, `permissions`, `mcp`, `telemetry` and `agentbuilder`. TUI risk: trimming `catalog.AllAgents()` can change Claude's default selection (`tui/model.go:4483-4488`).
   - Targets deferred from C2 to C3:
     - `internal/opencode`: imported by the KEEP item `internal/cli/review_transport_capability.go:15` and others.
     - `opencodedefault`: carries the agentguidance OpenCode settings overlay.
@@ -38,7 +40,27 @@ Assets the Claude path consumes even though they sit in generic or other-runtime
     - `communitytool/pi_codegraph.go`: `communitytool/tool.go` mixes Pi in.
     - `scripts/opencode_v2_loopback.py`: used by `review_opencode_v2_host_e2e_test.go`.
 - [ ] C4 (S1, S3) route pending. Remove the `internal/agents/<rt>` adapters and `internal/assets/<rt>`, shrink `internal/model/types.go` and `internal/agents/factory.go`, and prune the parity tests.
+  - Targets added from C3:
+    - the `internal/agents/capabilitymanifest` non-Claude entries (the adapters call `MustForAgent` with their own ID, so they go together);
+    - the `legacyassets/opencode_*` files plus `scripts/gen-sdd-agent-digests/opencode.go`;
+    - the unused persona legacy-strip helpers (`isExactLegacyPersonaAsset`, `stripExactLegacyPersonaAsset`) and `internal/assets/opencode/persona-gentleman.md`;
+    - `internal/agents/pi/config_dir.go`;
+    - `app/isolation_env.go` and `testenv/isolate.go` (Pi/OpenCode env);
+    - a retired-agent filter for persisted scope IDs (`agents/discovery.go:106` returns them unfiltered);
+    - `install --agent opencode --dry-run` still shows a plan until the catalog is trimmed;
+    - the TUI agent screen still lists all agents.
 - [ ] C5 (S4) route pending. Switch CI, goreleaser and the install scripts to Claude-only, and regenerate the dead-code and refusal ratchet baselines and the generated digests.
+  - Targets added from C3:
+    - `bench/journeys_captured_provider_validator.go:192` and `bench/journeys_issue_3065.go:232` still call `review opencode-transport`;
+    - `bench/journeys_issue_3043.go:34` still passes `--opencode-background-subagents=on`;
+    - `bench/axis_model_picker.go` and `ci.yml` still call `bench-model-picker`; its fixture was deleted;
+    - the `scripts/crosslane` host drivers;
+    - `scripts/test-opencode-v2-contracts.sh` and `scripts/cross-lane-battery.sh`;
+    - `ci.yml`: the OpenCode install and the `real_agent_e2e` lines, plus lines 26-42, 209-222 and 496;
+    - regenerate `.deadcode-baseline.txt` with `scripts/deadcode-ratchet.sh`;
+    - `docs/non-interactive.md` and `docs/usage.md`;
+    - `.github/ISSUE_TEMPLATE/*`;
+    - a separate dependency commit for `go mod tidy`, because `github.com/BurntSushi/toml` is now unused.
   - add a CI step running scripts/claude-invariance-snapshot.sh --check
 - [ ] C6 (S5) route pending. The rename (option A); unblocked, runs last after C0-C5.
 
@@ -62,3 +84,9 @@ Assets the Claude path consumes even though they sit in generic or other-runtime
 - L8 C2 verifier evidence: independent verifier PASSED S1, S2 and S3 and all 8 probes over commits ea8a61cd9 and f0ec5a198. Invariance baseline 44 -> 41 entries, with exactly the 3 GGA files removed. The probes are now regression tests: `internal/app/retired_components_test.go` and `internal/model/presets_retired_test.go`.
 - L9 C2 native RDD review unavailable: START for the range 8160b1439..HEAD returned `lens_context_budget_exceeded`, no review authority was created, and no PASS is claimed.
 - L10 C2 advisories: legacy GGA files are no longer removed by uninstall (consistent with the GGA note); gga stays listed in state.json after sync until a re-install, the same as the legacy `sdd` handling; `PRD.md` and `.github/ISSUE_TEMPLATE/*` still mention GGA (C5).
+- L11 C3 wave sizes: wave 1 (`36cdf5fef`) -23.8k lines; wave 2 (`8f0e8692d`) -51.9k lines; wave 3 (`bd9f634b8`) -21.7k lines.
+- L12 C3 checks after each wave: the invariance check passes with 41 entries; the full suite shows only the 3 failures that already fail on base (reviewassets hash_number, plus the internal/update release-script and linker-key tests); the dry-run binary differential against `36cdf5fef` matches for the Claude install, sync, minimal, full-gentleman and uninstall runs. The only CLI surface diffs are intended: removed flags `--opencode-background-subagents`, `--pi-background-subagents` and `--pi-exclude-package`; removed verb `review opencode-transport`; removed help sections "PI ENGRAM", "OPENCODE REFERENCES" and `GENTLE_AI_PI_CONFIG_DIR`.
+- L13 C3 intended behavior changes: the TUI first-install default now selects claude-code only; `state.json` no longer records the Kiro, Codex, Background and Pi fields; `providercontractbundle` and `reviewerprovider` declare claude-code only; the opencode-provider-role schema was removed and the other contracts are byte-identical; `scripts/test-review-contract-package.sh` was fixed for `consent-v4`, a mismatch already present at HEAD.
+- L14 C3 independent verifier: the first pass passed probes 1-10 except 3 blockers. B1 (S2): doctor's engram check broke on a legacy `.codex/config.toml`. B2 (S1): `install --agent pi` and `install --agent conductor` succeeded as silent no-ops. B3 (S2): `GENTLE_AI_ENGRAM_SETUP_MODE=opencode` ran Claude setup. All three were fixed in `62df27563` with RED-first tests. The parent recheck passed: retired agents exit 1 with `unsupported runtime: only claude-code is supported`, and no state is written.
+- L15 C3 native RDD review: unavailable for the waves because of `lens_context_budget_exceeded` (verifier-only policy, per the user's choice). `62df27563` was assessed as medium/under_budget.
+- L16 C3 advisories: legacy `uninstall --all` leaves Codex/OpenCode managed files behind, the same pattern as GGA; a persisted-state sync with codex or opencode and no `--agent` is not blocked, which the C4 discovery filter covers.
