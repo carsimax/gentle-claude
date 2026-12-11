@@ -14,7 +14,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/cli"
 )
 
-// commandTimeout bounds every non-host command: the --with-model lane drives
+// commandTimeout bounds every command: the --with-model lane drives
 // a real reviewer underneath, so a hung provider must fail the lane with a
 // diagnostic instead of hanging the battery forever.
 const commandTimeout = 20 * time.Minute
@@ -58,7 +58,6 @@ type battery struct {
 	repoRoot  string
 	workRoot  string
 	withModel bool
-	withHost  bool
 
 	// sandboxHome is the battery's own HOME for every deterministic-lane
 	// invocation. The lanes used to inherit the operator's real HOME, which
@@ -68,13 +67,9 @@ type battery struct {
 	// default ON, without ever writing to the operator's state.
 	sandboxHome string
 
-	envelopes        []capturedEnvelope
-	checks           []check
-	hostCosts        []string
-	piEnvironment    []string
-	piEnvironmentErr string
-	piRelayDir       string
-	lineages         map[string]lineageScope
+	envelopes []capturedEnvelope
+	checks    []check
+	lineages  map[string]lineageScope
 }
 
 func (b *battery) pass(lane, name, note string) {
@@ -342,7 +337,7 @@ func (b *battery) startCommittedMedium(lane, repo, agent, baseTree string) bool 
 		return false
 	}
 	consent, stderr, code := b.runTransitionExecution("start", repo, nil, execution)
-	if code != 0 || getString(consent, "schema") != "gentle-ai.review-integration.consent/v3" || getString(consent, "action") != "consent_required" {
+	if code != 0 || !isConsentSchema(getString(consent, "schema")) || getString(consent, "action") != "consent_required" {
 		b.fail(lane, "committed START consent", fmt.Sprintf("exit=%d schema=%q action=%q %s",
 			code, getString(consent, "schema"), getString(consent, "action"), firstLine(stderr)))
 		return false
@@ -661,4 +656,10 @@ func sameCrosslaneExecution(want, got map[string]any) bool {
 	wantPayload, wantErr := json.Marshal(want)
 	gotPayload, gotErr := json.Marshal(got)
 	return wantErr == nil && gotErr == nil && bytes.Equal(wantPayload, gotPayload)
+}
+
+// isConsentSchema accepts the published consent envelope generations the
+// product may emit for a START consent.
+func isConsentSchema(schema string) bool {
+	return schema == "gentle-ai.review-integration.consent/v3" || schema == "gentle-ai.review-integration.consent/v4"
 }

@@ -1,10 +1,9 @@
 package main
 
 import (
-	"bufio"
 	"encoding/json"
 	"fmt"
-	"io"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -17,8 +16,8 @@ var capturedProviderValidatorStatusCapability = &Capability{Verb: []string{"revi
 }}
 
 // capturedProviderValidatorJourneys proves the STATUS-to-terminal-validator
-// continuation with the native relay protocol. It deliberately drives relay
-// frames directly; this is not evidence about OpenCode Task-hook affinity.
+// continuation through the Claude compiled validator role, with a fixture
+// `claude` standing in for the provider.
 func capturedProviderValidatorJourneys() []Journey {
 	return []Journey{
 		{
@@ -37,7 +36,7 @@ func capturedProviderValidatorJourneys() []Journey {
 					return captureCorrectionPlanFor(r, capturedProviderValidatorLineage, 2)
 				}},
 				{Name: "fixture: correct the reviewed candidate", Fixture: writeCorrectedCandidate},
-				{Name: "capture the Go-issued validator Task through the native relay protocol", Requires: capturedProviderValidatorStatusCapability, Composite: captureProviderValidatorSlot},
+				{Name: "capture the Go-issued validator Task through the Claude compiled validator role", Requires: capturedProviderValidatorStatusCapability, Composite: captureProviderValidatorSlot},
 				{Name: "the terminal validator capture exposes acknowledgement before the exact lineage burns", Requires: statusCapability, Composite: func(r *journeyRun) error {
 					return requireAtomicLineageAcknowledged(r, capturedProviderValidatorLineage)
 				}},
@@ -155,22 +154,59 @@ func captureProviderValidatorSlotWithResult(r *journeyRun, lineage string, passe
 	if err != nil {
 		return err
 	}
-	if status.ValidationRequest == nil || status.NextTransition == nil || status.NextTransition.Kind != "collect" ||
-		status.NextTransition.ReasonCode != "targeted_validation_required" || status.NextTransition.Collect == nil ||
-		len(status.NextTransition.Collect.Inputs) != 1 {
-		return fmt.Errorf("provider slot capture status = %+v", status)
-	}
-	input := status.NextTransition.Collect.Inputs[0]
-	if input.Name != "provider_targeted_validator" || input.CaptureOperation != "external.run_provider_role" ||
-		input.ProviderTask == nil || input.ProviderTask.Role != "targeted-validator" || input.ProviderTask.Prompt == "" {
-		return fmt.Errorf("provider slot task = %+v", input)
-	}
-	if err := assertSealedOpenCodeRepositoryContext(input.ProviderTask.Prompt, r.sandbox.Repo, r.sandbox.Home); err != nil {
-		return err
-	}
 	originalEvidence := "original acceptance check passed"
 	if !passed {
 		originalEvidence = "the corrected candidate still fails the original criterion"
+	}
+	closure, err := captureClaudeTargetedValidator(r, status, passed, originalEvidence)
+	if err != nil {
+		return err
+	}
+	if !capturedProviderSlotReported(closure, passed) {
+		return fmt.Errorf("provider-slot capture did not report the expected closure: %+v", closure)
+	}
+	return nil
+}
+
+// claudeValidatorProviderScript is the fixture `claude` the product spawns for
+// the compiled targeted-validator role. It echoes the validator document the
+// journey staged beside it, but only for the exact request hash negotiated by
+// STATUS, so the product still compiles the prompt and admits the completion.
+const claudeValidatorProviderScript = `#!/bin/sh
+set -eu
+prompt="$0.prompt"
+cat > "$prompt"
+test -f "$0.validation"
+hash=$(grep -o '"targeted_validation_request_hash":"[^"]*"' "$0.validation" | cut -d '"' -f 4)
+grep -q "$hash" "$prompt"
+cat "$0.validation"
+`
+
+// captureClaudeTargetedValidator drives the Claude compiled validator role:
+// STATUS offers `review.capture-validation`, the product runs the fixture
+// `claude` on the Go-compiled prompt and admits its raw output as the final
+// event. It returns the decoded last-event closure.
+func captureClaudeTargetedValidator(r *journeyRun, status waveCorrectionStatus, passed bool, originalEvidence string) (validatorClosure, error) {
+	var closure validatorClosure
+	if status.ValidationRequest == nil || status.NextTransition == nil || status.NextTransition.Kind != "collect" ||
+		status.NextTransition.ReasonCode != "targeted_validation_required" || status.NextTransition.Collect == nil ||
+		len(status.NextTransition.Collect.Inputs) != 1 {
+		return closure, fmt.Errorf("provider slot capture status = %+v", status)
+	}
+	input := status.NextTransition.Collect.Inputs[0]
+	if input.Name != "provider_targeted_validator" || input.CaptureOperation != "review.capture-validation" {
+		return closure, fmt.Errorf("provider slot input = %+v", input)
+	}
+	tokens := make([]string, 0, len(input.Arguments))
+	repositoryContext := ""
+	for _, argument := range input.Arguments {
+		tokens = append(tokens, "--"+argument.Name+"="+argument.Value)
+		if argument.Name == "repository-context" {
+			repositoryContext = argument.Value
+		}
+	}
+	if err := assertOpaqueRepositoryContext(repositoryContext, r.sandbox.Repo, r.sandbox.Home); err != nil {
+		return closure, err
 	}
 	payload, err := json.Marshal(map[string]any{
 		"targeted_validation_request_hash": status.ValidationRequest.RequestHash,
@@ -178,53 +214,48 @@ func captureProviderValidatorSlotWithResult(r *journeyRun, lineage string, passe
 		"original_criteria":                map[string]any{"passed": passed, "evidence": []string{originalEvidence}},
 		"correction_regression":            map[string]any{"passed": true, "evidence": []string{"the correction introduced no unrelated regression"}},
 		"follow_ups":                       []any{},
-		"passed_note_unused":               "provider diagnostic ignored during raw targeted-validator admission",
 	})
 	if err != nil {
-		return err
+		return closure, err
 	}
-	start, err := json.Marshal(map[string]string{
-		"schema": "gentle-ai.provider-transport/v1", "operation": "start", "prompt": input.ProviderTask.Prompt,
-	})
-	if err != nil {
-		return err
+	if r.sandbox.PathOverride == "" {
+		r.sandbox.PathOverride = filepath.Join(r.sandbox.Root, "validator-bin")
 	}
-	observation, err := r.runInteractive([]string{"review", "opencode-transport"}, true, func(reader *bufio.Reader, writer io.WriteCloser) error {
-		if _, err := writer.Write(append(start, '\n')); err != nil {
-			return fmt.Errorf("write relay start: %w", err)
-		}
-		line, err := reader.ReadString('\n')
-		if err != nil {
-			return fmt.Errorf("read relay prompt: %w", err)
-		}
-		var prompt struct {
-			Schema    string `json:"schema"`
-			Operation string `json:"operation"`
-			Nonce     string `json:"nonce"`
-			Prompt    string `json:"prompt"`
-		}
-		if err := json.Unmarshal([]byte(line), &prompt); err != nil || prompt.Schema != "gentle-ai.provider-transport/v1" ||
-			prompt.Operation != "prompt" || prompt.Nonce == "" || prompt.Prompt == "" {
-			return fmt.Errorf("relay prompt = %q: %w", line, err)
-		}
-		completion, err := json.Marshal(map[string]string{
-			"schema": "gentle-ai.provider-transport/v1", "operation": "complete", "nonce": prompt.Nonce, "output": string(payload),
-		})
-		if err != nil {
-			return err
-		}
-		if _, err := writer.Write(append(completion, '\n')); err != nil {
-			return fmt.Errorf("write relay completion: %w", err)
-		}
-		return nil
-	})
-	if err != nil || observation.ExitCode != 0 {
-		return fmt.Errorf("native provider-slot relay = exit %d err=%v stderr=%s", observation.ExitCode, err, firstLine(observation.Stderr))
+	if err := os.MkdirAll(r.sandbox.PathOverride, 0o755); err != nil {
+		return closure, err
 	}
-	if !capturedProviderSlotReported(observation.Stdout, passed) {
-		return fmt.Errorf("native provider-slot relay did not report capture: %s", observation.Stdout)
+	launcher := filepath.Join(r.sandbox.PathOverride, "claude")
+	if err := os.WriteFile(launcher, []byte(claudeValidatorProviderScript), 0o755); err != nil {
+		return closure, err
 	}
-	return nil
+	if err := r.sandbox.write(launcher+".validation", string(payload)); err != nil {
+		return closure, err
+	}
+	args := []string{"review", "capture-validation", "--cwd=" + r.sandbox.Repo}
+	args = append(args, tokens...)
+	// The compiled Claude adapter needs a writable scratch directory; a journey
+	// that poisons the process temp proves something else, so lift it for this
+	// one capture only.
+	poisoned := r.sandbox.UnavailableProcessTemp
+	r.sandbox.UnavailableProcessTemp = ""
+	defer func() { r.sandbox.UnavailableProcessTemp = poisoned }()
+	observation := r.runAt(r.sandbox.Root, append(args, "--agent", "claude-code"), true)
+	if observation.ExitCode != 0 {
+		return closure, fmt.Errorf("claude validator capture = exit %d stderr=%s", observation.ExitCode, firstLine(observation.Stderr))
+	}
+	if err := json.Unmarshal([]byte(observation.Stdout), &closure); err != nil {
+		return closure, fmt.Errorf("decode validator closure: %w (%s)", err, observation.Stdout)
+	}
+	return closure, nil
+}
+
+type validatorClosure struct {
+	Schema          string `json:"schema"`
+	Operation       string `json:"operation"`
+	State           string `json:"state"`
+	Acknowledgement struct {
+		Operation string `json:"operation"`
+	} `json:"acknowledgement"`
 }
 
 func finalizeCapturedProviderValidatorSlot(r *journeyRun) error {
@@ -262,15 +293,15 @@ func finalizeCapturedProviderValidatorSlot(r *journeyRun) error {
 	return requireAtomicLineageAcknowledged(r, capturedProviderValidatorLineage)
 }
 
-func readCapturedProviderValidatorStatus(r *journeyRun, withOpenCodeTask bool) (waveCorrectionStatus, error) {
-	return readProviderValidatorStatus(r, capturedProviderValidatorLineage, withOpenCodeTask)
+func readCapturedProviderValidatorStatus(r *journeyRun, withAgent bool) (waveCorrectionStatus, error) {
+	return readProviderValidatorStatus(r, capturedProviderValidatorLineage, withAgent)
 }
 
-func readProviderValidatorStatus(r *journeyRun, lineage string, withOpenCodeTask bool, selectors ...string) (waveCorrectionStatus, error) {
+func readProviderValidatorStatus(r *journeyRun, lineage string, withAgent bool, selectors ...string) (waveCorrectionStatus, error) {
 	arguments := []string{"review", "status", "--contract", reviewContractV2, "--next-transition", "--lineage", lineage}
 	arguments = append(arguments, selectors...)
-	if withOpenCodeTask {
-		arguments = append(arguments, "--agent", "opencode")
+	if withAgent {
+		arguments = append(arguments, "--agent", "claude-code")
 	}
 	observation := r.run(productArgsFor(r, arguments...), false)
 	var status waveCorrectionStatus
@@ -299,29 +330,8 @@ func startFreshRejectedValidatorReview(r *journeyRun) error {
 	return requireExplicitAtomicFourLensStatusFor(r, lineage)
 }
 
-func capturedProviderSlotReported(stdout string, passed bool) bool {
-	for _, line := range strings.Split(strings.TrimSpace(stdout), "\n") {
-		var frame struct {
-			Operation string `json:"operation"`
-			Output    string `json:"output"`
-		}
-		if json.Unmarshal([]byte(line), &frame) != nil || frame.Operation != "result" {
-			continue
-		}
-		var closure struct {
-			Schema          string `json:"schema"`
-			Operation       string `json:"operation"`
-			State           string `json:"state"`
-			Acknowledgement struct {
-				Operation string `json:"operation"`
-			} `json:"acknowledgement"`
-		}
-		if json.Unmarshal([]byte(frame.Output), &closure) == nil &&
-			closure.Schema == "gentle-ai.review-last-event-closure/v1" && closure.Operation == "review/capture-validation" &&
-			(closure.State == "escalated" && !passed || closure.State == "approved" && passed &&
-				closure.Acknowledgement.Operation == "review.acknowledge-approved") {
-			return true
-		}
-	}
-	return false
+func capturedProviderSlotReported(closure validatorClosure, passed bool) bool {
+	return closure.Schema == "gentle-ai.review-last-event-closure/v1" && closure.Operation == "review/capture-validation" &&
+		(closure.State == "escalated" && !passed || closure.State == "approved" && passed &&
+			closure.Acknowledgement.Operation == "review.acknowledge-approved")
 }

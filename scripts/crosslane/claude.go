@@ -9,7 +9,7 @@ import (
 const claudeLane = "claude"
 
 // runClaudeLane drives one low-risk terminal capture and one medium-candidate
-// consent/v3 round-trip with the claude-code runtime.
+// consent round-trip with the claude-code runtime.
 // With --with-model it additionally runs the real compiled claude-code
 // reviewer runtime over the medium lineage (dev subscription).
 func (b *battery) runClaudeLane() {
