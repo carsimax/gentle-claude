@@ -381,7 +381,7 @@
       ],
       "properties": {
         "command": {
-          "const": "gentle-ai review status --cwd <repo> --contract gentle-ai.review-integration/v1 --next-transition"
+          "enum": ["gentle-claude review status --cwd <repo> --contract gentle-ai.review-integration/v1 --next-transition", "gentle-ai review status --cwd <repo> --contract gentle-ai.review-integration/v1 --next-transition"]
         },
         "target_selector_variants": {
           "type": "array",

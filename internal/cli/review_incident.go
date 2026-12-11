@@ -187,7 +187,7 @@ const (
 	// editor plugin is how the stale binary gets invoked: the caller
 	// installed the newer build but an older one answers first.
 	reviewAuthorityNewerReleaseAction = "upgrade this gentle-ai, or invoke the newer build directly; " +
-		"an editor plugin resolves gentle-ai from PATH, so run `which -a gentle-ai` and make the newer build the one it finds first"
+		"an editor plugin resolves gentle-claude from PATH, so run `which -a gentle-claude` and make the newer build the one it finds first"
 )
 
 // reviewGitOwnershipRefusal reports whether err was caused by Git refusing a

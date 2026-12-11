@@ -37,7 +37,7 @@ const installChannelHelp = "Gentle AI channel: stable (default), beta, or nightl
 
 func PrintInstallHelp(w io.Writer) {
 	fmt.Fprint(w, `USAGE
-  gentle-ai install [flags]
+  gentle-claude install [flags]
 
 FLAGS
   --agent, --agents <list>           Agents to install
@@ -67,7 +67,7 @@ ISOLATED INSTALLS (absolute paths; all unset by default)
                                      and dependency detection runs no git, curl, node, npm, brew or go command
 
 ORPHAN MODIFIERS
-  Rerun gentle-ai install with the required consumer added to your existing
+  Rerun gentle-claude install with the required consumer added to your existing
   component list, or remove the modifier. Components are not added automatically.
 `)
 }

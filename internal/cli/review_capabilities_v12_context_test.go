@@ -41,11 +41,11 @@ func TestReviewCapabilitiesV10ThroughV12ArtifactsRemainByteIdentical(t *testing.
 	root := filepath.Join("..", "..", "contracts", "review-integration", "v1")
 	want := map[string]string{
 		"fixtures/capabilities.fixture.json":      "b3ca822189a236f2d891628c665ca23e308bf5185a1701e1f07231bd970461bb",
-		"fixtures/capabilities-v1.1.fixture.json": "1b3dc40dce7bfb5d3ecc7e92af68d66e71b733ba0b0f71ba94d3c633adc48bcf",
-		"fixtures/capabilities-v1.2.fixture.json": "2970d21cd95a7fcaea6547c47a591a5151046e7ede658b3e8c5b9a9c5d106b65",
+		"fixtures/capabilities-v1.1.fixture.json": "a7d218f6d4976b04bb5f4299c315bb533487a85e43ea6d51c6c59017f9b9a076",
+		"fixtures/capabilities-v1.2.fixture.json": "fb08c8b1a607694f029740fe657301b4da8e043787ae702343f5861e7d1b08da",
 		"schemas/capabilities.schema.json":        "ad333177494a251beac153f74bd751fa77126a9968aad69e64fc2abf15cff0f7",
-		"schemas/capabilities-v1.1.schema.json":   "2b14162284f375f8563e49d3a28caaa0aabb572094d8d290eb61844b1353af78",
-		"schemas/capabilities-v1.2.schema.json":   "df1722adcd9c999edbef090bfd5d9a9713f6852a9bc9cb79684ef7c9c91c0d62",
+		"schemas/capabilities-v1.1.schema.json":   "f0901f7bb8da1f5ff689b9032c4bcd789789029440fe5d14718ebc42f097c8a8",
+		"schemas/capabilities-v1.2.schema.json":   "421c2d156ce3a4e865d6aa400a310e0498ff10688d4590967d7576b6859d3569",
 	}
 	for name, expected := range want {
 		payload, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))

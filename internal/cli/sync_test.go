@@ -134,7 +134,7 @@ func TestParseSyncFlagsAgentsRepeated(t *testing.T) {
 }
 
 // TestRunSyncRejectsUnsupportedAgent closes install/sync surface audit
-// finding 3: `gentle-ai sync --agent cluade` (a typo) previously printed
+// finding 3: `gentle-claude sync --agent cluade` (a typo) previously printed
 // "All managed assets are already up to date. No files changed." — the user
 // believed they synced, but asAgentIDs silently converted the typo into an
 // AgentID nothing ever matches, so DiscoverAgents-equivalent resolution
@@ -246,7 +246,7 @@ func TestParseSyncFlagsUnknownFlagReturnsError(t *testing.T) {
 // pointer to how to discover the real flags. The fix captures the FlagSet's
 // own canonical usage text (derived from the registered flags themselves,
 // not a hand-written list) instead of discarding it, and names
-// `gentle-ai sync --help`.
+// `gentle-claude sync --help`.
 func TestParseSyncFlagsMistypedFlagNamesTheSupportedFlags(t *testing.T) {
 	_, err := ParseSyncFlags([]string{"-sdd", "single"})
 	if err == nil {
@@ -256,8 +256,8 @@ func TestParseSyncFlagsMistypedFlagNamesTheSupportedFlags(t *testing.T) {
 	if !strings.Contains(msg, "flag provided but not defined: -sdd") {
 		t.Fatalf("error = %q, want it to preserve the original flag package error", msg)
 	}
-	if !strings.Contains(msg, "gentle-ai sync --help") {
-		t.Fatalf("error = %q, want it to point at `gentle-ai sync --help`", msg)
+	if !strings.Contains(msg, "gentle-claude sync --help") {
+		t.Fatalf("error = %q, want it to point at `gentle-claude sync --help`", msg)
 	}
 	if strings.Contains(msg, "-sdd-mode") || strings.Contains(msg, "-sdd-profile-strategy") || strings.Contains(msg, "-profile-phase") {
 		t.Fatalf("usage advertises retired flags: %q", msg)
@@ -267,7 +267,7 @@ func TestParseSyncFlagsMistypedFlagNamesTheSupportedFlags(t *testing.T) {
 	}
 }
 
-// TestParseSyncFlagsHelpFlagRendersUsage proves `gentle-ai sync --help` now
+// TestParseSyncFlagsHelpFlagRendersUsage proves `gentle-claude sync --help` now
 // actually surfaces the supported flags instead of the bare
 // "flag: help requested" text it produced before (the FlagSet's usage output
 // was being discarded via ioDiscard{}).
@@ -285,7 +285,7 @@ func TestParseSyncFlagsHelpFlagRendersUsage(t *testing.T) {
 }
 
 // TestParseSyncFlagsPositionalArgumentNamesTheAgentFlag closes install/sync
-// surface audit finding 5: `gentle-ai sync claude` (a positional agent name
+// surface audit finding 5: `gentle-claude sync claude` (a positional agent name
 // instead of a flag) produced only `unexpected sync argument "claude"` with
 // no pointer to the correct --agent form.
 func TestParseSyncFlagsPositionalArgumentNamesTheAgentFlag(t *testing.T) {
@@ -502,7 +502,7 @@ func TestComponentSyncStepSkipsEngramBinaryInstall(t *testing.T) {
 // threads the detected engram binary version into engram.InjectOptions.Version
 // (internal/cli/run.go), so a verified Claude Code install renders the SLIM
 // engram-protocol CLAUDE.md section. The sync path built InjectOptions WITHOUT
-// Version, so every `gentle-ai sync` silently re-inflated the slim section
+// Version, so every `gentle-claude sync` silently re-inflated the slim section
 // back to the full (~6.7 KB) one. Sync must detect the version identically
 // (resolveEngramVersion) and keep the installed slim section byte-identical.
 func TestComponentSyncStepPreservesSlimEngramProtocol(t *testing.T) {
@@ -1662,7 +1662,7 @@ func TestParseSyncFlagsProfilePhaseUnknownPhaseReturnsError(t *testing.T) {
 // https://github.com/Gentleman-Programming/gentle-ai/issues/3430: a machine
 // that installed without the SDD component (state.json's persisted
 // Components list omits "sdd") never gets its OpenCode SDD profile written
-// by `gentle-ai sync --profile ...`, even though the sync reports success.
+// by `gentle-claude sync --profile ...`, even though the sync reports success.
 //
 // RestorePersistedSelection replaces selection.Components wholesale with the
 // persisted list, dropping ComponentSDD, so the componentSyncStep that writes
@@ -2591,7 +2591,7 @@ func TestRenderSyncReportNoOpManualActionWording(t *testing.T) {
 	action := nativeReviewPreservedAction("/managed/jd-judge-a.md")
 	for _, manual := range []bool{false, true} {
 		result := SyncResult{NoOp: true, Agents: []model.AgentID{model.AgentID("opencode")}}
-		want := "gentle-ai sync — no managed sync actions needed\nAgents: opencode\n"
+		want := "gentle-claude sync — no managed sync actions needed\nAgents: opencode\n"
 		if manual {
 			result.ManualActions = []string{action}
 			want += "No managed files changed; review the manual actions below.\nManual actions required:\n- " + action

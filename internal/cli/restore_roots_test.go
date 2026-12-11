@@ -51,7 +51,7 @@ func readCLIRestoreFile(t *testing.T, path string) string {
 	return string(data)
 }
 
-// TestRestoreManagedBackupRestoresRedirectedAppData: `gentle-ai restore` of a
+// TestRestoreManagedBackupRestoresRedirectedAppData: `gentle-claude restore` of a
 // manifest whose gga entries live under a redirected %APPDATA% restores them.
 func TestRestoreManagedBackupRestoresRedirectedAppData(t *testing.T) {
 	home, appData := redirectedAppDataCLIHome(t, "windows")
@@ -114,7 +114,7 @@ func TestRestoreManagedBackupRefusesEntryOutsideEveryRoot(t *testing.T) {
 
 // TestStandaloneRestoreRefusesTempEntryUnderLocalAppData reproduces the
 // real-Windows runner: the temp directory lives under %LOCALAPPDATA%, outside a
-// temp HOME, and `gentle-ai restore` refuses an entry there with the home-only
+// temp HOME, and `gentle-claude restore` refuses an entry there with the home-only
 // message, exactly like TestStandaloneRestoreRefusesEntryOutsideWorkspaceAndHome.
 func TestStandaloneRestoreRefusesTempEntryUnderLocalAppData(t *testing.T) {
 	home := standaloneRestoreHome(t)
@@ -205,7 +205,7 @@ func TestRestoreManagedBackupRefusesConfigSymlinkedOutsideHome(t *testing.T) {
 	}
 }
 
-// TestRestoreManagedBackupRefusesRetiredAdapterUserDirs: `gentle-ai restore` of
+// TestRestoreManagedBackupRefusesRetiredAdapterUserDirs: `gentle-claude restore` of
 // a manifest whose kiro, Windsurf, VS Code and Trae entries live in their User
 // folders under a redirected %APPDATA% is refused with an invalid OriginalPath
 // error, adds no root beyond the home, and writes nothing.

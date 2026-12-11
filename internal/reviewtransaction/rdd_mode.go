@@ -49,7 +49,7 @@ var (
 	// ErrRDDDisabled reports that the user kill switch keeps receipt-driven
 	// development off. It is a stop, never a fallback signal.
 	//
-	// refusal:by-design human-authority: a sentinel, not a user-facing message. Callers wrap it with the deciding scope and the exact `gentle-ai review mode enable` invocation; naming a command here would offer to undo a choice only the operator may reverse.
+	// refusal:by-design human-authority: a sentinel, not a user-facing message. Callers wrap it with the deciding scope and the exact `gentle-claude review mode enable` invocation; naming a command here would offer to undo a choice only the operator may reverse.
 	ErrRDDDisabled = errors.New("receipt-driven development is disabled")
 
 	// ErrRDDModeUnknown reports an unrecognised mode value. Callers that ignore
@@ -237,13 +237,13 @@ func rddOperationSubject(operation RDDOperation) string {
 	return string(operation)
 }
 
-// reviewModeEnableForSource names the exact `gentle-ai review mode enable`
+// reviewModeEnableForSource names the exact `gentle-claude review mode enable`
 // commands that turn reviews on. Global enable changes an explicit global OFF;
 // clone enable only clears that clone's OFF override. A clone-local refusal
 // names both because a global OFF may also exist. These are user actions, not
 // automatic mode changes. The default source now permits review.
 func reviewModeEnableForSource(source RDDModeSource) string {
-	const enable = "gentle-ai review mode enable --scope="
+	const enable = "gentle-claude review mode enable --scope="
 	if source == RDDModeSourceCloneLocal {
 		return enable + "global then " + enable + "clone"
 	}
@@ -273,7 +273,7 @@ func (err *RDDModePartialApplyError) Error() string {
 		decision, verb = "disables", "disable"
 	}
 	return fmt.Sprintf(
-		"%v: this clone %s receipt-driven development for this gentle-ai, but publishing the same decision under gentle-ai/%s/%s/%s/%s failed, so a gentle-ai installed before the switch moved still reads the value it already has there and keeps enforcing it: %v; rerun `gentle-ai review mode %s --scope clone` to publish it in both places",
+		"%v: this clone %s receipt-driven development for this gentle-ai, but publishing the same decision under gentle-ai/%s/%s/%s/%s failed, so a gentle-ai installed before the switch moved still reads the value it already has there and keeps enforcing it: %v; rerun `gentle-claude review mode %s --scope clone` to publish it in both places",
 		ErrRDDModePartiallyApplied,
 		decision,
 		rddModeLegacySwitchDirectory,

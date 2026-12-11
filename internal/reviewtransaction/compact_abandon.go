@@ -126,7 +126,7 @@ func compactAbandonAuthorizationBindingV2(lineage, revision, snapshotIdentity, a
 }
 
 func compactAbandonV2Rerun(repo, lineage, revision, actor, reason, binding string) string {
-	return fmt.Sprintf("Re-run `gentle-ai review abandon --cwd %q --lineage %q --expected-revision %q --reason %q --actor %q --maintainer-authorization <the exact binding below>` using schema %s:\n%s",
+	return fmt.Sprintf("Re-run `gentle-claude review abandon --cwd %q --lineage %q --expected-revision %q --reason %q --actor %q --maintainer-authorization <the exact binding below>` using schema %s:\n%s",
 		repo, lineage, revision, reason, strings.TrimSpace(actor), CompactAbandonAuthorizationSchema, binding)
 }
 
@@ -600,6 +600,6 @@ func replayCommittedCompactAbandonment(base string, request CompactAbandonReques
 	if matched != nil {
 		return *matched, nil
 	}
-	// refusal:by-design operator-knowledge: the named lineage is absent; the operator must name an existing one, which a flagless `gentle-ai review abandon --cwd <repo>` lists
+	// refusal:by-design operator-knowledge: the named lineage is absent; the operator must name an existing one, which a flagless `gentle-claude review abandon --cwd <repo>` lists
 	return CompactReclaimRecord{}, fmt.Errorf("review abandon refused: lineage %q holds no review authority entry and no committed abandonment record matches the request; if a prior abandonment was interrupted, the prepared reclaim-record.json under %s locates the moved residue for manual reconciliation", request.LineageID, quarantineRoot)
 }

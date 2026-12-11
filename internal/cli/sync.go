@@ -118,9 +118,9 @@ func (e *PartialSyncError) Error() string {
 // error and the TUI manual actions.
 func (s SyncSkippedAgent) Action() string {
 	if s.Part != "" {
-		return fmt.Sprintf("%s %s were skipped: %s; then re-run `gentle-ai sync`", s.Agent, s.Part, s.Reason)
+		return fmt.Sprintf("%s %s were skipped: %s; then re-run `gentle-claude sync`", s.Agent, s.Part, s.Reason)
 	}
-	return fmt.Sprintf("%s was skipped: %s; then re-run `gentle-ai sync`", s.Agent, s.Reason)
+	return fmt.Sprintf("%s was skipped: %s; then re-run `gentle-claude sync`", s.Agent, s.Reason)
 }
 
 // finishPartialSync attaches skipped agents to a sync result and turns an
@@ -170,9 +170,9 @@ func ParseSyncFlags(args []string) (SyncFlags, error) {
 		}
 		usageText = strings.TrimRight(usageText, "\n")
 		if usageText != "" {
-			return SyncFlags{}, fmt.Errorf("%w — run `gentle-ai sync --help` for the supported flags:\n%s", err, usageText)
+			return SyncFlags{}, fmt.Errorf("%w — run `gentle-claude sync --help` for the supported flags:\n%s", err, usageText)
 		}
-		return SyncFlags{}, fmt.Errorf("%w — run `gentle-ai sync --help` for the supported flags", err)
+		return SyncFlags{}, fmt.Errorf("%w — run `gentle-claude sync --help` for the supported flags", err)
 	}
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
@@ -202,7 +202,7 @@ func ParseSyncFlags(args []string) (SyncFlags, error) {
 	}
 
 	if opts.strictTDDSet {
-		return SyncFlags{}, fmt.Errorf("--strict-tdd is retired: ODD uses applicable test-first development by default; rerun `gentle-ai sync` without --strict-tdd (retain any other flags)")
+		return SyncFlags{}, fmt.Errorf("--strict-tdd is retired: ODD uses applicable test-first development by default; rerun `gentle-claude sync` without --strict-tdd (retain any other flags)")
 	}
 
 	if fs.NArg() > 0 {
@@ -214,7 +214,7 @@ func ParseSyncFlags(args []string) (SyncFlags, error) {
 
 func PrintSyncHelp(w io.Writer) {
 	fmt.Fprint(w, `USAGE
-  gentle-ai sync [flags]
+  gentle-claude sync [flags]
 
 FLAGS
   --agent, --agents <list>           Agents to sync
@@ -1541,7 +1541,7 @@ func persistSyncManagedAssetState(homeDir string, selection model.Selection, wri
 			latest = state.InstallState{}
 		} else if err != nil {
 			return fmt.Errorf(
-				"read install state for managed asset provenance: %w; run `gentle-ai install` to rewrite %s",
+				"read install state for managed asset provenance: %w; run `gentle-claude install` to rewrite %s",
 				err, state.Path(homeDir))
 		}
 
@@ -1763,7 +1763,7 @@ func RenderSyncReport(result SyncResult) string {
 	}
 
 	if result.NoOp {
-		fmt.Fprintln(&b, "gentle-ai sync — no managed sync actions needed")
+		fmt.Fprintln(&b, "gentle-claude sync — no managed sync actions needed")
 		if len(result.Agents) == 0 {
 			fmt.Fprintln(&b, "No agents were discovered or specified. Nothing to sync.")
 		} else {
@@ -1781,7 +1781,7 @@ func RenderSyncReport(result SyncResult) string {
 	}
 
 	if result.DryRun {
-		fmt.Fprintln(&b, "gentle-ai sync — dry-run")
+		fmt.Fprintln(&b, "gentle-claude sync — dry-run")
 		fmt.Fprintf(&b, "Agents: %s\n", joinAgentIDs(result.Agents))
 
 		compParts := make([]string, 0, len(result.Selection.Components))
@@ -1800,7 +1800,7 @@ func RenderSyncReport(result SyncResult) string {
 		return strings.TrimRight(b.String(), "\n")
 	}
 
-	fmt.Fprintln(&b, "gentle-ai sync — managed sync executed")
+	fmt.Fprintln(&b, "gentle-claude sync — managed sync executed")
 	fmt.Fprintf(&b, "Agents synced: %s\n", joinAgentIDs(result.Agents))
 	renderSyncSkippedAgents(&b, result.SkippedAgents)
 
@@ -1864,8 +1864,8 @@ func renderSyncManualActions(b *strings.Builder, actions []string) {
 
 // withFailedSyncVerificationNote replaces the generic
 // verify.VerificationIssuesMessage with one naming the concrete command that
-// retries a failed sync: `gentle-ai sync`. Unlike the install path, sync has
-// no per-agent retry command -- rerunning `gentle-ai sync` re-applies every
+// retries a failed sync: `gentle-claude sync`. Unlike the install path, sync has
+// no per-agent retry command -- rerunning `gentle-claude sync` re-applies every
 // discovered/persisted agent, so no agent list is needed.
 //
 // It is scoped to exactly the generic failure text so it never clobbers a
@@ -1875,7 +1875,7 @@ func withFailedSyncVerificationNote(report verify.Report) verify.Report {
 	if report.Ready || report.FinalNote != verify.VerificationIssuesMessage {
 		return report
 	}
-	report.FinalNote = verify.VerificationIssuesMessageForCommand("gentle-ai sync")
+	report.FinalNote = verify.VerificationIssuesMessageForCommand("gentle-claude sync")
 	return report
 }
 
@@ -1919,7 +1919,7 @@ func runPostSyncVerificationWithState(homeDir, workspaceDir string, scope Instal
 							}
 							return err
 						}
-						return fmt.Errorf("retired managed file still exists; rerun `gentle-ai sync` to finish retiring it")
+						return fmt.Errorf("retired managed file still exists; rerun `gentle-claude sync` to finish retiring it")
 					},
 				})
 				continue

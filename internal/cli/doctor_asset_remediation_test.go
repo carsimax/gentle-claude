@@ -34,16 +34,16 @@ func TestRunDoctor_AssetVersionRemediation(t *testing.T) {
 	pathDirsFn = func() []string { return nil }
 	availableBytesFn = func(string) (int64, error) { return 1024 * 1024 * 1024, nil }
 
-	simple := filepath.ToSlash(filepath.Join(home, "pinned", "gentle-ai"))
+	simple := filepath.ToSlash(filepath.Join(home, "pinned", ExecutableName))
 	// Temp dirs can contain characters outside the bare allowlist (the "~" of
 	// Windows 8.3 names such as RUNNER~1), which the continuation must quote.
 	simpleWord := simple
 	if !managedAssetsBareExecutable.MatchString(simple) {
 		simpleWord = "'" + simple + "'"
 	}
-	spaces := filepath.Join(home, "pinned build", "gentle-ai")
-	apostrophe := filepath.Join(home, "user's build", "gentle-ai")
-	other := filepath.Join(home, "homebrew", "gentle-ai")
+	spaces := filepath.Join(home, "pinned build", ExecutableName)
+	apostrophe := filepath.Join(home, "user's build", ExecutableName)
+	other := filepath.Join(home, "homebrew", ExecutableName)
 	for _, tc := range []struct {
 		name, invoked, pathCopy, goos, want string
 		execErr                             error
@@ -55,7 +55,7 @@ func TestRunDoctor_AssetVersionRemediation(t *testing.T) {
 		{name: "POSIX apostrophe", invoked: apostrophe, pathCopy: other, goos: "linux", want: "'" + strings.ReplaceAll(apostrophe, "'", `'\''`) + "' sync"},
 		{name: "Windows spaces", invoked: spaces, pathCopy: other, goos: "windows", want: "\"" + spaces + "\" sync"},
 		{name: "lookup failure", pathCopy: other, execErr: errors.New("unavailable"), goos: "linux"},
-		{name: "relative identity", invoked: "gentle-ai", pathCopy: other, goos: "linux"},
+		{name: "relative identity", invoked: ExecutableName, pathCopy: other, goos: "linux"},
 		{name: "multiline identity", invoked: simple + "\nunsafe", pathCopy: other, goos: "linux"},
 		{name: "matching assets", invoked: simple, pathCopy: simple, goos: "linux", matching: true},
 	} {
@@ -70,7 +70,7 @@ func TestRunDoctor_AssetVersionRemediation(t *testing.T) {
 			}
 			osExecutableDoctor = func() (string, error) { return tc.invoked, tc.execErr }
 			lookPathFn = func(name string) (string, error) {
-				if name == "gentle-ai" {
+				if name == ExecutableName {
 					return tc.pathCopy, nil
 				}
 				return filepath.Join(home, name), nil
@@ -94,7 +94,7 @@ func TestRunDoctor_AssetVersionRemediation(t *testing.T) {
 				} else {
 					want += " — run `" + tc.want + "` to update installed assets"
 					if tc.invoked != tc.pathCopy {
-						want += "; gentle-ai on PATH resolves to " + tc.pathCopy + ", which differs from the running executable; use the invoked path above"
+						want += "; gentle-claude on PATH resolves to " + tc.pathCopy + ", which differs from the running executable; use the invoked path above"
 					}
 				}
 			}

@@ -550,7 +550,7 @@ func TestAdmitArtifactRefusesToDowngradeOnDegradedEvidenceDerivation(t *testing.
 	if !strings.Contains(admission.Diagnostic, request.EvidenceDerivationReason) {
 		t.Fatalf("admission.Diagnostic = %q, want the evidence-derivation reason named", admission.Diagnostic)
 	}
-	if !strings.Contains(admission.Diagnostic, "gentle-ai review capture-result") {
+	if !strings.Contains(admission.Diagnostic, "gentle-claude review capture-result") {
 		t.Fatalf("admission.Diagnostic = %q, want a gentle-ai capture-result continuation named", admission.Diagnostic)
 	}
 	var admissionErr *ArtifactAdmissionError

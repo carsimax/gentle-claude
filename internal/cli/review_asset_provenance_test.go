@@ -312,8 +312,8 @@ func TestManagedAssetsRefusalHonorsV1FailureSchema(t *testing.T) {
 func TestManagedAssetsNarrationMatchesTheAgentlessContinuation(t *testing.T) {
 	statement := reviewStopReasonNarration["managed_assets_outdated"]
 	for _, want := range []string{
-		"`gentle-ai sync`",
-		"`gentle-ai sync --agent " + reviewUndeclaredRuntimeIdentitySlot + "`",
+		"`gentle-claude sync`",
+		"`gentle-claude sync --agent " + reviewUndeclaredRuntimeIdentitySlot + "`",
 		"the one the last sync recorded and the one this binary carries",
 		"still differ after a sync that completed successfully (a failed or partial sync",
 	} {
@@ -321,7 +321,7 @@ func TestManagedAssetsNarrationMatchesTheAgentlessContinuation(t *testing.T) {
 			t.Errorf("managed_assets_outdated narration lacks %q: %q", want, statement)
 		}
 	}
-	if strings.HasPrefix(statement, "Run `gentle-ai sync --agent") || strings.Contains(statement, "stops before it starts") {
+	if strings.HasPrefix(statement, "Run `gentle-claude sync --agent") || strings.Contains(statement, "stops before it starts") {
 		t.Errorf("managed_assets_outdated narration still reads as a START-only refusal: %q", statement)
 	}
 }
@@ -585,7 +585,7 @@ func TestManagedAssetsStopTransitionCarriesExactlyOneSignal(t *testing.T) {
 	// caller reading both would not know which one to trust.
 	executeWithContinuation := converged
 	bogusTransition := *converged.NextTransition
-	bogusTransition.Continuation = &ReviewStopContinuation{Operation: "sync", Command: "gentle-ai sync --agent claude-code", Agent: "claude-code"}
+	bogusTransition.Continuation = &ReviewStopContinuation{Operation: "sync", Command: "gentle-claude sync --agent claude-code", Agent: "claude-code"}
 	executeWithContinuation.NextTransition = &bogusTransition
 	if err := executeWithContinuation.Validate(); err == nil {
 		t.Fatal("STATUS accepted a sync continuation attached to an executable START transition")
@@ -666,7 +666,7 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 		"unresolvable executable keeps the bare fallback": {
 			executable: func() (string, error) { return "", errors.New("unresolvable") },
 			goos:       "linux",
-			want:       `gentle-ai sync --agent claude-code`,
+			want:       `gentle-claude sync --agent claude-code`,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -822,13 +822,13 @@ func TestManagedAssetsContinuationRejectsUnsafeExecutableIdentities(t *testing.T
 			name:       "multiline argv zero falls through to canonical fallback",
 			resolveErr: errors.New("executable unavailable"),
 			argvZero:   filepath.Join(t.TempDir(), "gentle\rai"),
-			want:       "gentle-ai sync --agent claude-code",
+			want:       "gentle-claude sync --agent claude-code",
 		},
 		{
 			name:       "relative argv zero falls through to canonical fallback",
 			resolveErr: errors.New("executable unavailable"),
 			argvZero:   "gentle-ai",
-			want:       "gentle-ai sync --agent claude-code",
+			want:       "gentle-claude sync --agent claude-code",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

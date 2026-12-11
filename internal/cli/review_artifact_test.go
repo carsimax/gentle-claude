@@ -750,7 +750,7 @@ func TestReviewCaptureResultUnavailableInspectionStatusIsRefusedIncomplete(t *te
 	if !strings.Contains(err.Error(), "reviewer artifact admission incomplete") ||
 		!strings.Contains(err.Error(), "inspection unavailable") ||
 		!strings.Contains(err.Error(), "the immutable inspection command timed out") ||
-		!strings.Contains(err.Error(), "gentle-ai review capture-result") {
+		!strings.Contains(err.Error(), "gentle-claude review capture-result") {
 		t.Fatalf("unavailable-inspection rejection = %v", err)
 	}
 }

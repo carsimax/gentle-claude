@@ -8,7 +8,7 @@ import "testing"
 // file URLs, emails, and every other environment assignment (#3443).
 func TestReviewScrubDefectReportFieldKeepsPublicIdentifiersAndRedactsTheRest(t *testing.T) {
 	cases := []struct{ name, in, want string }{
-		{"contract id survives", "run gentle-ai review status --contract gentle-ai.review-integration/v2 --agent pi", "run gentle-ai review status --contract gentle-ai.review-integration/v2 --agent pi"},
+		{"contract id survives", "run gentle-claude review status --contract gentle-ai.review-integration/v2 --agent pi", "run gentle-claude review status --contract gentle-ai.review-integration/v2 --agent pi"},
 		{"schema id survives", "schema gentle-ai.review-integration.status/v7 required", "schema gentle-ai.review-integration.status/v7 required"},
 		{"other assignments still redact", "export GENTLE_AI_TEST_VALUE=abc and GITHUB_TOKEN=abc", "export <redacted> and <redacted>"},
 		{"absolute path still redacts", "repo at /Users/alan/work/gentle-pi failed", "repo at <redacted> failed"},

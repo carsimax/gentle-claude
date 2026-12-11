@@ -87,7 +87,7 @@ func TestRelayedConsentWithClaudeSessionEmitsV4ThreeChoices(t *testing.T) {
 			t.Fatalf("choice %q invocation = %q", choice.Answer, choice.Invocation)
 		}
 	}
-	if !strings.HasPrefix(question.Choices[0].Invocation, "gentle-ai review start ") ||
+	if !strings.HasPrefix(question.Choices[0].Invocation, "gentle-claude review start ") ||
 		strings.TrimSuffix(question.Choices[0].Invocation, " --consent granted") != strings.TrimSuffix(session.Invocation, " --consent granted-session") {
 		t.Fatalf("choices do not share one follow-up base: %#v", question.Choices)
 	}

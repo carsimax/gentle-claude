@@ -175,9 +175,9 @@ func compactReclaimAuthorityRefusal(ctx context.Context, repo, lineageID, artifa
 	refused := fmt.Sprintf("review reclaim refused: store entry %q holds authoritative artifact %q, and reclaim only quarantines entries that never held authority.", lineageID, artifact)
 	eligibility, err := InspectCompactPristineAbandonment(ctx, repo, lineageID)
 	if err != nil || !eligibility.Eligible {
-		return fmt.Errorf("%s Capture the complete machine-readable diagnosis with `gentle-ai review inspect-authority --cwd %s` and escalate that report", refused, pathquote.Quote(repo))
+		return fmt.Errorf("%s Capture the complete machine-readable diagnosis with `gentle-claude review inspect-authority --cwd %s` and escalate that report", refused, pathquote.Quote(repo))
 	}
-	return fmt.Errorf("%s `gentle-ai review abandon` declares it lost and quarantines it whole: %s", refused, compactAbandonCommandText(repo, lineageID, eligibility))
+	return fmt.Errorf("%s `gentle-claude review abandon` declares it lost and quarantines it whole: %s", refused, compactAbandonCommandText(repo, lineageID, eligibility))
 }
 
 // quarantineCompactStoreEntry runs the shared two-phase audited move for one

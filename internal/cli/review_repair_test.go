@@ -683,7 +683,7 @@ func TestWindowsRuntimeIncludesRepairAndMaintenanceLockRegressions(t *testing.T)
 }
 
 // TestReviewRepairPreflightNamesAWayForwardWhenTheStoreExceedsTheBound is
-// issue #3409. `gentle-ai review repair --preflight` exists so a maintainer
+// issue #3409. `gentle-claude review repair --preflight` exists so a maintainer
 // can classify a damaged authority store and act on it. Its assessment is
 // bounded, and the bound is honest: exceeding it yields a typed `truncated`
 // status rather than a partial classification presented as complete, which is
@@ -743,7 +743,7 @@ func TestReviewRepairPreflightNamesAWayForwardWhenTheStoreExceedsTheBound(t *tes
 	if !preflight.Assessment.Truncated || preflight.Assessment.TruncationCap != 256 || preflight.Assessment.TruncationScanned != 257 {
 		t.Fatalf("oversized-store preflight truncation bound = %#v", preflight.Assessment)
 	}
-	if !strings.Contains(output.String(), "gentle-ai review inspect-authority") {
+	if !strings.Contains(output.String(), "gentle-claude review inspect-authority") {
 		t.Fatalf("truncated preflight named no runnable continuation:\n%s", output.String())
 	}
 
@@ -801,7 +801,7 @@ func TestReviewRepairRemovedClassifiedFlagsAreUsageErrors(t *testing.T) {
 	var output bytes.Buffer
 	if err := RunReview([]string{"repair", "--cwd", repo}, &output); err == nil ||
 		!strings.Contains(err.Error(), "executes only a leaf authority disposition plan") ||
-		!strings.Contains(err.Error(), "gentle-ai review repair --preflight") {
+		!strings.Contains(err.Error(), "gentle-claude review repair --preflight") {
 		t.Fatalf("bare repair execution error = %v", err)
 	}
 	if after := readLegacyAuthorityTree(t, filepath.Dir(legacy.Dir)); !reflect.DeepEqual(after, before) {

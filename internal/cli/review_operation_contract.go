@@ -190,7 +190,7 @@ type ReviewIntegrationFailure struct {
 	Context *ReviewIntegrationFailureContext `json:"context,omitempty"`
 	// Continuation is the one candidate-preserving runnable follow-up a
 	// managed_assets_outdated refusal can offer (#3299, #4170): the exact
-	// `gentle-ai sync` invocation that reconciles the recorded digest. It is
+	// `gentle-claude sync` invocation that reconciles the recorded digest. It is
 	// additive and, on THIS envelope, only ever set for that one refusal code;
 	// the release continuation the type also carries travels on a STATUS stop,
 	// never here.
@@ -284,7 +284,7 @@ func managedAssetsContinuationExecutable() string {
 	if len(os.Args) > 0 && managedAssetsArgvZeroIdentity(os.Args[0]) {
 		return managedAssetsExecutableToken(os.Args[0])
 	}
-	return "gentle-ai"
+	return ExecutableName
 }
 
 // managedAssetsExecutableIdentity accepts os.Executable's resolved identity
@@ -1062,7 +1062,7 @@ func newReviewIntegrationFailure(operation string, args []string, runErr error) 
 			// that re-derives this discovery and returns the exact
 			// transition, which for a candidate nothing governs is the
 			// review.start the message names.
-			failure.Message = "No approved review receipt covers this candidate; review it with gentle-ai review start."
+			failure.Message = "No approved review receipt covers this candidate; review it with gentle-claude review start."
 			failure.NextAction = "review.status"
 		case ReviewReceiptScopeChanged:
 			if discovery.Context != nil {

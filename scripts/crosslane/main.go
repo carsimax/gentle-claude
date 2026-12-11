@@ -35,7 +35,7 @@ func main() {
 
 // run holds the battery body so deferred cleanup (work-root removal or the
 // --keep-work banner) always executes before the process exits nonzero.
-var semverVersionLine = regexp.MustCompile(`(?m)^gentle-ai\s+\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\s*$`)
+var semverVersionLine = regexp.MustCompile(`(?m)^gentle-(?:claude|ai)\s+\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\s*$`)
 
 func run() int {
 	binary := flag.String("binary", "", "path to the gentle-ai binary under test (required)")

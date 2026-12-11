@@ -50,8 +50,8 @@ const reviewModeSessionGrantLabel = "reviews allowed for this session"
 // never mutates, and enabling applies to future candidates only.
 func RunReviewMode(args []string, stdout io.Writer) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
-		_, _ = fmt.Fprintln(stdout, "Usage: gentle-ai review mode <enable|disable|status|forget-session> [--cwd <repo>] [--scope <global|clone>] [--expected-revision <revision>] [--global-only] [--json]")
-		_, _ = fmt.Fprintln(stdout, "User-owned switch. Receipt-driven development is on by default: run 'gentle-ai review mode disable' to opt out. Any off wins: a repository may disable it for this clone but can never require it, and no other clone inherits the override. status is read-only and reports both sources plus the effective mode. Enabling applies to future candidates only. forget-session removes this Claude Code session's remembered review grant for this repository; it changes no mode.")
+		_, _ = fmt.Fprintln(stdout, "Usage: gentle-claude review mode <enable|disable|status|forget-session> [--cwd <repo>] [--scope <global|clone>] [--expected-revision <revision>] [--global-only] [--json]")
+		_, _ = fmt.Fprintln(stdout, "User-owned switch. Receipt-driven development is on by default: run 'gentle-claude review mode disable' to opt out. Any off wins: a repository may disable it for this clone but can never require it, and no other clone inherits the override. status is read-only and reports both sources plus the effective mode. Enabling applies to future candidates only. forget-session removes this Claude Code session's remembered review grant for this repository; it changes no mode.")
 		_, _ = fmt.Fprintln(stdout, "--global-only reads or writes only the global HOME source, without repository resolution; it requires global scope and no --expected-revision. This is a global-source view, not a project override: clone-local off still wins in ordinary status and later review operations.")
 		return nil
 	}
@@ -93,7 +93,7 @@ func RunReviewMode(args []string, stdout io.Writer) error {
 		}
 	})
 	if *globalOnly && (selectedScope != reviewModeScopeGlobal || revisionProvided) {
-		return errors.New("--global-only requires --scope global (the default) and cannot be combined with --expected-revision; run `gentle-ai review mode help` for supported combinations")
+		return errors.New("--global-only requires --scope global (the default) and cannot be combined with --expected-revision; run `gentle-claude review mode help` for supported combinations")
 	}
 
 	ctx := context.Background()
@@ -254,8 +254,8 @@ func (scope ReviewModeUnreadableScope) commands() []string {
 		suffix += " --cwd " + scope.Repo
 	}
 	return []string{
-		"`gentle-ai review mode enable" + suffix + "`",
-		"`gentle-ai review mode disable" + suffix + "`",
+		"`gentle-claude review mode enable" + suffix + "`",
+		"`gentle-claude review mode disable" + suffix + "`",
 	}
 }
 
@@ -416,7 +416,7 @@ type reviewModeRepositoryRequiredError struct{ Cause error }
 func (err *reviewModeRepositoryRequiredError) Unwrap() error { return err.Cause }
 
 func (err *reviewModeRepositoryRequiredError) Error() string {
-	return "clone-local review mode requires a Git repository; rerun the original command with --cwd pointing at the intended repository, or use `gentle-ai review mode enable --scope global` or `gentle-ai review mode disable --scope global` for machine-wide state"
+	return "clone-local review mode requires a Git repository; rerun the original command with --cwd pointing at the intended repository, or use `gentle-claude review mode enable --scope global` or `gentle-claude review mode disable --scope global` for machine-wide state"
 }
 
 func reviewModeRepositoryRequiredRefusal(err error) error {
@@ -429,7 +429,7 @@ func reviewModeRepositoryRequiredRefusal(err error) error {
 func reviewModeCommandsByVerb(commands []string, verb string) []string {
 	selected := make([]string, 0, len(commands))
 	for _, command := range commands {
-		if strings.HasPrefix(command, "`gentle-ai review mode "+verb+" ") {
+		if hasExecutableCommandPrefix(strings.TrimPrefix(command, "`"), "review mode "+verb+" ") && strings.HasPrefix(command, "`") {
 			selected = append(selected, command)
 		}
 	}
@@ -623,7 +623,7 @@ func emitReviewMode(stdout io.Writer, result ReviewModeResult, emitJSON bool, un
 		// Keep the next action on the human surface without extending the schema.
 		if _, err = fmt.Fprint(
 			stdout,
-			"  note:        a clone-local override can only disable, so this cleared the clone's off opinion and the global switch still decides; run `gentle-ai review mode enable --scope global` to turn receipt-driven development on\n",
+			"  note:        a clone-local override can only disable, so this cleared the clone's off opinion and the global switch still decides; run `gentle-claude review mode enable --scope global` to turn receipt-driven development on\n",
 		); err != nil {
 			return err
 		}
@@ -682,12 +682,12 @@ const (
 // errReviewConsentQuestionRequired signals internally that a relay-declared
 // START stopped at the consent moment: the typed question is the response, and
 // nothing has been persisted.
-var errReviewConsentQuestionRequired = errors.New("the review consent question awaits a relayed answer; rerun gentle-ai review start with --consent granted or --consent declined for the exact frozen candidate")
+var errReviewConsentQuestionRequired = errors.New("the review consent question awaits a relayed answer; rerun gentle-claude review start with --consent granted or --consent declined for the exact frozen candidate")
 
 // errReviewConsentDeclineWithoutQuestion refuses a decline for a candidate
 // that asks no question: tier 0 is silent structural readback, so there is no
 // consent moment to answer.
-var errReviewConsentDeclineWithoutQuestion = errors.New("this low-risk candidate asks no consent question, so there is nothing to decline; rerun gentle-ai review start without --consent")
+var errReviewConsentDeclineWithoutQuestion = errors.New("this low-risk candidate asks no consent question, so there is nothing to decline; rerun gentle-claude review start without --consent")
 
 const (
 	reviewConsentAnswerRun    = "1"
@@ -732,7 +732,7 @@ const (
 	// safety net off for good must cost more than pressing a number in a hurry.
 	// The relayed consent envelope carries the same note as a documented off
 	// path outside the choice set, for exactly the same reason.
-	reviewConsentOffPathCommand = "gentle-ai review mode disable"
+	reviewConsentOffPathCommand = "gentle-claude review mode disable"
 	reviewConsentOffPathNote    = "To turn reviews off for good, run '" + reviewConsentOffPathCommand + "'."
 	reviewConsentOffPath        = reviewConsentOffPathNote + "\n"
 	reviewConsentQuestion       = "Choose 1 or 2 [1]: "
@@ -743,7 +743,7 @@ const (
 	// default or an explicit enable may permit review. Explicit OFF is refused
 	// before this point.
 	reviewConsentSkippedNotice = "Gentle AI reviewed this change without asking, because this session has no terminal to answer on. " +
-		"Run 'gentle-ai review mode disable' to turn reviews off, or 'gentle-ai review mode status' to see the current setting."
+		"Run 'gentle-claude review mode disable' to turn reviews off, or 'gentle-claude review mode status' to see the current setting."
 
 	reviewConsentUnreadableNotice = "Gentle AI could not read an answer, so it reviewed this change and will ask again next time."
 	reviewConsentUnknownNotice    = "Gentle AI did not recognize that answer, so it reviewed this change and will ask again next time."

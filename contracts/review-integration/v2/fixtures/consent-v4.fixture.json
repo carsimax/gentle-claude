@@ -21,23 +21,23 @@
       "answer": "granted",
       "label": "Review this change",
       "effect": "Reviews only this change; later medium- or high-risk changes ask again, and delivery needs separate approval.",
-      "invocation": "gentle-ai review start --contract gentle-ai.review-integration/v2 --cwd /repo --target sha256:04c970c2b0f7c128751ed2b0f7e672a2fe26dc267f018bf10e612096d19cfa04 --target-evidence v1:current-changes:workspace:3e21a205dd9b55021aeae87965092623807e455f:556e838994d4e5669ffafda7b72226598bc38297:sha256:6948093c3d74e17ece6b63c4706f09a65e5e8251a4ec14b530430ac31f1aa98e --projection workspace --agent claude-code --lineage review-consent-fixture --consent granted"
+      "invocation": "gentle-claude review start --contract gentle-ai.review-integration/v2 --cwd /repo --target sha256:04c970c2b0f7c128751ed2b0f7e672a2fe26dc267f018bf10e612096d19cfa04 --target-evidence v1:current-changes:workspace:3e21a205dd9b55021aeae87965092623807e455f:556e838994d4e5669ffafda7b72226598bc38297:sha256:6948093c3d74e17ece6b63c4706f09a65e5e8251a4ec14b530430ac31f1aa98e --projection workspace --agent claude-code --lineage review-consent-fixture --consent granted"
     },
     {
       "answer": "granted-session",
       "label": "Review and don't ask again this session",
       "effect": "Reviews this change and does not ask again in this Claude Code session for this repository; it neither approves results nor authorizes delivery.",
-      "invocation": "gentle-ai review start --contract gentle-ai.review-integration/v2 --cwd /repo --target sha256:04c970c2b0f7c128751ed2b0f7e672a2fe26dc267f018bf10e612096d19cfa04 --target-evidence v1:current-changes:workspace:3e21a205dd9b55021aeae87965092623807e455f:556e838994d4e5669ffafda7b72226598bc38297:sha256:6948093c3d74e17ece6b63c4706f09a65e5e8251a4ec14b530430ac31f1aa98e --projection workspace --agent claude-code --lineage review-consent-fixture --consent granted-session"
+      "invocation": "gentle-claude review start --contract gentle-ai.review-integration/v2 --cwd /repo --target sha256:04c970c2b0f7c128751ed2b0f7e672a2fe26dc267f018bf10e612096d19cfa04 --target-evidence v1:current-changes:workspace:3e21a205dd9b55021aeae87965092623807e455f:556e838994d4e5669ffafda7b72226598bc38297:sha256:6948093c3d74e17ece6b63c4706f09a65e5e8251a4ec14b530430ac31f1aa98e --projection workspace --agent claude-code --lineage review-consent-fixture --consent granted-session"
     },
     {
       "answer": "declined",
       "label": "Skip this time",
       "effect": "Skips only this change; no review record is created, and future reviews stay enabled.",
-      "invocation": "gentle-ai review start --contract gentle-ai.review-integration/v2 --cwd /repo --target sha256:04c970c2b0f7c128751ed2b0f7e672a2fe26dc267f018bf10e612096d19cfa04 --target-evidence v1:current-changes:workspace:3e21a205dd9b55021aeae87965092623807e455f:556e838994d4e5669ffafda7b72226598bc38297:sha256:6948093c3d74e17ece6b63c4706f09a65e5e8251a4ec14b530430ac31f1aa98e --projection workspace --agent claude-code --lineage review-consent-fixture --consent declined"
+      "invocation": "gentle-claude review start --contract gentle-ai.review-integration/v2 --cwd /repo --target sha256:04c970c2b0f7c128751ed2b0f7e672a2fe26dc267f018bf10e612096d19cfa04 --target-evidence v1:current-changes:workspace:3e21a205dd9b55021aeae87965092623807e455f:556e838994d4e5669ffafda7b72226598bc38297:sha256:6948093c3d74e17ece6b63c4706f09a65e5e8251a4ec14b530430ac31f1aa98e --projection workspace --agent claude-code --lineage review-consent-fixture --consent declined"
     }
   ],
   "off_path": {
-    "note": "To turn reviews off for good, run 'gentle-ai review mode disable'.",
-    "command": "gentle-ai review mode disable"
+    "note": "To turn reviews off for good, run 'gentle-claude review mode disable'.",
+    "command": "gentle-claude review mode disable"
   }
 }

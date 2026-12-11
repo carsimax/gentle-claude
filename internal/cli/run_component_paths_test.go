@@ -69,7 +69,7 @@ func TestNativeReviewPreservedAction(t *testing.T) {
 				"Keeping it unchanged is valid",
 				"back up this file and verify the backup",
 				"remove only this warned file",
-				"rerun your existing gentle-ai install or gentle-ai sync command",
+				"rerun your existing gentle-claude install or gentle-claude sync command",
 				"same runtime, scope, and model choices",
 				"Gentle AI will not adopt or delete it automatically",
 			} {
