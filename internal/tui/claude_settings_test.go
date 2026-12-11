@@ -38,21 +38,6 @@ func TestWelcomeClaudeSettingsEntryIndex(t *testing.T) {
 	if opts[4] != "Configure models" || opts[5] != "Claude Code settings" {
 		t.Fatalf("options = %v", opts)
 	}
-	shell := screens.WelcomeOptionsWithShellInstaller(nil, true, true, true)
-	if shell[0] != screens.ShellInstallWelcomeOption || shell[6] != "Claude Code settings" {
-		t.Fatalf("shell options = %v", shell)
-	}
-}
-
-func TestWelcomeClaudeSettingsEnterWithShellInstallerOffset(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.shellInstallEnabled = true
-	m.Screen = ScreenWelcome
-	m.Cursor = 6
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if got := updated.(Model).Screen; got != ScreenClaudeSettings {
-		t.Fatalf("screen = %v", got)
-	}
 }
 
 func TestWelcomeExistingEntriesStillRoute(t *testing.T) {

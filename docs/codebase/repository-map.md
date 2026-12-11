@@ -40,7 +40,7 @@ Use this page when you know what you need to change but not where it belongs.
 |---|---|---|
 | Add a supported agent | `internal/model/types.go`, `internal/catalog/agents.go` | `internal/agents/<agent>/`, `docs/agents.md` |
 | Change Engram setup | `internal/components/engram/` | `docs/engram.md`, `internal/assets/*/engram-*` |
-| Change OpenCode background-subagent guidance | `internal/components/agentguidance/` | `docs/opencode-profiles.md`, `internal/cli/opencode_background_test.go` |
+| Change OpenCode background-subagent guidance | `internal/components/agentguidance/` | `internal/cli/opencode_background_test.go` |
 | Change CLI flags | `internal/cli/` | `docs/usage.md`, app dispatch tests |
 | Change TUI flow | `internal/tui/model.go`, `internal/tui/router.go` | `internal/tui/screens/` |
 | Change install ordering | `internal/planner/`, `internal/pipeline/` | component tests and dry-run output |
