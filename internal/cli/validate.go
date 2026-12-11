@@ -55,9 +55,6 @@ func NormalizeInstallFlags(flags InstallFlags, detection system.DetectionResult)
 	if err != nil {
 		return InstallInput{}, err
 	}
-	if len(flags.Components) == 0 && strings.TrimSpace(flags.Preset) == "" && isPiOnlyAgents(selection.Agents) {
-		components = piOnlyComponents()
-	}
 
 	selection.Components = components
 
@@ -259,62 +256,10 @@ func componentsForPreset(preset model.PresetID, persona model.PersonaID) []model
 	return model.ComponentsForPreset(preset, persona)
 }
 
+// defaultAgentsFromDetection returns the agents an install or sync targets
+// when none is named. Claude Code is the only supported agent.
 func defaultAgentsFromDetection(detection system.DetectionResult) []model.AgentID {
-	agents := []model.AgentID{}
-	for _, state := range detection.Configs {
-		if !state.Exists {
-			continue
-		}
-
-		switch strings.TrimSpace(state.Agent) {
-		case string(model.AgentClaudeCode):
-			agents = append(agents, model.AgentClaudeCode)
-		case string(model.AgentOpenCode):
-			agents = append(agents, model.AgentOpenCode)
-		case string(model.AgentKilocode):
-			agents = append(agents, model.AgentKilocode)
-		case string(model.AgentGeminiCLI):
-			agents = append(agents, model.AgentGeminiCLI)
-		case string(model.AgentCursor):
-			agents = append(agents, model.AgentCursor)
-		case string(model.AgentVSCodeCopilot):
-			agents = append(agents, model.AgentVSCodeCopilot)
-		case string(model.AgentGitHubCopilotCLI):
-			agents = append(agents, model.AgentGitHubCopilotCLI)
-		case string(model.AgentCodex):
-			agents = append(agents, model.AgentCodex)
-		case string(model.AgentAntigravity):
-			agents = append(agents, model.AgentAntigravity)
-		case string(model.AgentWindsurf):
-			agents = append(agents, model.AgentWindsurf)
-		case string(model.AgentKimi):
-			agents = append(agents, model.AgentKimi)
-		case string(model.AgentQwenCode):
-			agents = append(agents, model.AgentQwenCode)
-		case string(model.AgentKiroIDE):
-			agents = append(agents, model.AgentKiroIDE)
-		case string(model.AgentOpenClaw):
-			agents = append(agents, model.AgentOpenClaw)
-		case string(model.AgentPi):
-			agents = append(agents, model.AgentPi)
-		case string(model.AgentTrae):
-			agents = append(agents, model.AgentTrae)
-		case string(model.AgentHermes):
-			agents = append(agents, model.AgentHermes)
-		}
-	}
-
-	if len(agents) > 0 {
-		return agents
-	}
-
-	catalogAgents := catalog.AllAgents()
-	agents = make([]model.AgentID, 0, len(catalogAgents))
-	for _, agent := range catalogAgents {
-		agents = append(agents, agent.ID)
-	}
-
-	return agents
+	return []model.AgentID{model.AgentClaudeCode}
 }
 
 // asAgentIDs converts raw --agent/--agents flag values into model.AgentID,
@@ -345,14 +290,6 @@ func asAgentIDs(values []string) ([]model.AgentID, error) {
 	}
 
 	return agents, nil
-}
-
-func isPiOnlyAgents(agents []model.AgentID) bool {
-	return len(agents) == 1 && agents[0] == model.AgentPi
-}
-
-func piOnlyComponents() []model.ComponentID {
-	return []model.ComponentID{model.ComponentEngram, model.ComponentPersona}
 }
 
 func unique[T comparable](items []T) []T {

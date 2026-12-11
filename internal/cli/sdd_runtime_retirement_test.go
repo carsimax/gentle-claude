@@ -11,7 +11,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 const (
@@ -172,63 +171,6 @@ func TestSyncRollbackRestoresRetiredCodexAndKimiFiles(t *testing.T) {
 				t.Errorf("rollback did not restore %s byte for byte: %v", path, err)
 			}
 		}
-	}
-}
-
-// Workspace sync never delivers routing guidance to Claude Code or Codex,
-// so the v3.7.0 SDD block in their project prompt files is retired there,
-// and nothing at home is touched.
-func TestRunSyncWorkspaceRetiresSDDBlockFromProjectPrompts(t *testing.T) {
-	home := t.TempDir()
-	setSyncTestHome(t, home)
-	t.Cleanup(codex.SetRuntimeVersionCommandForTest("", exec.ErrNotFound))
-	workspace := t.TempDir()
-	mustWriteFile(t, filepath.Join(workspace, ".git", "HEAD"), []byte("ref: refs/heads/main\n"))
-	block := "<!-- gentle-ai:sdd-orchestrator -->\n## SDD Orchestrator\n<!-- /gentle-ai:sdd-orchestrator -->\n"
-	prompts := map[string]string{
-		filepath.Join(workspace, ".claude", "CLAUDE.md"): "# Project rules\n",
-		filepath.Join(workspace, ".codex", "AGENTS.md"):  "# Codex project rules\n",
-	}
-	for path, user := range prompts {
-		mustWriteFile(t, path, []byte(user+"\n"+block))
-	}
-	homePrompt := filepath.Join(home, ".claude", "CLAUDE.md")
-	mustWriteFile(t, homePrompt, []byte(block))
-	t.Chdir(workspace)
-
-	agents := string(model.AgentClaudeCode) + "," + string(model.AgentCodex)
-	result, err := RunSync([]string{"--agents", agents, "--scope", "workspace"})
-	if err != nil {
-		t.Fatalf("workspace RunSync() error = %v", err)
-	}
-	for path, user := range prompts {
-		// The persona component also manages its own section here.
-		if got, _ := os.ReadFile(path); !strings.HasPrefix(string(got), user) || strings.Contains(string(got), "sdd-orchestrator") || strings.Contains(string(got), "SDD Orchestrator") {
-			t.Errorf("%s = %q, want %q without the SDD block", path, got, user)
-		}
-		if !slices.Contains(result.ChangedFiles, path) {
-			t.Errorf("workspace sync did not report %s", path)
-		}
-	}
-	if got, _ := os.ReadFile(homePrompt); string(got) != block {
-		t.Errorf("workspace sync touched the home prompt: %q", got)
-	}
-}
-
-// Install retires the same inventory as sync.
-func TestRunInstallRetiresKimiSDDModule(t *testing.T) {
-	home := installTestHome(t)
-	setSyncTestHome(t, home)
-	module := filepath.Join(home, ".kimi", "sdd-orchestrator.md")
-	mustWriteFile(t, module, releasedSDDAsset(t, "v1.21.0", "kimi-sdd-orchestrator.md"))
-	if _, err := RunInstall([]string{"--agent", string(model.AgentKimi), "--component", "skills"}, system.DetectionResult{}); err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-	if _, err := os.Lstat(module); !os.IsNotExist(err) {
-		t.Errorf("install kept the owned Kimi SDD module: %v", err)
-	}
-	if _, ok := backupManifestEntries(t, home)[module]; !ok {
-		t.Error("install snapshot omitted the Kimi SDD module")
 	}
 }
 

@@ -737,14 +737,14 @@ func TestOverBudgetCorrectionStopCarriesTheReleaseContinuation(t *testing.T) {
 	if err := RunReview([]string{
 		"status", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--lineage", record.State.LineageID, "--next-transition", "--projection", "staged",
-		"--agent", string(model.AgentPi),
+		"--agent", string(model.AgentClaudeCode),
 	}, &status); err != nil {
 		t.Fatalf("status on the over-budget correction failed: %v\n%s", err, status.String())
 	}
 	validatePublishedReviewSchema(t, compileWholeNativeStatusSchema(t, "status-v9.schema.json"), status.Bytes())
 	var legacy bytes.Buffer
 	if err := RunReview([]string{"status", "--contract", "gentle-ai.review-integration/v1", "--cwd", repo,
-		"--lineage", record.State.LineageID, "--next-transition", "--projection", "staged", "--agent", string(model.AgentPi)}, &legacy); err != nil {
+		"--lineage", record.State.LineageID, "--next-transition", "--projection", "staged", "--agent", string(model.AgentClaudeCode)}, &legacy); err != nil {
 		t.Fatal(err)
 	}
 	validatePublishedReviewSchema(t, compileWholePublishedReviewSchema(t, "v1", "status-v2.schema.json"), legacy.Bytes())
@@ -773,7 +773,7 @@ func TestOverBudgetCorrectionStopCarriesTheReleaseContinuation(t *testing.T) {
 	if continuation.Operation != "abandon" {
 		t.Fatalf("continuation operation = %q, want abandon", continuation.Operation)
 	}
-	if continuation.Agent != string(model.AgentPi) {
+	if continuation.Agent != string(model.AgentClaudeCode) {
 		t.Fatalf("continuation agent = %q, want the runtime STATUS was asked for", continuation.Agent)
 	}
 	wantCommand := managedAssetsContinuationExecutable() + " review abandon --cwd " + reviewTransitionShellWord(repo)

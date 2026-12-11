@@ -18,7 +18,7 @@ import (
 func TestSyncNeverWritesOutsideSelectedAgents(t *testing.T) {
 	home := t.TempDir()
 
-	opencodeDir := filepath.Join(home, ".config", "opencode")
+	opencodeDir := filepath.Join(home, ".config", "claude-code")
 	codexPrompt := filepath.Join(home, ".codex", "AGENTS.md")
 	cursorPrompt := filepath.Join(home, ".cursor", "rules", "gentle-ai.mdc")
 
@@ -44,7 +44,7 @@ func TestSyncNeverWritesOutsideSelectedAgents(t *testing.T) {
 	mustWriteFile(t, cursorPrompt, []byte(cursorBefore))
 
 	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{string(model.AgentOpenCode)},
+		InstalledAgents: []string{string(model.AgentClaudeCode)},
 		Persona:         string(model.PersonaNeutral),
 	}); err != nil {
 		t.Fatalf("seed state: %v", err)
@@ -59,7 +59,7 @@ func TestSyncNeverWritesOutsideSelectedAgents(t *testing.T) {
 	}
 
 	result, err := RunSyncWithSelection(home, model.Selection{
-		Agents:         []model.AgentID{model.AgentOpenCode},
+		Agents:         []model.AgentID{model.AgentClaudeCode},
 		CommunityTools: []model.CommunityToolID{model.CommunityToolCodeGraph},
 		Persona:        model.PersonaNeutral,
 	})

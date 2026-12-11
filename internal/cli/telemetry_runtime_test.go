@@ -38,7 +38,7 @@ func TestTelemetryRuntimeStdinDeadline(t *testing.T) {
 		runtimeStdinTimeout = old
 		runtimeHookStdinTimeout = oldHook
 	})
-	for _, route := range []string{"send", "opencode", "codex"} {
+	for _, route := range []string{"send"} {
 		t.Run(route, func(t *testing.T) {
 			home := runtimeCLIHome(t)
 			before := runtimeCLIDisk(t, home)
@@ -63,7 +63,7 @@ func TestTelemetryRuntimeStdinDeadline(t *testing.T) {
 			close(release)
 			<-finished
 			<-done
-			if runErr != nil || (route == "codex" && out.Len() != 0) || (route != "codex" && !strings.Contains(out.String(), `"discarded"`)) {
+			if runErr != nil || !strings.Contains(out.String(), `"discarded"`) {
 				t.Fatal("unexpected timeout decision", out.String(), runErr)
 			}
 			if !reflect.DeepEqual(before, runtimeCLIDisk(t, home)) {
@@ -80,9 +80,7 @@ func TestRuntimeStdinBudgetsByVerb(t *testing.T) {
 		wantJSON bool
 	}{
 		{"send", 500 * time.Millisecond, false},
-		{"opencode", 500 * time.Millisecond, false},
 		{"claude", 3 * time.Second, true},
-		{"codex", 3 * time.Second, true},
 	} {
 		t.Run(tt.verb, func(t *testing.T) {
 			got, gotJSON := runtimeStdinConfig(tt.verb)
@@ -94,7 +92,7 @@ func TestRuntimeStdinBudgetsByVerb(t *testing.T) {
 }
 
 func TestRuntimeHookStdinCompletesWithoutEOF(t *testing.T) {
-	for _, verb := range []string{"claude", "codex"} {
+	for _, verb := range []string{"claude"} {
 		t.Run(verb, func(t *testing.T) {
 			r, w := io.Pipe()
 			defer r.Close()
@@ -131,7 +129,7 @@ func TestRuntimeHookStdinAcceptsDelayedPayloadWithinHookBudget(t *testing.T) {
 		runtimeStdinTimeout = old
 		runtimeHookStdinTimeout = oldHook
 	})
-	for _, verb := range []string{"claude", "codex"} {
+	for _, verb := range []string{"claude"} {
 		t.Run(verb, func(t *testing.T) {
 			r, w := io.Pipe()
 			defer r.Close()
@@ -185,7 +183,7 @@ func TestRuntimeHookStdinTimeoutAndBounds(t *testing.T) {
 }
 
 func TestRuntimeDirectStdinStillRequiresEOF(t *testing.T) {
-	for _, verb := range []string{"send", "opencode"} {
+	for _, verb := range []string{"send"} {
 		t.Run(verb, func(t *testing.T) {
 			r, w := io.Pipe()
 			defer r.Close()
@@ -216,7 +214,7 @@ func (r runtimeSignalInput) Read(p []byte) (int, error) {
 }
 
 func TestTelemetryRuntimePolicyRevokedDuringStdin(t *testing.T) {
-	for _, route := range []string{"send", "opencode", "codex"} {
+	for _, route := range []string{"send"} {
 		t.Run(route, func(t *testing.T) {
 			home := runtimeCLIHome(t)
 			runtimeCLINoRequest(t, "revoked input sent HTTP")
@@ -236,15 +234,12 @@ func TestTelemetryRuntimePolicyRevokedDuringStdin(t *testing.T) {
 			}
 			revoked := runtimeCLIDisk(t, home)
 			body := string(runtimeCLIFixture())
-			if route == "opencode" {
-				body = completedOpenCodeEnvelope
-			}
 			if _, err := io.WriteString(w, body); err != nil {
 				t.Fatal(err)
 			}
 			_ = w.Close()
 			<-done
-			if runErr != nil || (route == "codex" && out.Len() != 0) || (route != "codex" && !strings.Contains(out.String(), `"disabled"`)) {
+			if runErr != nil || !strings.Contains(out.String(), `"disabled"`) {
 				t.Fatal("policy revocation ignored", out.String(), runErr)
 			}
 			if !reflect.DeepEqual(revoked, runtimeCLIDisk(t, home)) {
@@ -260,7 +255,7 @@ func TestTelemetryRuntimeDirectSendDisabled(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", home)
 	t.Setenv("DO_NOT_TRACK", "1")
 	var out bytes.Buffer
-	if err := runTelemetryRuntimeInput([]string{"send", "--json"}, &out, noOpenCodeRead{t}); err != nil {
+	if err := runTelemetryRuntimeInput([]string{"send", "--json"}, &out, noRead{t}); err != nil {
 		t.Fatalf("direct send command unavailable: %v", err)
 	}
 	if !strings.Contains(out.String(), `"disabled"`) {
@@ -336,7 +331,7 @@ func runtimeCLINoRequest(t *testing.T, message string) {
 	t.Helper()
 	old := runtimeHTTPClient
 	runtimeHTTPClient = func() *http.Client {
-		return &http.Client{Transport: codexCLIRoundTrip(func(*http.Request) (*http.Response, error) {
+		return &http.Client{Transport: runtimeRoundTrip(func(*http.Request) (*http.Response, error) {
 			t.Error(message)
 			return nil, errors.New("unexpected request")
 		})}
@@ -387,7 +382,7 @@ func TestTelemetryRuntimeRemovedRoutes(t *testing.T) {
 	t.Setenv("DO_NOT_TRACK", "1")
 	for _, args := range [][]string{{"ingest", "--json"}, {"flush", "--json"}, {"capabilities", "--json"}, {"send"}, {"send", "--json", "PRIVATE_PATH"}, {"PRIVATE_COMMAND", "--json"}} {
 		var out bytes.Buffer
-		err := runTelemetryRuntimeInput(args, &out, noOpenCodeRead{t})
+		err := runTelemetryRuntimeInput(args, &out, noRead{t})
 		if err == nil || strings.Contains(err.Error(), "PRIVATE") || out.Len() != 0 {
 			t.Fatal("invalid route exposed or admitted")
 		}
@@ -395,4 +390,10 @@ func TestTelemetryRuntimeRemovedRoutes(t *testing.T) {
 	if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
 		t.Fatal("removed route wrote artifacts")
 	}
+}
+
+type runtimeRoundTrip func(*http.Request) (*http.Response, error)
+
+func (f runtimeRoundTrip) RoundTrip(request *http.Request) (*http.Response, error) {
+	return f(request)
 }

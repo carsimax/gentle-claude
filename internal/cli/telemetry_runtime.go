@@ -14,8 +14,8 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
 )
 
-// Tests inject transport and stdin deadlines. Direct send/OpenCode input keeps
-// its 500 ms EOF budget. Hook runtimes allow 3 seconds for delayed hook delivery
+// Tests inject transport and stdin deadlines. Direct send input keeps
+// its 500 ms EOF budget. The Claude hook runtime allows 3 seconds for delayed hook delivery
 // but return as soon as one complete JSON value arrives; the sender's separate
 // 3-second HTTP budget starts afterward.
 var runtimeHTTPClient = func() *http.Client { return nil }
@@ -23,7 +23,7 @@ var runtimeStdinTimeout = 500 * time.Millisecond
 var runtimeHookStdinTimeout = 3 * time.Second
 
 func runtimeStdinConfig(verb string) (time.Duration, bool) {
-	if verb == "claude" || verb == "codex" {
+	if verb == "claude" {
 		return runtimeHookStdinTimeout, true
 	}
 	return runtimeStdinTimeout, false
@@ -74,8 +74,8 @@ func runTelemetryRuntime(args []string, stdout io.Writer) error {
 }
 
 func runTelemetryRuntimeInput(args []string, stdout io.Writer, input io.Reader) error {
-	if len(args) != 2 || (args[0] != "send" && args[0] != "opencode" && args[0] != "claude" && args[0] != "codex") || args[1] != "--json" {
-		return errors.New("usage: gentle-ai telemetry runtime <send|opencode|claude|codex> --json (bounded aggregate or hook on stdin)")
+	if len(args) != 2 || (args[0] != "send" && args[0] != "claude") || args[1] != "--json" {
+		return errors.New("usage: gentle-ai telemetry runtime <send|claude> --json (bounded aggregate or hook on stdin)")
 	}
 	decision := "disabled"
 	if telemetry.Decide(os.Getenv, telemetry.State{Enabled: true}).Enabled {
@@ -93,23 +93,14 @@ func runTelemetryRuntimeInput(args []string, stdout io.Writer, input io.Reader) 
 				cancel()
 				decision = "discarded"
 				if ok {
-					if args[0] == "opencode" {
-						decision = telemetryruntime.SendOpenCode(context.Background(), home, os.Getenv, bytes.NewReader(data), runtimeHTTPClient())
-					} else if args[0] == "claude" {
+					if args[0] == "claude" {
 						decision = telemetryruntime.SendClaude(context.Background(), home, os.Getenv, bytes.NewReader(data), runtimeHTTPClient())
-					} else if args[0] == "codex" {
-						decision = telemetryruntime.SendCodex(context.Background(), home, os.Getenv, bytes.NewReader(data), runtimeHTTPClient())
 					} else {
 						decision = telemetry.SendRuntime(context.Background(), home, os.Getenv, bytes.NewReader(data), runtimeHTTPClient())
 					}
 				}
 			}
 		}
-	}
-	// Codex validates JSON-looking hook stdout as hook output even for async
-	// commands. Runtime telemetry has no Codex hook response, so stay silent.
-	if args[0] == "codex" {
-		return nil
 	}
 	return encodeReviewJSON(stdout, struct {
 		Schema   string `json:"schema"`

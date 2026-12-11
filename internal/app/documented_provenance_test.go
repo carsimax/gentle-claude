@@ -10,7 +10,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
 )
 
 // Provenance rule (#2524, root 4 of #2440): a runtime's rendered surface must
@@ -122,7 +121,7 @@ func TestRenderedSurfaceNamesOnlyItsOwnRuntime(t *testing.T) {
 	// runtime, and reject cross-binding or unextractable bindings there too.
 	for _, agent := range catalog.AllAgents() {
 		id := agent.ID
-		if !reviewerprovider.RegisteredRuntime(id) && id != model.AgentPi {
+		if id != model.AgentClaudeCode {
 			continue
 		}
 		t.Run(string(id), func(t *testing.T) {
@@ -145,11 +144,7 @@ func TestRenderedSurfaceNamesOnlyItsOwnRuntime(t *testing.T) {
 			if raw := len(rawAgentBindingRegexp.FindAllString(content, -1)); raw != found {
 				t.Errorf("review contract carries %d --agent bindings but only %d are extractable invocations", raw, found)
 			}
-			if id == model.AgentPi {
-				if found != 0 {
-					t.Errorf("Pi uses facade operations, not --agent CLI bindings; found %d", found)
-				}
-			} else if found == 0 {
+			if found == 0 {
 				t.Fatal("rendered review contract contains no bound --agent invocation")
 			}
 			verified += found

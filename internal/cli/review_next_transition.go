@@ -1,12 +1,9 @@
 package cli
 
 import (
-	"context"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -359,15 +356,11 @@ func resolveReviewNextTransition(status ReviewTargetStatusResult, selectedLenses
 		if artifactErr != nil {
 			return reviewStopTransition("captured_artifacts_unverifiable")
 		}
-		openCodeBinding, err := reviewOpenCodeTransitionBinding(status.repositoryRoot, captureBinding, input.RuntimeAgent)
-		if err != nil {
-			return reviewStopTransition("captured_artifacts_unverifiable")
-		}
 		if len(artifacts) != len(selectedLenses) {
-			return reviewMissingCaptureTransition(openCodeBinding, selectedLenses, artifacts, input.CaptureContext, input.UnachievableLensAttempts, input.RuntimeAgent)
+			return reviewMissingCaptureTransition(captureBinding, selectedLenses, artifacts, input.CaptureContext, input.UnachievableLensAttempts, input.RuntimeAgent)
 		}
 		if input.ProviderRole == reviewerprovider.RoleRefuter {
-			return reviewProviderRoleTransition("provider_refuter_required", openCodeBinding, input.ProviderRole, input.RuntimeAgent, nil)
+			return reviewProviderRoleTransition("provider_refuter_required", captureBinding, input.ProviderRole, input.RuntimeAgent, nil)
 		}
 		return reviewStopTransition("manual_intervention_required")
 	case reviewtransaction.StateCorrectionRequired:
@@ -389,11 +382,7 @@ func resolveReviewNextTransition(status ReviewTargetStatusResult, selectedLenses
 				if input.CapturedProviderTargetedValidatorInconclusive {
 					reason = reviewInconclusiveTargetedValidationReason
 				}
-				openCodeBinding, err := reviewOpenCodeTransitionBinding(status.repositoryRoot, validationBinding, input.RuntimeAgent)
-				if err != nil {
-					return reviewStopTransition("captured_artifacts_unverifiable")
-				}
-				return reviewProviderRoleTransition(reason, openCodeBinding, input.ProviderRole, input.RuntimeAgent, input.ValidationRequest)
+				return reviewProviderRoleTransition(reason, validationBinding, input.ProviderRole, input.RuntimeAgent, input.ValidationRequest)
 			}
 			if input.CapturedProviderTargetedValidatorInconclusive || input.CapturedProviderTargetedValidator {
 				return reviewStopTransition("manual_intervention_required")
@@ -476,35 +465,14 @@ func reviewProviderRoleInputName(role reviewProviderRole) string {
 }
 
 func reviewProviderRoleTransition(reason string, binding ReviewTransitionBinding, role reviewProviderRole, runtime model.AgentID, validation *reviewtransaction.TargetedValidationRequest) ReviewNextTransition {
-	switch {
-	case reviewProviderHostRelayMaterializeRuntime(runtime):
-		// The pi host relay never receives a Go-owned spawn (#4611): it
-		// materializes the opaque prompt itself and submits its own
-		// reviewer's raw result back through the submission descriptor.
-		input, err := reviewProviderRoleMaterializeSubmissionInput(binding, role, runtime, validation)
-		if err != nil {
-			return reviewStopTransition("captured_artifacts_unverifiable")
-		}
-		return reviewCollectTransition(reason, input)
-	case reviewProviderCaptureRuntime(runtime):
-		input, err := reviewProviderCompiledRoleExecuteInput(binding, role, runtime, validation)
-		if err != nil {
-			return reviewStopTransition("captured_artifacts_unverifiable")
-		}
-		return reviewCollectTransition(reason, input)
+	if !reviewProviderCaptureRuntime(runtime) {
+		return reviewStopTransition("captured_artifacts_unverifiable")
 	}
-	task, err := newReviewProviderTask(role, binding)
+	input, err := reviewProviderCompiledRoleExecuteInput(binding, role, runtime, validation)
 	if err != nil {
 		return reviewStopTransition("captured_artifacts_unverifiable")
 	}
-	return reviewCollectTransition(reason, ReviewTransitionInput{
-		Name: reviewProviderRoleInputName(role), Schema: reviewProviderRoleTaskSchema(role), CaptureOperation: "external.run_provider_role",
-		Arguments: append(reviewBindingArguments(binding),
-			reviewRepositoryContextArguments(binding)[0],
-			ReviewTransitionArgument{Name: "agent", Value: string(model.AgentOpenCode)},
-			ReviewTransitionArgument{Name: "role", Value: string(role)}),
-		ProviderTask: &task,
-	})
+	return reviewCollectTransition(reason, input)
 }
 
 // reviewCaptureRefuterCaptureOperation and its validation twin name the two
@@ -567,45 +535,6 @@ func reviewProviderCompiledRoleExecuteInput(binding ReviewTransitionBinding, rol
 	return input, nil
 }
 
-// reviewProviderRoleMaterializeSubmissionInput renders the one pi host-relay
-// collection input for a Go-issued non-lens provider role, mirroring
-// reviewCaptureInput's host-relay lens shape exactly: the materialize
-// arguments are only the prelude that prints the Go-materialized opaque role
-// prompt, and the submission descriptor -- the same binding tokens with the
-// raw provider result substituted into --input -- is what actually advances
-// authority. Go never spawns a process for this role (#4611): the host
-// materializes, runs its own reviewer out of process, and submits the raw
-// bytes back through --input, admitted by the same raw admitters --execute
-// used to feed.
-func reviewProviderRoleMaterializeSubmissionInput(binding ReviewTransitionBinding, role reviewProviderRole, runtime model.AgentID, validation *reviewtransaction.TargetedValidationRequest) (ReviewTransitionInput, error) {
-	arguments, input, err := reviewProviderRoleBindingArguments(binding, role, validation)
-	if err != nil {
-		return ReviewTransitionInput{}, err
-	}
-	// The submission repeats every binding token INCLUDING --agent -- the raw
-	// verdict is only admissible from the identified host-relay runtime -- and
-	// drops only the read-only --materialize prelude selector.
-	tokens := make([]string, 0, len(arguments)+2)
-	for _, argument := range arguments {
-		tokens = append(tokens, reviewTransitionArgumentToken(argument))
-	}
-	tokens = append(tokens,
-		reviewTransitionArgumentToken(ReviewTransitionArgument{Name: "agent", Value: string(runtime)}),
-		"--input="+reviewSubmissionValuePlaceholder)
-	verb, _ := reviewNativeCaptureVerb(input.CaptureOperation)
-	input.Submission = &ReviewTransitionSubmission{
-		OperationToken: verb, ArgumentTokens: tokens,
-		Value: &ReviewTransitionSubmissionValue{
-			Slot: input.Name, Domain: "artifact_path_or_stdin", Schema: input.Schema,
-			SubstitutionLocation: len(tokens) - 1,
-		},
-	}
-	input.Arguments = append(arguments,
-		ReviewTransitionArgument{Name: "agent", Value: string(runtime)},
-		ReviewTransitionArgument{Name: "materialize", Value: "true"})
-	return input, nil
-}
-
 // reviewRootActionForTransition keeps the envelope's root `action` in
 // agreement with `next_transition`: a stop that still mandates a collect or
 // an execute is not a stop (#3928). Every other action is left as native
@@ -627,7 +556,7 @@ func reviewRootActionForTransition(action reviewtransaction.TargetStatusAction, 
 
 func reviewMissingCaptureTransition(binding ReviewTransitionBinding, selectedLenses []string, artifacts []ReviewTransitionArtifact, context *reviewCaptureContext, unachievable []reviewtransaction.CompactUnachievableLensAttempt, runtime ...model.AgentID) ReviewNextTransition {
 	providerRuntime := model.AgentID("")
-	if len(runtime) > 0 && (runtime[0] == model.AgentOpenCode || reviewProviderCaptureRuntime(runtime[0]) || reviewProviderHostRelayMaterializeRuntime(runtime[0])) {
+	if len(runtime) > 0 && reviewProviderCaptureRuntime(runtime[0]) {
 		providerRuntime = runtime[0]
 	}
 	captured := make(map[int]bool, len(artifacts))
@@ -658,13 +587,6 @@ func reviewMissingCaptureTransition(binding ReviewTransitionBinding, selectedLen
 	for order, lens := range selectedLenses {
 		if !captured[order] {
 			capture := reviewCaptureInput(binding, lens, order, context, providerRuntime)
-			if providerRuntime == model.AgentOpenCode {
-				task, err := newReviewLensProviderTask(capture.Arguments, capture.ArtifactSubject)
-				if err != nil {
-					return reviewStopTransition("captured_artifacts_unverifiable")
-				}
-				capture.ProviderTask = &task
-			}
 			inputs = append(inputs, capture)
 		}
 	}
@@ -780,67 +702,9 @@ func reviewCaptureInput(binding ReviewTransitionBinding, lens string, order int,
 		switch {
 		case reviewProviderCaptureRuntime(runtime[0]):
 			input.Arguments = append(input.Arguments, ReviewTransitionArgument{Name: "agent", Value: string(runtime[0])})
-		case reviewProviderHostRelayMaterializeRuntime(runtime[0]):
-			// The Pi host relay learns the whole flow from this one input: the
-			// materialize arguments are only the prelude that prints the
-			// Go-issued opaque prompt bytes for its fresh locked-down reviewer
-			// subprocess, and the submission descriptor -- the same binding and
-			// runtime tokens with the raw result substituted into --input -- is
-			// what actually advances reviewing authority. Keeping the runtime in
-			// the provider-owned submission lets a terminal closure issue its exact
-			// runtime-bound STATUS continuation without host reconstruction.
-			// Snapshot only the binding arguments; runtime and materialize are appended after the submission is complete.
-			bindingArguments := input.Arguments
-			tokens := make([]string, 0, len(bindingArguments)+2)
-			for _, argument := range bindingArguments {
-				tokens = append(tokens, reviewTransitionArgumentToken(argument))
-			}
-			tokens = append(tokens,
-				reviewTransitionArgumentToken(ReviewTransitionArgument{Name: "agent", Value: string(runtime[0])}),
-				"--input="+reviewSubmissionValuePlaceholder,
-			)
-			input.Submission = &ReviewTransitionSubmission{
-				OperationToken: "capture-result", ArgumentTokens: tokens,
-				Value: &ReviewTransitionSubmissionValue{
-					Slot: "reviewer_result", Domain: "artifact_path_or_stdin", Schema: reviewReviewerSchemaID,
-					SubstitutionLocation: len(tokens) - 1,
-				},
-			}
-			input.Arguments = append(input.Arguments,
-				ReviewTransitionArgument{Name: "agent", Value: string(runtime[0])},
-				ReviewTransitionArgument{Name: "materialize", Value: "true"})
 		}
 	}
 	return input
-}
-
-// newReviewLensProviderTask produces the exact opaque Task input OpenCode V1
-// relays. The prompt is the same strict binding line the native transport
-// already admits, but Go now owns its JSON bytes instead of asking the model
-// to rename and serialize STATUS argument rows.
-func newReviewLensProviderTask(arguments []ReviewTransitionArgument, subject *reviewtransaction.ArtifactSubject) (ReviewProviderTask, error) {
-	values, err := reviewTransitionArgumentMap(arguments)
-	if err != nil || subject == nil || len(values) != 7 ||
-		values["lineage"] != subject.LineageID || values["expected-revision"] != subject.AuthorityRevision ||
-		values["target"] != subject.TargetIdentity || values["lens"] != subject.Lens || values["subject-hash"] != subject.SubjectHash ||
-		reviewtransaction.ValidateReviewRepositoryContextHandle(values["repository-context"]) != nil {
-		return ReviewProviderTask{}, errors.New("lens provider task binding is incomplete") // refusal:by-design world-action: only a complete native capture input may issue an OpenCode lens task
-	}
-	order, err := strconv.Atoi(values["order"])
-	if err != nil || order != subject.SelectedOrder {
-		return ReviewProviderTask{}, errors.New("lens provider task selected order is invalid") // refusal:by-design world-action: the opaque task must bind the exact selected slot
-	}
-	payload, err := json.Marshal(reviewLensContextBinding{
-		Lineage: values["lineage"], Target: values["target"], Lens: values["lens"], Order: order,
-		Revision: values["expected-revision"], RepositoryContext: values["repository-context"], SubjectHash: subject.SubjectHash,
-	})
-	if err != nil {
-		return ReviewProviderTask{}, err
-	}
-	return ReviewProviderTask{
-		Agent: values["lens"], Role: string(reviewerprovider.RoleLens),
-		Prompt: reviewLensContextBindingHeader + " " + string(payload),
-	}, nil
 }
 
 type reviewNextTransitionInput struct {
@@ -1278,38 +1142,6 @@ func reviewBindingArguments(binding ReviewTransitionBinding) []ReviewTransitionA
 // before running it again". Both collect the same input through the same
 // capture operation and submission descriptor.
 const reviewInconclusiveTargetedValidationReason = "targeted_validation_inconclusive_recapture_required"
-
-// reviewRepositoryContextKeyUnsafeReason classifies an OpenCode-driven STATUS
-// that cannot seal its reviewer Task because this user's private sealing key
-// is unusable. It is an environment fault that wrote nothing, and its exit is
-// repairing the key file, which the cause names.
-var reviewRepositoryContextKeyUnsafeReason = reviewPreflightReason{
-	Code:       "repository_context_key_unsafe",
-	Message:    "This user's private review context key cannot be used, so the OpenCode reviewer Task cannot be sealed; the cause names the key file and its repair.",
-	NextAction: "stop",
-}
-
-// reviewOpenCodeTransitionBinding gives the inputs an OpenCode host collects
-// the sealed rctx3 handle its relay resolves. The relay runs in the host
-// session directory, which names nothing about the review (#5136, #4516), so
-// the handle has to carry its own root. The runtime is the one this STATUS
-// renders for (reviewEffectiveRuntime: the declared --agent, else Pi under its
-// relay handshake, else the lineage's frozen runtime), so
-// a lineage driven by another runtime is reissued in that runtime's format.
-// Every other runtime keeps the unchanged rctx2 digest.
-func reviewOpenCodeTransitionBinding(root string, binding ReviewTransitionBinding, runtime model.AgentID) (ReviewTransitionBinding, error) {
-	if runtime != model.AgentOpenCode || binding.RepositoryContext == "" {
-		return binding, nil
-	}
-	handle, err := reviewtransaction.DeriveOpenCodeReviewRepositoryContextHandle(context.Background(), root, reviewtransaction.ReviewRepositoryContextBinding{
-		LineageID: binding.LineageID, TargetIdentity: binding.TargetIdentity, Revision: binding.Revision,
-	})
-	if err != nil {
-		return ReviewTransitionBinding{}, err
-	}
-	binding.RepositoryContext = handle
-	return binding, nil
-}
 
 func reviewTransitionBinding(authority *ReviewTargetStatusAuthority, target, repositoryRoot string, repositoryContext ...string) ReviewTransitionBinding {
 	contextHandle := ""

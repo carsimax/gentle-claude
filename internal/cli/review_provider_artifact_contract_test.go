@@ -280,8 +280,7 @@ func TestReviewProviderArtifactConformanceSchemasArePinned(t *testing.T) {
 		// repository-context row, so a foreign process cwd fails closed.
 		// issues #5136/#4516: the repository-context row also admits the
 		// sealed rctx3 shape OpenCode hosts receive.
-		"schemas/transition-execution.schema.json":   "fcddf353a243d0e6d6553742e8c180c71a110465d9676f74b149f26b9e3cffd8",
-		"schemas/opencode-provider-role.schema.json": "c6b9f216f89c044f8e844b55e7200114850cfbc16642bca0677f30a399d8aa9b",
+		"schemas/transition-execution.schema.json": "fcddf353a243d0e6d6553742e8c180c71a110465d9676f74b149f26b9e3cffd8",
 	}
 	for name, expected := range want {
 		payload, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
@@ -355,7 +354,7 @@ func TestManagedAssetsContinuationSchemaRuleIsExercised(t *testing.T) {
 	// --- failure.schema.json, exercised against the real START preflight failure ---
 	var startOutput bytes.Buffer
 	if err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--agent", "opencode", "--consent", "granted",
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--agent", "claude-code", "--consent", "granted",
 	}), &startOutput); err == nil {
 		t.Fatalf("stale managed assets START succeeded: %s", startOutput.String())
 	}
@@ -388,8 +387,8 @@ func TestManagedAssetsContinuationSchemaRuleIsExercised(t *testing.T) {
 		t.Fatal("failure.schema.json accepted a continuation on an unrelated failure code")
 	}
 	for _, command := range []string{
-		"'/tmp/gentle\nai' sync --agent opencode",
-		"\"C:\\\\gentle\r-ai.exe\" sync --agent opencode",
+		"'/tmp/gentle\nai' sync --agent claude-code",
+		"\"C:\\\\gentle\r-ai.exe\" sync --agent claude-code",
 	} {
 		multilineCommand := decodeJSONObjectCopy(t, startOutput.Bytes())
 		multilineContinuation := multilineCommand["continuation"].(map[string]any)
@@ -402,7 +401,7 @@ func TestManagedAssetsContinuationSchemaRuleIsExercised(t *testing.T) {
 	// --- status-v9.schema.json, exercised against the real STATUS stop transition ---
 	var stopOutput bytes.Buffer
 	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "opencode", "--next-transition",
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "claude-code", "--next-transition",
 	}, &stopOutput); err != nil {
 		t.Fatalf("stale managed assets STATUS: %v\n%s", err, stopOutput.String())
 	}
@@ -439,8 +438,8 @@ func TestManagedAssetsContinuationSchemaRuleIsExercised(t *testing.T) {
 		t.Fatal("status-v9.schema.json accepted a continuation attached to an unrelated stop reason code")
 	}
 	for _, command := range []string{
-		"'/tmp/gentle\nai' sync --agent opencode",
-		"\"C:\\\\gentle\r-ai.exe\" sync --agent opencode",
+		"'/tmp/gentle\nai' sync --agent claude-code",
+		"\"C:\\\\gentle\r-ai.exe\" sync --agent claude-code",
 	} {
 		multilineCommand := decodeJSONObjectCopy(t, stopOutput.Bytes())
 		multilineTransition := multilineCommand["next_transition"].(map[string]any)
@@ -587,7 +586,6 @@ func TestReviewProviderArtifactSchemasAreStrictAndBound(t *testing.T) {
 		{name: "repair.schema.json", id: ReviewIntegrationRepairSchemaIDV2},
 		{name: "gate-result.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v2/schemas/gate-result.schema.json"},
 		{name: "last-event-closure.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v2/schemas/last-event-closure.schema.json"},
-		{name: "opencode-provider-role.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v2/schemas/opencode-provider-role.schema.json"},
 	}
 	v2Documents := make(map[string]map[string]any, len(v2Schemas))
 	for _, tt := range v2Schemas {

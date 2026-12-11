@@ -1,5 +1,3 @@
-//go:build !bench_fixture
-
 package app
 
 import "io"

@@ -386,11 +386,23 @@ func requestContextRefuterReview(t *testing.T, lineage string, extra ...string) 
 // the public capture-refuter materialize mode, which writes nothing.
 func materializeRequestContextRefuter(t *testing.T, binding []string) string {
 	t.Helper()
-	var output bytes.Buffer
-	if err := RunReview(append(append([]string{"capture-refuter"}, binding...), "--agent", string(model.AgentPi), "--materialize=true"), &output); err != nil {
-		t.Fatalf("materialize refuter: %v\n%s", err, output.String())
+	var prompt string
+	previous := reviewProviderAdapterFor
+	reviewProviderAdapterFor = func(_ reviewerprovider.Contract, agent model.AgentID) (reviewerprovider.Adapter, error) {
+		return providerTestAdapterFunc(func(_ context.Context, invocation reviewerprovider.Invocation) ([]byte, error) {
+			if prompt == "" {
+				prompt = string(invocation.Prompt())
+			}
+			return nil, errors.New("prompt captured")
+		}), nil
 	}
-	return output.String()
+	defer func() { reviewProviderAdapterFor = previous }()
+	var output bytes.Buffer
+	_ = RunReview(append(append([]string{"capture-refuter"}, binding...), "--agent", string(model.AgentClaudeCode), "--execute=true"), &output)
+	if prompt == "" {
+		t.Fatalf("refuter adapter was never invoked\n%s", output.String())
+	}
+	return prompt
 }
 
 // refuterRequestPreimageHash recomputes the refuter request hash from the
@@ -412,7 +424,6 @@ func refuterRequestPreimageHash(request reviewProviderRefuterRequest) string {
 // corrective retry repeats the same section.
 func TestReviewRefuterPromptCarriesFrozenRequestContext(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	request := writeRequestContextFile(t, requestContextFixture)
 	repo, store, record, binding := requestContextRefuterReview(t, "request-context-refuter", "--request-context", request)
 
@@ -467,7 +478,6 @@ func TestReviewRefuterPromptCarriesFrozenRequestContext(t *testing.T) {
 // reaches its prompt (verify-always-rdd-high S5).
 func TestReviewRefuterPromptExcludesVerifyEvidence(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	request := writeRequestContextFile(t, requestContextVerifyPassFixture)
 	_, _, _, binding := requestContextRefuterReview(t, "request-context-refuter-verify", "--request-context", request)
 
@@ -487,7 +497,6 @@ func TestReviewRefuterPromptExcludesVerifyEvidence(t *testing.T) {
 // request JSON, and result schema, with no request paragraph or section.
 func TestReviewRefuterPromptWithoutRequestContextIsUnchanged(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo, store, record, binding := requestContextRefuterReview(t, "request-context-refuter-absent")
 
 	prompt := materializeRequestContextRefuter(t, binding)

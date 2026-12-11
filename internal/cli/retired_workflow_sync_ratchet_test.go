@@ -1,17 +1,14 @@
 package cli
 
 import (
-	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	opencodeagent "github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 )
 
@@ -20,8 +17,7 @@ import (
 // skills, MCP and runtime configs, and agent YAML at any nesting level (Kimi
 // agent specs included). The home starts empty, so any match was written by
 // Gentle AI itself. Backup snapshots are excluded because they copy prior
-// bytes rather than produce new ones. OpenCode runs against both runtime
-// majors because each writes a different settings shape.
+// bytes rather than produce new ones.
 func TestFreshSyncWritesNoRetiredWorkflowReferences(t *testing.T) {
 	components := []model.ComponentID{}
 	for _, component := range catalog.MVPComponents() {
@@ -31,33 +27,12 @@ func TestFreshSyncWritesNoRetiredWorkflowReferences(t *testing.T) {
 		agent   model.AgentID
 		version string
 	}
-	var cases []syncCase
-	for _, agent := range catalog.AllAgents() {
-		switch agent.ID {
-		case model.AgentConductor:
-			continue // Catalog-only: sync has no target for it.
-		case model.AgentOpenCode:
-			cases = append(cases, syncCase{agent.ID, "1.18.30"}, syncCase{agent.ID, "2.0.23"})
-		default:
-			cases = append(cases, syncCase{agent.ID, "1.18.30"})
-		}
-	}
+	cases := []syncCase{{model.AgentClaudeCode, ""}}
 	for _, tc := range cases {
-		t.Run(string(tc.agent)+"@"+tc.version, func(t *testing.T) {
+		t.Run(string(tc.agent), func(t *testing.T) {
 			home := t.TempDir()
 			setSyncTestHome(t, home)
-			previous := opencode.VersionRunnerOverride
-			t.Cleanup(func() { opencode.VersionRunnerOverride = previous })
-			opencode.VersionRunnerOverride = func(context.Context, opencode.Command) (opencode.CommandOutput, error) {
-				return opencode.CommandOutput{Stdout: []byte(tc.version)}, nil
-			}
 			selected := components
-			if tc.agent == model.AgentOpenCode && strings.HasPrefix(tc.version, "2.") {
-				// V2 refuses managed plugins until its SDK is installed.
-				config := opencodeagent.NewAdapter().GlobalConfigDir(home)
-				writeSDKRangeFile(t, filepath.Join(config, "package.json"), `{"packageManager":"npm@10.8.0"}`)
-				writeSDKRangeFile(t, filepath.Join(config, "node_modules", "@opencode", "plugin", "package.json"), `{"version":"`+tc.version+`"}`)
-			}
 			if err := state.Write(home, state.InstallState{
 				InstalledAgents: []string{string(tc.agent)}, SelectionConfigured: true,
 				Components: selected, Persona: string(model.PersonaGentleman),

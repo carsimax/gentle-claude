@@ -263,8 +263,7 @@ func RunArgs(args []string, stdout io.Writer) error {
 		}
 
 		m := tui.NewModel(result, Version, installedState)
-		m.ExecuteFn = tuiExecuteWithBackground
-		m.ExecuteSDKFn = tuiExecuteWithSDK
+		m.ExecuteFn = tuiExecute
 		m.RestoreFn = tuiRestore
 		m.DeleteBackupFn = func(manifest backup.Manifest) error {
 			return backup.DeleteBackup(manifest)
@@ -626,29 +625,11 @@ func updateCheckError(results []update.UpdateResult) error {
 var appUserHomeDir = os.UserHomeDir
 var appStateWriteReconciled = state.WriteReconciled
 
-func tuiExecuteWithBackground(
+func tuiExecute(
 	selection model.Selection,
 	resolved planner.ResolvedPlan,
 	detection system.DetectionResult,
-	background model.OpenCodeBackgroundIntent,
-	backgroundPersist model.OpenCodeBackgroundIntent,
-	piBackground model.PiBackgroundIntent,
-	piBackgroundPersist model.PiBackgroundIntent,
 	onProgress pipeline.ProgressFunc,
-) pipeline.ExecutionResult {
-	return tuiExecuteWithSDK(selection, resolved, detection, background, backgroundPersist, piBackground, piBackgroundPersist, onProgress, nil)
-}
-
-func tuiExecuteWithSDK(
-	selection model.Selection,
-	resolved planner.ResolvedPlan,
-	detection system.DetectionResult,
-	background model.OpenCodeBackgroundIntent,
-	backgroundPersist model.OpenCodeBackgroundIntent,
-	piBackground model.PiBackgroundIntent,
-	piBackgroundPersist model.PiBackgroundIntent,
-	onProgress pipeline.ProgressFunc,
-	consent *cli.OpenCodeSDKConsent,
 ) pipeline.ExecutionResult {
 	restoreCommandOutput := cli.SetCommandOutputStreaming(false)
 	defer restoreCommandOutput()
@@ -670,7 +651,7 @@ func tuiExecuteWithSDK(
 		selection.ClaudePermissionMode = persisted.ClaudePermissionMode
 	}
 
-	execResult, orchestrator, codexServiceTier := cli.ExecuteTUIInstallRecordingCodexServiceTier(homeDir, selection, resolved, profile, background, piBackground, onProgress, consent)
+	execResult, orchestrator := cli.ExecuteTUIInstall(homeDir, selection, resolved, profile, onProgress)
 	// The TUI settles asynchronously: keep its deduplicated rollback snapshot
 	// until state persistence succeeds or the failure has been compensated.
 	if orchestrator != nil {
@@ -700,9 +681,6 @@ func tuiExecuteWithSDK(
 			installState.AntigravityModelAssignments = model.AntigravityModelTiersToStrings(selection.AntigravityModelAssignments)
 			installState.CodexModelAssignments = codexEffortsToStrings(selection.CodexModelAssignments)
 			installState.CodexOrchestratorAssignment = codexOrchestratorToState(selection.CodexOrchestratorAssignment)
-			if codexServiceTier != nil { // only what engram actually left in config.toml
-				installState.CodexServiceTier = *codexServiceTier
-			}
 			installState.CodexCarrilModelAssignments = selection.CodexCarrilModelAssignments
 			installState.CodexPhaseModelAssignments = selection.CodexPhaseModelAssignments
 			installState.ModelAssignments = modelAssignmentsToState(selection.ModelAssignments)
@@ -710,10 +688,6 @@ func tuiExecuteWithSDK(
 			installState.RecordClaudeOrchestratorMode(selection.ClaudeOrchestratorMode)
 			installState.RecordClaudePermissionMode(selection.ClaudePermissionMode)
 			installState.SetSelection(cli.PersistableSelection(selection))
-			if backgroundPersist != "" {
-				installState.BackgroundIntent = backgroundPersist
-			}
-			installState.RecordPiBackground(piBackgroundPersist)
 			if writeErr := appStateWriteReconciled(homeDir, installState); writeErr != nil {
 				return fmt.Errorf("persist install state: %w", writeErr)
 			}

@@ -19,10 +19,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	opencodeactivation "github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
@@ -420,7 +418,7 @@ func TestRunArgsDispatchesCompactReviewFacadeBeforePlatformValidation(t *testing
 	if err := RunArgs([]string{"review", "--help"}, &output); err != nil {
 		t.Fatalf("RunArgs(review --help) error = %v", err)
 	}
-	if !strings.Contains(output.String(), "review <acknowledge-approved|capture-result|capture-correction-plan|capture-refuter|capture-unachievable|capture-validation|lens-context|capabilities|assess|start|validate|status|repair|invalidate|abandon|recover|reclaim|store-reset|inspect-authority|inspect-candidate|reopen-results|schema|opencode-transport>") {
+	if !strings.Contains(output.String(), "review <acknowledge-approved|capture-result|capture-correction-plan|capture-refuter|capture-unachievable|capture-validation|lens-context|capabilities|assess|start|validate|status|repair|invalidate|abandon|recover|reclaim|store-reset|inspect-authority|inspect-candidate|reopen-results|schema>") {
 		t.Fatalf("compact review help missing:\n%s", output.String())
 	}
 	for _, retired := range []string{"preserve-result", "dispose-result"} {
@@ -557,14 +555,14 @@ func TestTuiSyncTargetAgentsOverridePersistedInstallState(t *testing.T) {
 
 func TestTuiSyncTargetAgentsFallsBackToDiscoveredAgents(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentOpenCode)}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentClaudeCode)}}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
 	got := syncAgentIDs(home, nil)
 
-	if len(got) != 1 || got[0] != model.AgentOpenCode {
-		t.Fatalf("syncAgentIDs(nil) = %v, want [%s]", got, model.AgentOpenCode)
+	if len(got) != 1 || got[0] != model.AgentClaudeCode {
+		t.Fatalf("syncAgentIDs(nil) = %v, want [%s]", got, model.AgentClaudeCode)
 	}
 }
 
@@ -587,7 +585,7 @@ func TestTUIExecutePersistsConfiguredSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, Preset: model.PresetCustom, Components: []model.ComponentID{}, Skills: []model.SkillID{}, StrictTDD: true}
-	result := tuiExecuteWithBackground(selection, planner.ResolvedPlan{}, system.DetectionResult{}, "", "", "", "", nil)
+	result := tuiExecute(selection, planner.ResolvedPlan{}, system.DetectionResult{}, nil)
 	got, err := state.Read(home)
 	if result.Err != nil || err != nil || !got.SelectionConfigured || got.Preset != model.PresetCustom || got.StrictTDD || got.RDDMode != "off" || !slices.Equal(got.InstalledAgents, []string{string(model.AgentClaudeCode)}) || len(got.Components) != 0 || len(got.Skills) != 0 {
 		t.Fatalf("persisted selection = %#v, execute err = %v, read err = %v", got, result.Err, err)
@@ -601,61 +599,7 @@ func TestTUIExecutePersistsConfiguredSelection(t *testing.T) {
 	}
 }
 
-func TestTUIExecuteWithBackgroundPublishesChoiceAndPreservesState(t *testing.T) {
-	home := t.TempDir()
-	setupMockHome(t, home)
-	lastCheck := time.Now().UTC().Add(-time.Hour)
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents:    []string{"claude-code"},
-		ManagedAssetDigest: "existing-writer",
-		LastUpdateCheck:    &lastCheck,
-		PendingSync:        true,
-		RDDMode:            "off",
-		BackgroundIntent:   model.OpenCodeBackgroundOff,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentOpenCode},
-		Components: []model.ComponentID{},
-		Preset:     model.PresetCustom,
-	}
-	result := tuiExecuteWithBackground(selection, planner.ResolvedPlan{}, system.DetectionResult{}, model.OpenCodeBackgroundOn, model.OpenCodeBackgroundOn, "", "", nil)
-	if result.Err != nil {
-		t.Fatalf("tuiExecuteWithBackground() error = %v", result.Err)
-	}
-
-	got, err := state.Read(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.BackgroundIntent != model.OpenCodeBackgroundOn {
-		t.Fatalf("BackgroundIntent = %q, want on", got.BackgroundIntent)
-	}
-	if got.ManagedAssetDigest != "existing-writer" || got.LastUpdateCheck == nil || !got.LastUpdateCheck.Equal(lastCheck) || !got.PendingSync || got.RDDMode != "off" {
-		t.Fatalf("unrelated state was not preserved: %#v", got)
-	}
-}
-
-func TestTUIExecutePiBackgroundChoiceRecordsDefaultOnMarker(t *testing.T) {
-	home := t.TempDir()
-	setupMockHome(t, home)
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"claude-code"}, PiBackgroundIntent: model.PiBackgroundOff}); err != nil {
-		t.Fatal(err)
-	}
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, Components: []model.ComponentID{}, Preset: model.PresetCustom}
-	result := tuiExecuteWithBackground(selection, planner.ResolvedPlan{}, system.DetectionResult{}, model.OpenCodeBackgroundOff, "", model.PiBackgroundOff, model.PiBackgroundOff, nil)
-	if result.Err != nil {
-		t.Fatalf("tuiExecuteWithBackground() error = %v", result.Err)
-	}
-	got, err := state.Read(home)
-	if err != nil || got.PiBackgroundIntent != model.PiBackgroundOff || !got.PiBackgroundDefaultOnApplied {
-		t.Fatalf("persisted pi background = %q/%v, error = %v, want off with the applied flag", got.PiBackgroundIntent, got.PiBackgroundDefaultOnApplied, err)
-	}
-}
-
-func TestTUIExecuteWithBackgroundPreservesConcurrentCLIStateMutation(t *testing.T) {
+func TestTUIExecutePreservesConcurrentCLIStateMutation(t *testing.T) {
 	home := t.TempDir()
 	candidate := buildAppCandidateBinary(t)
 	setupMockHome(t, home)
@@ -664,7 +608,6 @@ func TestTUIExecuteWithBackgroundPreservesConcurrentCLIStateMutation(t *testing.
 	if err := state.Write(home, state.InstallState{
 		RDDMode:           "off",
 		RDDModeRecordedAt: &initialRecordedAt,
-		BackgroundIntent:  model.OpenCodeBackgroundOff,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -683,13 +626,13 @@ func TestTUIExecuteWithBackgroundPreservesConcurrentCLIStateMutation(t *testing.
 	t.Cleanup(func() { appStateWriteReconciled = previousWriteReconciled })
 
 	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentOpenCode},
+		Agents:     []model.AgentID{model.AgentClaudeCode},
 		Components: []model.ComponentID{},
 		Preset:     model.PresetCustom,
 	}
 	resultCh := make(chan pipeline.ExecutionResult, 1)
 	go func() {
-		resultCh <- tuiExecuteWithBackground(selection, planner.ResolvedPlan{}, system.DetectionResult{}, model.OpenCodeBackgroundOn, model.OpenCodeBackgroundOn, "", "", nil)
+		resultCh <- tuiExecute(selection, planner.ResolvedPlan{}, system.DetectionResult{}, nil)
 	}()
 
 	select {
@@ -718,7 +661,7 @@ func TestTUIExecuteWithBackgroundPreservesConcurrentCLIStateMutation(t *testing.
 	select {
 	case result := <-resultCh:
 		if result.Err != nil {
-			t.Fatalf("tuiExecuteWithBackground() error = %v", result.Err)
+			t.Fatalf("tuiExecute() error = %v", result.Err)
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("TUI did not finish final state publication")
@@ -735,7 +678,7 @@ func TestTUIExecuteWithBackgroundPreservesConcurrentCLIStateMutation(t *testing.
 	if err != nil {
 		t.Fatalf("read final install state: %v", err)
 	}
-	if final.RDDMode != "on" || final.RDDModeRecordedAt == nil || !final.RDDModeRecordedAt.After(initialRecordedAt) || final.BackgroundIntent != model.OpenCodeBackgroundOn || !final.SelectionConfigured || final.Preset != model.PresetCustom || !slices.Equal(final.InstalledAgents, []string{string(model.AgentOpenCode)}) {
+	if final.RDDMode != "on" || final.RDDModeRecordedAt == nil || !final.RDDModeRecordedAt.After(initialRecordedAt) || !final.SelectionConfigured || final.Preset != model.PresetCustom || !slices.Equal(final.InstalledAgents, []string{string(model.AgentClaudeCode)}) {
 		t.Fatalf("final install state lost retried CLI review-mode mutation or TUI-owned fields: %#v", final)
 	}
 }
@@ -757,107 +700,6 @@ func buildAppCandidateBinary(t *testing.T) string {
 		t.Fatalf("build candidate binary: %v\n%s", err, output)
 	}
 	return binary
-}
-
-func TestTuiInstallOnThenSyncRefreshesCanonicalAndRefusesTamperedOpenCodeActivation(t *testing.T) {
-	home := t.TempDir()
-	previousUserHomeDir := appUserHomeDir
-	appUserHomeDir = func() (string, error) { return home, nil }
-	t.Cleanup(func() { appUserHomeDir = previousUserHomeDir })
-	binDir := writeFakeOpenCodeRuntime(t)
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, Components: []model.ComponentID{model.ComponentPersona, model.ComponentSDD}, SDDMode: model.SDDModeSingle}
-	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentOpenCode}, OrderedComponents: []model.ComponentID{model.ComponentPersona, model.ComponentSDD}}
-	installResult := tuiExecuteWithBackground(selection, resolved, system.DetectionResult{}, model.OpenCodeBackgroundOn, model.OpenCodeBackgroundOn, "", "", nil)
-	if installResult.Err != nil {
-		t.Fatalf("TUI install error = %v", installResult.Err)
-	}
-
-	// Issue #3209: the managed launcher name is host-dependent.
-	launcher := opencodeactivation.ManagedLauncherPaths(home, runtime.GOOS)[0]
-	before, err := os.ReadFile(launcher)
-	if err != nil {
-		t.Fatalf("ReadFile(launcher): %v", err)
-	}
-	if !strings.Contains(string(before), "OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS") {
-		t.Fatalf("TUI install launcher missing background environment: %s", before)
-	}
-	// Issue #3451: a generated launcher for an older OpenCode target is still
-	// managed and refreshed in place. The old target must stay runnable because
-	// sync probes the runtime through the launcher already on process PATH.
-	resolvedBinDir, err := filepath.EvalSymlinks(binDir)
-	if err != nil {
-		t.Fatalf("EvalSymlinks(OpenCode bin): %v", err)
-	}
-	oldBinDir, err := filepath.EvalSymlinks(writeFakeOpenCodeRuntime(t))
-	if err != nil {
-		t.Fatalf("EvalSymlinks(old OpenCode bin): %v", err)
-	}
-	if !strings.Contains(string(before), resolvedBinDir) {
-		t.Fatalf("TUI install launcher does not target %q: %s", resolvedBinDir, before)
-	}
-	staleTarget := strings.ReplaceAll(string(before), resolvedBinDir, oldBinDir)
-	if err := os.WriteFile(launcher, []byte(staleTarget), 0o755); err != nil {
-		t.Fatalf("WriteFile(stale-target launcher): %v", err)
-	}
-
-	changed, err := tuiSync(home)(nil)
-	if err != nil {
-		t.Fatalf("TUI sync error = %v", err)
-	}
-	after, err := os.ReadFile(launcher)
-	if err != nil {
-		t.Fatalf("ReadFile(refreshed launcher): %v", err)
-	}
-	if string(after) != string(before) || !slices.Contains(changed, launcher) {
-		t.Fatalf("TUI sync launcher/changed files = %q/%v, want refreshed launcher and changed path", after, changed)
-	}
-
-	// A hand-edited launcher is no longer the generated one: sync refuses it
-	// and leaves the user's bytes in place.
-	tampered := strings.Replace(string(before), "=true", "=stale", 1)
-	if err := os.WriteFile(launcher, []byte(tampered), 0o755); err != nil {
-		t.Fatalf("WriteFile(tampered launcher): %v", err)
-	}
-	if _, err := tuiSync(home)(nil); err == nil || !strings.Contains(err.Error(), "user-owned OpenCode launcher collision") {
-		t.Fatalf("TUI sync error = %v, want user-owned launcher refusal", err)
-	}
-	if preserved, err := os.ReadFile(launcher); err != nil || string(preserved) != tampered {
-		t.Fatalf("tampered launcher after refused sync = %q, %v; want preserved", preserved, err)
-	}
-	settingsPath := filepath.Join(home, ".config", "opencode", "opencode.json")
-	settings, err := os.ReadFile(settingsPath)
-	if err != nil {
-		t.Fatalf("ReadFile(OpenCode settings): %v", err)
-	}
-	if !strings.Contains(string(settings), `\u003c!-- gentle-ai:opencode-background-subagents --\u003e`) {
-		t.Fatalf("TUI sync did not preserve OpenCode background policy in SDD settings")
-	}
-	persisted, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read: %v", err)
-	}
-	if persisted.BackgroundIntent != model.OpenCodeBackgroundOn {
-		t.Fatalf("BackgroundIntent = %q, want on after TUI install and sync", persisted.BackgroundIntent)
-	}
-}
-
-func TestDeferredSyncIncludesCodexPermissionsArgs(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentCodex)}}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-	if args := syncArgsForDiscoveredAgents(home); len(args) != 1 || args[0] != "--include-permissions" {
-		t.Fatalf("legacy sync args = %v, want permissions", args)
-	}
-	configured := t.TempDir()
-	if err := state.Write(configured, state.InstallState{InstalledAgents: []string{"codex"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentEngram}}); err != nil {
-		t.Fatal(err)
-	}
-	if args := syncArgsForDiscoveredAgents(configured); len(args) != 0 {
-		t.Fatalf("configured Custom sync args = %v, want none", args)
-	}
 }
 
 func TestTuiSyncPreservesClaudeBalancedPreset(t *testing.T) {
@@ -1809,7 +1651,7 @@ func TestTUIExecuteReturnsStatePersistenceFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	configPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	configPath := filepath.Join(home, ".claude", "settings.json")
 	if _, err := os.ReadFile(configPath); !os.IsNotExist(err) {
 		t.Fatalf("pre-install config read error = %v, want absent", err)
 	}
@@ -1821,20 +1663,14 @@ func TestTUIExecuteReturnsStatePersistenceFailure(t *testing.T) {
 	if err := os.Symlink(target, statePath); err != nil {
 		t.Skipf("state symlink unavailable: %v", err)
 	}
-	binDir := writeFakeOpenCodeRuntime(t)
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, CommunityTools: []model.CommunityToolID{}}
-	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentOpenCode}}
-	result := tuiExecuteWithBackground(selection, resolved, system.DetectionResult{}, model.OpenCodeBackgroundOn, model.OpenCodeBackgroundOn, "", "", nil)
+	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, CommunityTools: []model.CommunityToolID{}}
+	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentClaudeCode}}
+	result := tuiExecute(selection, resolved, system.DetectionResult{}, nil)
 	if result.Err == nil || !strings.Contains(result.Err.Error(), "persist install state") {
 		t.Fatalf("tuiExecute() error = %v, want state persistence failure", result.Err)
 	}
 	if _, readErr := os.ReadFile(configPath); !os.IsNotExist(readErr) {
 		t.Fatalf("config after failed TUI install read error = %v, want absent", readErr)
-	}
-	if _, readErr := os.Stat(filepath.Join(home, ".gentle-ai", "bin", "opencode")); !os.IsNotExist(readErr) {
-		t.Fatalf("launcher after failed TUI install stat error = %v, want absent", readErr)
 	}
 	finalState, readErr := os.ReadFile(target)
 	if readErr != nil {
@@ -1857,21 +1693,15 @@ func TestTUIExecuteRollsBackOnMalformedState(t *testing.T) {
 	if err := os.WriteFile(state.Path(home), malformedState, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	binDir := writeFakeOpenCodeRuntime(t)
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, CommunityTools: []model.CommunityToolID{}}
-	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentOpenCode}}
-	result := tuiExecuteWithBackground(selection, resolved, system.DetectionResult{}, model.OpenCodeBackgroundOn, model.OpenCodeBackgroundOn, "", "", nil)
+	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, CommunityTools: []model.CommunityToolID{}}
+	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentClaudeCode}}
+	result := tuiExecute(selection, resolved, system.DetectionResult{}, nil)
 	if result.Err == nil || !strings.Contains(result.Err.Error(), "read persisted install state") {
 		t.Fatalf("tuiExecute() error = %v, want state read failure", result.Err)
 	}
 
-	if _, err := os.Stat(filepath.Join(home, ".gentle-ai", "bin", "opencode")); !os.IsNotExist(err) {
-		t.Fatalf("launcher after failed TUI install stat error = %v, want absent", err)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".config", "opencode", "opencode.json")); !os.IsNotExist(err) {
-		t.Fatalf("OpenCode settings after failed TUI install stat error = %v, want absent", err)
+	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); !os.IsNotExist(err) {
+		t.Fatalf("Claude settings after failed TUI install stat error = %v, want absent", err)
 	}
 	gotState, err := os.ReadFile(state.Path(home))
 	if err != nil {
@@ -2008,61 +1838,6 @@ func TestLoadPersistedAssignments_CodexCarrilModels(t *testing.T) {
 				t.Fatalf("CodexCarrilModelAssignments = %#v, want %#v", sel.CodexCarrilModelAssignments, tt.want)
 			}
 		})
-	}
-}
-
-func TestTuiSyncMigratesLegacyCodexCarrilDefaults(t *testing.T) {
-	t.Cleanup(codex.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil))
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents:             []string{"codex"},
-		CodexCarrilModelAssignments: map[string]string{"sdd-strong": "gpt-5.5", "sdd-mid": "gpt-5.5", "sdd-cheap": "gpt-5.4-mini"},
-		CodexModelAssignments:       map[string]string{"sdd-apply": "medium"},
-	}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-
-	changed, err := tuiSync(home)(nil)
-	if err != nil {
-		t.Fatalf("tuiSync() error = %v", err)
-	}
-	changedSet := make(map[string]bool, len(changed))
-	for _, path := range changed {
-		changedSet[path] = true
-	}
-
-	promptPath := filepath.Join(home, ".codex", "AGENTS.md")
-	body, err := os.ReadFile(promptPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range []string{
-		"| `odd-explorer` | `gpt-6.1-luna` | `high` |",
-		"| `odd-worker` | `gpt-6.1-luna` | `high` |",
-		"| `odd-verify` | `gpt-6.1-sol` | `medium` |",
-	} {
-		if !strings.Contains(string(body), row) {
-			t.Errorf("migrated Codex routing missing %q", row)
-		}
-	}
-	if !changedSet[promptPath] {
-		t.Errorf("tuiSync changed files missing %s: %#v", promptPath, changed)
-	}
-	for _, name := range []string{"sdd-strong.config.toml", "sdd-mid.config.toml", "sdd-cheap.config.toml"} {
-		if _, err := os.Stat(filepath.Join(home, ".codex", name)); !os.IsNotExist(err) {
-			t.Errorf("retired profile %s generated: %v", name, err)
-		}
-	}
-
-	persisted, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read after tuiSync: %v", err)
-	}
-	if !reflect.DeepEqual(persisted.CodexCarrilModelAssignments, model.DefaultCarrilModels()) {
-		t.Fatalf("persisted carril assignments = %#v, want %#v", persisted.CodexCarrilModelAssignments, model.DefaultCarrilModels())
-	}
-	if persisted.CodexModelAssignments["sdd-apply"] != "medium" {
-		t.Fatalf("persisted effort assignment = %#v, want sdd-apply medium", persisted.CodexModelAssignments)
 	}
 }
 
@@ -2738,61 +2513,6 @@ func TestPersistAssignmentsNeverRecordsTheSelectedCodexServiceTier(t *testing.T)
 	}
 }
 
-func codexServiceTierInstall(t *testing.T, home string, components []model.ComponentID, desired, managed string) {
-	t.Helper()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentCodex}, Components: components, CodexServiceTier: desired, CodexManagedServiceTier: managed}
-	resolved := planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: components}
-	if result := tuiExecuteWithBackground(selection, resolved, system.DetectionResult{}, "", "", "", "", nil); result.Err != nil {
-		t.Fatalf("TUI install error = %v", result.Err)
-	}
-}
-
-func codexConfigAndStateTier(t *testing.T, home string) (string, string) {
-	t.Helper()
-	config, _ := os.ReadFile(filepath.Join(home, ".codex", "config.toml"))
-	persisted, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read: %v", err)
-	}
-	return string(config), persisted.CodexServiceTier
-}
-
-// TestTUIInstallRecordsOnlyTheCodexServiceTierEngramWrote covers both halves
-// of the managed-tier contract: a tier no engram run wrote is never recorded,
-// and a Standard install in the session that wrote Fast retires exactly it.
-func TestTUIInstallRecordsOnlyTheCodexServiceTierEngramWrote(t *testing.T) {
-	t.Cleanup(codex.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil))
-	if runtime.GOOS == "windows" {
-		t.Skip("fake engram runtime is a POSIX shell script")
-	}
-	home := t.TempDir()
-	previousUserHomeDir := appUserHomeDir
-	appUserHomeDir = func() (string, error) { return home, nil }
-	t.Cleanup(func() { appUserHomeDir = previousUserHomeDir })
-	// A fake engram on PATH keeps the engram component from installing anything.
-	binDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(binDir, "engram"), []byte("#!/bin/sh\nprintf 'engram 1.18.0\\n'\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	codexServiceTierInstall(t, home, []model.ComponentID{model.ComponentPersona}, "priority", "")
-	if config, recorded := codexConfigAndStateTier(t, home); recorded != "" || strings.Contains(config, "service_tier") {
-		t.Fatalf("unwritten tier recorded: state = %q config:\n%s", recorded, config)
-	}
-
-	codexServiceTierInstall(t, home, []model.ComponentID{model.ComponentEngram}, "priority", "")
-	if config, recorded := codexConfigAndStateTier(t, home); recorded != "priority" || !strings.Contains(config, `service_tier = "priority"`) {
-		t.Fatalf("written tier not recorded: state = %q config:\n%s", recorded, config)
-	}
-
-	// Same session, now Standard: the managed value is what state recorded.
-	codexServiceTierInstall(t, home, []model.ComponentID{model.ComponentEngram}, "", "priority")
-	if config, recorded := codexConfigAndStateTier(t, home); recorded != "" || strings.Contains(config, "service_tier") {
-		t.Fatalf("Standard left an orphan: state = %q config:\n%s", recorded, config)
-	}
-}
-
 // ─── Issue #535: upgrade argument validation pre-effect gate ───────────────
 
 // installUpgradeSentinels replaces every effect that the upgrade preflight
@@ -2868,26 +2588,6 @@ func TestRunArgs_UpgradeUnsupportedOptionStopsBeforeAnyEffect(t *testing.T) {
 			}
 		})
 	}
-}
-
-// writeFakeOpenCodeRuntime places a fake opencode executable for the host OS
-// on a fresh dir and returns that dir. Windows needs a PATHEXT-visible .cmd
-// (there is no execute bit and sh scripts are not executable); issue #3209.
-func writeFakeOpenCodeRuntime(t *testing.T) string {
-	t.Helper()
-	binDir := t.TempDir()
-	if runtime.GOOS == "windows" {
-		path := filepath.Join(binDir, "opencode.cmd")
-		if err := os.WriteFile(path, []byte("@echo off\r\necho opencode 1.15.11\r\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		return binDir
-	}
-	path := filepath.Join(binDir, "opencode")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nprintf 'opencode 1.15.11\\n'\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return binDir
 }
 
 func TestAntigravityModelAssignmentsOverridePersistAndRestore(t *testing.T) {
@@ -2980,7 +2680,7 @@ func TestTuiExecuteExplicitClaudeWorkflowModeWinsAndPersists(t *testing.T) {
 		ClaudeOrchestratorMode: model.ClaudeOrchestratorOrganic,
 	}
 	resolved := planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components}
-	result := tuiExecuteWithBackground(selection, resolved, system.DetectionResult{}, "", "", "", "", nil)
+	result := tuiExecute(selection, resolved, system.DetectionResult{}, nil)
 	if result.Err != nil {
 		t.Fatalf("tuiExecute: %v", result.Err)
 	}

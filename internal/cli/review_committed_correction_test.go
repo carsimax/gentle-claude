@@ -18,7 +18,6 @@ import (
 
 func TestCommittedBaseDiffLastReviewerCapturePublishesExactStatusContinuation(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo := initReviewCLIRepo(t)
 	const baseRef = "frozen-base"
 	const lineage = "committed-last-capture-continuation"
@@ -121,7 +120,7 @@ func TestCommittedBaseDiffLastReviewerCapturePublishesExactStatusContinuation(t 
 }
 
 func TestCommittedBaseDiffCorrectionReentryRunsReturnedContinuationForAdvertisedLanes(t *testing.T) {
-	for _, runtime := range []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode, model.AgentCodex} {
+	for _, runtime := range []model.AgentID{model.AgentClaudeCode} {
 		t.Run(string(runtime), func(t *testing.T) {
 			reviewEnabledHome(t)
 			repo := initReviewCLIRepo(t)
@@ -170,7 +169,7 @@ func TestCommittedBaseDiffCorrectionReentryRunsReturnedContinuationForAdvertised
 			}
 			var terminal []byte
 			switch runtime {
-			case model.AgentClaudeCode, model.AgentCodex:
+			case model.AgentClaudeCode:
 				previous := reviewProviderAdapterFor
 				reviewProviderAdapterFor = func(_ reviewerprovider.Contract, agent model.AgentID) (reviewerprovider.Adapter, error) {
 					if agent != runtime {
@@ -189,16 +188,6 @@ func TestCommittedBaseDiffCorrectionReentryRunsReturnedContinuationForAdvertised
 					t.Fatalf("%s final capture: %v\n%s", runtime, err, output.String())
 				}
 				terminal = output.Bytes()
-			case model.AgentOpenCode:
-				relay := startOpenCodeTransportRelay(t, repo, openCodeLensTransportStart(t, repo, record, started.SelectedLenses[0]))
-				hostOutput := string(payload)
-				completed, err := relay.complete(openCodeTransportEnvelope{
-					Schema: openCodeReviewTransportSchema, Operation: "complete", Nonce: relay.prompt.Nonce, Output: &hostOutput,
-				})
-				if err != nil || completed.Output == nil {
-					t.Fatalf("%s final capture = %#v, %v", runtime, completed, err)
-				}
-				terminal = []byte(*completed.Output)
 			}
 
 			var closure reviewLastEventClosureResult
@@ -290,7 +279,7 @@ func TestCorrectionStatusContinuationRefusesUnsupportedTargetKind(t *testing.T) 
 				InitialSnapshot: reviewtransaction.Snapshot{
 					Kind: kind, Identity: "sha256:" + strings.Repeat("a", 64),
 				},
-			}, "sha256:"+strings.Repeat("b", 64), model.AgentPi)
+			}, "sha256:"+strings.Repeat("b", 64), model.AgentClaudeCode)
 			if continuation != nil {
 				t.Fatalf("unsupported target kind %q emitted selector-incomplete continuation %#v", kind, continuation)
 			}
@@ -301,7 +290,6 @@ func TestCorrectionStatusContinuationRefusesUnsupportedTargetKind(t *testing.T) 
 func TestSelectorlessCommittedCorrectionClosesOnTargetedValidation(t *testing.T) {
 	for _, amend := range []bool{false, true} {
 		t.Run(map[bool]string{false: "commit", true: "amend"}[amend], func(t *testing.T) {
-			t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 			repo, base, lineage := forecastCommittedCorrection(t)
 			writeCommittedCorrection(t, repo, amend)
 			// The mutable ref must not influence the frozen correction boundary.
@@ -326,16 +314,12 @@ func TestSelectorlessCommittedCorrectionClosesOnTargetedValidation(t *testing.T)
 				t.Fatalf("post-commit correction status = %#v", status)
 			}
 			request := status.ValidationRequest
-			// The pi host relay submits its own raw result through --input
-			// (#4611): Go never spawns anything for this capture.
-			submission := status.NextTransition.Collect.Inputs[0].Submission
+			// The compiled Claude route runs the rendered execute vector through
+			// a stub adapter that returns the validator's raw result.
 			resultFile := writeReviewCLIRawInput(t, providerTargetedValidationPayload(t, *request))
-			submit := append([]string{"--cwd", repo}, submission.ArgumentTokens...)
-			for index := range submit {
-				submit[index] = strings.ReplaceAll(submit[index], reviewSubmissionValuePlaceholder, resultFile)
-			}
+			submit := rawCaptureArgsFromInput(repo, status.NextTransition.Collect.Inputs[0], resultFile)
 			var terminalOutput bytes.Buffer
-			if err := RunReviewCaptureValidation(submit, &terminalOutput); err != nil {
+			if err := runReviewVerbRawAsClaude(t, "capture-validation", submit, &terminalOutput); err != nil {
 				t.Fatalf("capture selector-less targeted validation: %v\n%s", err, terminalOutput.String())
 			}
 			var terminal reviewLastEventClosureResult
@@ -350,7 +334,6 @@ func TestSelectorlessCommittedCorrectionClosesOnTargetedValidation(t *testing.T)
 
 func TestStagedCorrectionClosesOnTargetedValidation(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo := initReviewCLIRepo(t)
 	writeReviewStartCandidate(t, repo, "tracked.txt", "base\none\ntwo\nthree\nwrong\n", 0o755)
 	runReviewCLIGit(t, repo, "add", "tracked.txt")
@@ -377,7 +360,7 @@ func TestStagedCorrectionClosesOnTargetedValidation(t *testing.T) {
 	var statusOutput bytes.Buffer
 	if err := RunReview([]string{
 		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--next-transition",
-		"--lineage", started.LineageID, "--projection", "staged", "--agent", "pi",
+		"--lineage", started.LineageID, "--projection", "staged", "--agent", "claude-code",
 	}, &statusOutput); err != nil {
 		t.Fatalf("staged correction status: %v\n%s", err, statusOutput.String())
 	}
@@ -389,16 +372,12 @@ func TestStagedCorrectionClosesOnTargetedValidation(t *testing.T) {
 		t.Fatalf("staged correction status = %#v", status)
 	}
 	request := status.ValidationRequest
-	// The pi host relay submits its own raw result through --input (#4611):
-	// Go never spawns anything for this capture.
-	submission := status.NextTransition.Collect.Inputs[0].Submission
+	// The compiled Claude route runs the rendered execute vector through a stub
+	// adapter that returns the validator's raw result.
 	resultFile := writeReviewCLIRawInput(t, providerTargetedValidationPayload(t, *request))
-	submit := append([]string{"--cwd", repo}, submission.ArgumentTokens...)
-	for index := range submit {
-		submit[index] = strings.ReplaceAll(submit[index], reviewSubmissionValuePlaceholder, resultFile)
-	}
+	submit := rawCaptureArgsFromInput(repo, status.NextTransition.Collect.Inputs[0], resultFile)
 	var terminalOutput bytes.Buffer
-	if err := RunReviewCaptureValidation(submit, &terminalOutput); err != nil {
+	if err := runReviewVerbRawAsClaude(t, "capture-validation", submit, &terminalOutput); err != nil {
 		t.Fatalf("capture staged targeted validation: %v\n%s", err, terminalOutput.String())
 	}
 	var terminal reviewLastEventClosureResult
@@ -636,7 +615,7 @@ func committedCorrectionStatus(t *testing.T, repo, lineage, baseTree string) Rev
 	var output bytes.Buffer
 	if err := RunReview([]string{
 		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--next-transition", "--lineage", lineage,
-		"--base-ref", baseTree, "--committed-only", "--agent", "pi",
+		"--base-ref", baseTree, "--committed-only", "--agent", "claude-code",
 	}, &output); err != nil {
 		t.Fatal(err)
 	}

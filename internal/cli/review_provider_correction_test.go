@@ -483,7 +483,7 @@ func TestProviderCaptureRefusesPreflightBeforeInvocationOrPreservation(t *testin
 
 // TestProviderCaptureCorrectiveRetryKeepsTheProbeWorkspace pins S11 on the
 // corrective attempt: the re-invocation carries the same candidate
-// materializer and source root as the first, so a corrective Codex refuter
+// materializer and source root as the first, so a corrective refuter
 // still runs in the confined candidate copy its prompt describes. An
 // invocation without a probe stays without one.
 func TestProviderCaptureCorrectiveRetryKeepsTheProbeWorkspace(t *testing.T) {
@@ -514,7 +514,7 @@ func TestProviderCaptureCorrectiveRetryKeepsTheProbeWorkspace(t *testing.T) {
 		}
 		preserve := func(context.Context, int, error, []byte) string { return "" }
 		continuation := func() string { return "gentle-ai review status --next-transition" }
-		if _, _, err := reviewProviderCaptureRetry(context.Background(), adapter, invocation, string(model.AgentCodex), admit, preserve, continuation, nil); err != nil {
+		if _, _, err := reviewProviderCaptureRetry(context.Background(), adapter, invocation, string(model.AgentClaudeCode), admit, preserve, continuation, nil); err != nil {
 			t.Fatal(err)
 		}
 		if len(probes) != 2 {

@@ -90,7 +90,7 @@ func TestNormalizeInstallFlagsDefaults(t *testing.T) {
 	}
 
 	want := model.Selection{
-		Agents:  []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode, model.AgentKilocode, model.AgentGeminiCLI, model.AgentCodex, model.AgentCursor, model.AgentVSCodeCopilot, model.AgentAntigravity, model.AgentWindsurf, model.AgentKimi, model.AgentQwenCode, model.AgentKiroIDE, model.AgentOpenClaw, model.AgentPi, model.AgentTrae, model.AgentHermes, model.AgentGitHubCopilotCLI, model.AgentConductor},
+		Agents:  []model.AgentID{model.AgentClaudeCode},
 		Persona: model.PersonaGentleman,
 		Preset:  model.PresetFullGentleman,
 		Components: []model.ComponentID{
@@ -193,39 +193,6 @@ func TestNormalizeInstallFlagsCustomAcceptsOptionalGentlemanInstallables(t *test
 	}
 
 	want := []model.ComponentID{model.ComponentClaudeTheme}
-	if !reflect.DeepEqual(input.Selection.Components, want) {
-		t.Fatalf("components = %#v, want %#v", input.Selection.Components, want)
-	}
-}
-
-func TestNormalizeInstallFlagsPiOnlyDefaultsToEngramAndPersona(t *testing.T) {
-	input, err := NormalizeInstallFlags(InstallFlags{
-		Agents: []string{string(model.AgentPi)},
-	}, system.DetectionResult{})
-	if err != nil {
-		t.Fatalf("NormalizeInstallFlags() error = %v", err)
-	}
-
-	wantAgents := []model.AgentID{model.AgentPi}
-	if !reflect.DeepEqual(input.Selection.Agents, wantAgents) {
-		t.Fatalf("agents = %#v, want %#v", input.Selection.Agents, wantAgents)
-	}
-	wantComponents := []model.ComponentID{model.ComponentEngram, model.ComponentPersona}
-	if !reflect.DeepEqual(input.Selection.Components, wantComponents) {
-		t.Fatalf("components = %#v, want %#v", input.Selection.Components, wantComponents)
-	}
-}
-
-func TestNormalizeInstallFlagsPiOnlyRespectsExplicitComponents(t *testing.T) {
-	input, err := NormalizeInstallFlags(InstallFlags{
-		Agents:     []string{string(model.AgentPi)},
-		Components: []string{string(model.ComponentEngram)},
-	}, system.DetectionResult{})
-	if err != nil {
-		t.Fatalf("NormalizeInstallFlags() error = %v", err)
-	}
-
-	want := []model.ComponentID{model.ComponentEngram}
 	if !reflect.DeepEqual(input.Selection.Components, want) {
 		t.Fatalf("components = %#v, want %#v", input.Selection.Components, want)
 	}
@@ -388,75 +355,14 @@ func makeDetectionWithAgents(present ...string) system.DetectionResult {
 	return system.DetectionResult{Configs: configs}
 }
 
-// TestDefaultAgentsFromDetection_CodexIsIncludedWhenPresent is a regression
-// guard: when the codex config dir exists, defaultAgentsFromDetection must
-// include model.AgentCodex in its result. Previously the switch statement
-// omitted codex, so detection-driven selection silently dropped it.
-func TestDefaultAgentsFromDetection_CodexIsIncludedWhenPresent(t *testing.T) {
-	detection := makeDetectionWithAgents("codex")
-	agents := defaultAgentsFromDetection(detection)
-
-	found := false
-	for _, id := range agents {
-		if id == model.AgentCodex {
-			found = true
-			break
+// TestDefaultAgentsFromDetection_AlwaysClaudeCode pins the Claude-only fork:
+// detection never adds another runtime, whatever config directories exist.
+func TestDefaultAgentsFromDetection_AlwaysClaudeCode(t *testing.T) {
+	for _, present := range [][]string{nil, {"claude-code"}, {"opencode", "codex", "pi"}} {
+		got := defaultAgentsFromDetection(makeDetectionWithAgents(present...))
+		if !reflect.DeepEqual(got, []model.AgentID{model.AgentClaudeCode}) {
+			t.Errorf("defaultAgentsFromDetection(%v) = %v, want [claude-code]", present, got)
 		}
-	}
-	if !found {
-		t.Errorf("defaultAgentsFromDetection() did not include codex even though config dir is present; got %v", agents)
-	}
-}
-
-// TestDefaultAgentsFromDetection_AllAgentsMappedCorrectly verifies every
-// canonical agent string maps to its model.AgentID constant. This prevents
-// silent drops when new agents are added to ScanConfigs without updating the
-// consumer switch.
-func TestDefaultAgentsFromDetection_AllAgentsMappedCorrectly(t *testing.T) {
-	tests := []struct {
-		configAgent string
-		wantID      model.AgentID
-	}{
-		{"claude-code", model.AgentClaudeCode},
-		{"opencode", model.AgentOpenCode},
-		{"kilocode", model.AgentKilocode},
-		{"gemini-cli", model.AgentGeminiCLI},
-		{"cursor", model.AgentCursor},
-		{"vscode-copilot", model.AgentVSCodeCopilot},
-		{"codex", model.AgentCodex},
-		{"antigravity", model.AgentAntigravity},
-		{"windsurf", model.AgentWindsurf},
-		{"kimi", model.AgentKimi},
-		{"qwen-code", model.AgentQwenCode},
-		{"kiro-ide", model.AgentKiroIDE},
-		{"openclaw", model.AgentOpenClaw},
-		{"pi", model.AgentPi},
-		{"trae-ide", model.AgentTrae},
-		{"hermes", model.AgentHermes},
-		{"github-copilot-cli", model.AgentGitHubCopilotCLI},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.configAgent, func(t *testing.T) {
-			detection := makeDetectionWithAgents(tt.configAgent)
-			agents := defaultAgentsFromDetection(detection)
-
-			found := false
-			for _, id := range agents {
-				if id == tt.wantID {
-					found = true
-					break
-				}
-			}
-			if !found {
-				t.Errorf("defaultAgentsFromDetection() missing %q → %q mapping; got %v",
-					tt.configAgent, tt.wantID, agents)
-			}
-			// Exactly one agent should be in the result (only one dir exists).
-			if len(agents) != 1 {
-				t.Errorf("defaultAgentsFromDetection() returned %d agents, want 1; got %v", len(agents), agents)
-			}
-		})
 	}
 }
 

@@ -405,7 +405,6 @@ func providerCorrectionReadyWithFindings(t *testing.T, extra []facadeFinding, st
 
 func TestTargetedValidatorCaptureRequiresNoVerificationEvidenceAndLeavesNoStrandedSlot(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo, lineage, request := providerCorrectionReadyWithoutVerificationEvidence(t)
 	store, err := reviewtransaction.CompactAuthoritativeStore(context.Background(), repo, lineage)
 	if err != nil {
@@ -421,13 +420,13 @@ func TestTargetedValidatorCaptureRequiresNoVerificationEvidenceAndLeavesNoStrand
 	resultFile := writeReviewCLIRawInput(t, providerTargetedValidationPayload(t, request))
 
 	var terminalOutput bytes.Buffer
-	if err := RunReviewCaptureValidation([]string{
+	if err := runReviewVerbRawAsClaude(t, "capture-validation", []string{
 		"--cwd", repo,
 		"--lineage", lineage,
 		"--target", request.CorrectionTargetIdentity,
 		"--expected-revision", record.State.CapturePhaseRevision,
 		"--request-hash", request.RequestHash,
-		"--agent", string(model.AgentPi),
+		"--agent", string(model.AgentClaudeCode),
 		"--input", resultFile,
 	}, &terminalOutput); err != nil {
 		t.Fatalf("capture targeted validator without repository verification evidence: %v\n%s", err, terminalOutput.String())
@@ -496,7 +495,6 @@ func TestCompiledTargetedValidatorCaptureClosesOnItsTerminalEvent(t *testing.T) 
 
 func TestTargetedValidationCaptureClosesWithoutVerificationEvidence(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo, lineage, request := providerCorrectionReadyWithoutVerificationEvidence(t)
 	store, err := reviewtransaction.CompactAuthoritativeStore(context.Background(), repo, lineage)
 	if err != nil {
@@ -510,10 +508,10 @@ func TestTargetedValidationCaptureClosesWithoutVerificationEvidence(t *testing.T
 	// Go never spawns anything for this capture.
 	resultFile := writeReviewCLIRawInput(t, providerTargetedValidationPayload(t, request))
 	var terminalOutput bytes.Buffer
-	if err := RunReview([]string{
+	if err := runReviewRawAsClaude(t, []string{
 		"capture-validation", "--cwd", repo, "--lineage", lineage,
 		"--target", request.CorrectionTargetIdentity, "--expected-revision", record.State.CapturePhaseRevision,
-		"--request-hash", request.RequestHash, "--agent", string(model.AgentPi), "--input", resultFile,
+		"--request-hash", request.RequestHash, "--agent", string(model.AgentClaudeCode), "--input", resultFile,
 	}, &terminalOutput); err != nil {
 		t.Fatalf("submit targeted validation capture: %v\n%s", err, terminalOutput.String())
 	}
@@ -527,7 +525,6 @@ func TestTargetedValidationCaptureClosesWithoutVerificationEvidence(t *testing.T
 
 func TestConcurrentAndReplayedTargetedValidatorCaptureHasOneCloser(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo, lineage, request := providerCorrectionReadyWithoutVerificationEvidence(t)
 	store, err := reviewtransaction.CompactAuthoritativeStore(context.Background(), repo, lineage)
 	if err != nil {
@@ -537,13 +534,17 @@ func TestConcurrentAndReplayedTargetedValidatorCaptureHasOneCloser(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The pi host relay submits its own raw result through --input (#4611):
-	// Go never spawns anything for this capture, even concurrently.
-	resultFile := writeReviewCLIRawInput(t, providerTargetedValidationPayload(t, request))
+	// The compiled Claude route executes through a stub adapter that returns
+	// the raw validator result, even concurrently.
+	previousAdapter := reviewProviderAdapterFor
+	reviewProviderAdapterFor = func(_ reviewerprovider.Contract, agent model.AgentID) (reviewerprovider.Adapter, error) {
+		return providerTestAdapter{raw: providerTargetedValidationPayload(t, request)}, nil
+	}
+	defer func() { reviewProviderAdapterFor = previousAdapter }()
 	args := []string{
 		"--cwd", repo, "--lineage", lineage, "--target", request.CorrectionTargetIdentity,
 		"--expected-revision", record.State.CapturePhaseRevision, "--request-hash", request.RequestHash,
-		"--agent", string(model.AgentPi), "--input", resultFile,
+		"--agent", string(model.AgentClaudeCode), "--execute=true",
 	}
 
 	const attempts = 8
@@ -615,7 +616,6 @@ func TestConcurrentAndReplayedTargetedValidatorCaptureHasOneCloser(t *testing.T)
 
 func TestTargetedValidatorCaptureIssuesAcknowledgementWithoutFinalize(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo, lineage, request := providerCorrectionReadyWithoutVerificationEvidence(t)
 	store, err := reviewtransaction.CompactAuthoritativeStore(context.Background(), repo, lineage)
 	if err != nil {
@@ -631,13 +631,13 @@ func TestTargetedValidatorCaptureIssuesAcknowledgementWithoutFinalize(t *testing
 	resultFile := writeReviewCLIRawInput(t, providerTargetedValidationPayload(t, request))
 
 	var terminalOutput bytes.Buffer
-	if err := RunReviewCaptureValidation([]string{
+	if err := runReviewVerbRawAsClaude(t, "capture-validation", []string{
 		"--cwd", repo,
 		"--lineage", lineage,
 		"--target", request.CorrectionTargetIdentity,
 		"--expected-revision", record.State.CapturePhaseRevision,
 		"--request-hash", request.RequestHash,
-		"--agent", string(model.AgentPi),
+		"--agent", string(model.AgentClaudeCode),
 		"--input", resultFile,
 	}, &terminalOutput); err != nil {
 		t.Fatalf("capture targeted validator: %v\n%s", err, terminalOutput.String())
@@ -822,7 +822,6 @@ func TestCompiledRefuterClosesOnTheFinalLensCapture(t *testing.T) {
 
 func TestTargetedValidatorCaptureEscalatesRejectedCorrectionWithoutFinalize(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo, lineage, request := providerCorrectionReadyWithoutVerificationEvidence(t)
 	store, err := reviewtransaction.CompactAuthoritativeStore(context.Background(), repo, lineage)
 	if err != nil {
@@ -851,13 +850,13 @@ func TestTargetedValidatorCaptureEscalatesRejectedCorrectionWithoutFinalize(t *t
 	failedResultFile := writeReviewCLIRawInput(t, failedPayload)
 
 	var terminalOutput bytes.Buffer
-	if err := RunReviewCaptureValidation([]string{
+	if err := runReviewVerbRawAsClaude(t, "capture-validation", []string{
 		"--cwd", repo,
 		"--lineage", lineage,
 		"--target", request.CorrectionTargetIdentity,
 		"--expected-revision", record.State.CapturePhaseRevision,
 		"--request-hash", request.RequestHash,
-		"--agent", string(model.AgentPi),
+		"--agent", string(model.AgentClaudeCode),
 		"--input", failedResultFile,
 	}, &terminalOutput); err != nil {
 		t.Fatalf("capture rejected targeted validator: %v\n%s", err, terminalOutput.String())
@@ -883,13 +882,13 @@ func TestTargetedValidatorCaptureEscalatesRejectedCorrectionWithoutFinalize(t *t
 	beforeReplay := after.Revision
 
 	var replayOutput bytes.Buffer
-	if err := RunReviewCaptureValidation([]string{
+	if err := runReviewVerbRawAsClaude(t, "capture-validation", []string{
 		"--cwd", repo,
 		"--lineage", lineage,
 		"--target", request.CorrectionTargetIdentity,
 		"--expected-revision", record.State.CapturePhaseRevision,
 		"--request-hash", request.RequestHash,
-		"--agent", string(model.AgentPi),
+		"--agent", string(model.AgentClaudeCode),
 		"--input", failedResultFile,
 	}, &replayOutput); err != nil {
 		t.Fatalf("replay rejected targeted validator: %v\\n%s", err, replayOutput.String())
@@ -1133,9 +1132,6 @@ func TestNegotiatedStatusKeepsFreshStartForApprovedRecordOfDifferentTarget(t *te
 // bound to that recorded runtime, exactly as the `--agent` form does, instead
 // of stopping with manual_intervention_required.
 func TestNegotiatedStatusAfterInBudgetCorrectionExposesValidationWithoutHostRuntime(t *testing.T) {
-	// Inheritance applies only without the Pi relay handshake; a Pi host
-	// running this test must not turn the STATUS into a Pi-driven one.
-	t.Setenv(reviewPiHostRelayContractEnvironment, "")
 	reviewEnabledHome(t)
 	repo, lineage, request := providerCorrectionReadyWithoutVerificationEvidence(t, "--agent", string(model.AgentClaudeCode))
 
@@ -1215,7 +1211,6 @@ func TestNegotiatedStatusReplaysPendingAcknowledgementDespiteUnreadableSiblingSt
 // bounded correction (StateCorrectionRequired), not an immediate terminal escalation.
 func TestRefuterCaptureInconclusiveRoutesToCorrectionRequiredWithoutEscalating(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo, store, record, handle := piRefuterReview(t)
 	request, err := reviewProviderNewRefuterRequest(t.Context(), repo, store.Dir, record.State, record.State.CapturePhaseRevision)
 	if err != nil {
@@ -1235,7 +1230,7 @@ func TestRefuterCaptureInconclusiveRoutesToCorrectionRequiredWithoutEscalating(t
 	inconclusiveFile := writeReviewCLIRawInput(t, inconclusive)
 
 	var output bytes.Buffer
-	if err := RunReview(append(append([]string{"capture-refuter"}, piRefuterBinding(repo, record, handle)...), "--agent", "pi", "--input", inconclusiveFile), &output); err != nil {
+	if err := runReviewRawAsClaude(t, append(append([]string{"capture-refuter"}, piRefuterBinding(repo, record, handle)...), "--agent", "claude-code", "--input", inconclusiveFile), &output); err != nil {
 		t.Fatalf("capture refuter inconclusive: %v\n%s", err, output.String())
 	}
 
@@ -1285,13 +1280,13 @@ func TestLineageEscalationPublishesEscalationCauseInClosureAndStatusEnvelopes(t 
 	failedResultFile := writeReviewCLIRawInput(t, failedPayload)
 
 	var terminalOutput bytes.Buffer
-	if err := RunReviewCaptureValidation([]string{
+	if err := runReviewVerbRawAsClaude(t, "capture-validation", []string{
 		"--cwd", repo,
 		"--lineage", lineage,
 		"--target", request.CorrectionTargetIdentity,
 		"--expected-revision", record.State.CapturePhaseRevision,
 		"--request-hash", request.RequestHash,
-		"--agent", string(model.AgentPi),
+		"--agent", string(model.AgentClaudeCode),
 		"--input", failedResultFile,
 	}, &terminalOutput); err != nil {
 		t.Fatalf("capture rejected targeted validator: %v\n%s", err, terminalOutput.String())

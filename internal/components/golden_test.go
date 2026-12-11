@@ -196,25 +196,6 @@ func TestGoldenPersona_Windsurf_Gentleman(t *testing.T) {
 	assertGolden(t, "persona-windsurf-gentleman.golden", globalRules)
 }
 
-func TestGoldenPersona_Kiro_Gentleman(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
-
-	adapter := kiroAdapter()
-	result, err := persona.Inject(home, adapter, model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("persona.Inject(kiro, gentleman) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("persona.Inject(kiro, gentleman) changed = false")
-	}
-
-	promptPath := adapter.SystemPromptFile(home)
-	instructionsFile := readTestFile(t, promptPath)
-	assertGolden(t, "persona-kiro-gentleman.golden", instructionsFile)
-}
-
 // ---------------------------------------------------------------------------
 // Engram Injector golden tests
 // ---------------------------------------------------------------------------
@@ -244,92 +225,6 @@ func TestGoldenEngram_Claude(t *testing.T) {
 	// CLAUDE.md with engram-protocol section (slim, per Decision 1).
 	claudeMD := readTestFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
 	assertGolden(t, "engram-claude-claudemd.golden", claudeMD)
-}
-
-func TestGoldenEngram_OpenCode(t *testing.T) {
-	home := t.TempDir()
-
-	// Mock engramLookPath so the resolved command matches the golden file regardless
-	// of whether engram is installed at /opt/homebrew/bin/engram on the current machine.
-	engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
-
-	result, err := engram.Inject(home, opencodeAdapter())
-	if err != nil {
-		t.Fatalf("engram.Inject(opencode) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("engram.Inject(opencode) changed = false")
-	}
-
-	configJSON := readTestFile(t, filepath.Join(home, ".config", "opencode", "opencode.json"))
-	assertGolden(t, "engram-opencode-settings.golden", configJSON)
-}
-
-func TestGoldenEngram_Windsurf(t *testing.T) {
-	home := t.TempDir()
-
-	engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
-
-	result, err := engram.Inject(home, windsurfAdapter())
-	if err != nil {
-		t.Fatalf("engram.Inject(windsurf) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("engram.Inject(windsurf) changed = false")
-	}
-
-	mcpJSON := readTestFile(t, filepath.Join(home, ".codeium", "windsurf", "mcp_config.json"))
-	assertGolden(t, "engram-windsurf-mcp.golden", mcpJSON)
-}
-
-func TestGoldenEngram_Kiro(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
-
-	engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
-
-	result, err := engram.Inject(home, kiroAdapter())
-	if err != nil {
-		t.Fatalf("engram.Inject(kiro) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("engram.Inject(kiro) changed = false")
-	}
-
-	// Kiro reads MCP from ~/.kiro/settings/mcp.json (not from the app config dir)
-	mcpJSON := readTestFile(t, filepath.Join(home, ".kiro", "settings", "mcp.json"))
-	assertGolden(t, "engram-kiro-mcp.golden", mcpJSON)
-}
-
-// TestGoldenEngram_Codex captures the rendered Codex model_instructions_file
-// and experimental_compact_prompt_file output after the canonical-asset
-// consolidation (design.md Decision 3). These goldens catch the content
-// growth from consolidating onto the canonical `full` text: the old
-// codex/engram-instructions.md (6 "WHEN TO SAVE" bullets, no self-check line)
-// is replaced by the fuller canonical text (12 "PROACTIVE SAVE TRIGGERS"
-// bullets + a self-check line) concatenated with the unchanged PASSIVE
-// CAPTURE section.
-func TestGoldenEngram_Codex(t *testing.T) {
-	home := t.TempDir()
-	restore := codexagent.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil)
-	t.Cleanup(restore)
-
-	engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
-
-	result, err := engram.Inject(home, codexAdapter())
-	if err != nil {
-		t.Fatalf("engram.Inject(codex) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("engram.Inject(codex) changed = false")
-	}
-
-	instructions := readTestFile(t, filepath.Join(home, ".codex", "engram-instructions.md"))
-	assertGolden(t, "engram-codex-instructions.golden", instructions)
-
-	compactPrompt := readTestFile(t, filepath.Join(home, ".codex", "engram-compact-prompt.md"))
-	assertGolden(t, "engram-codex-compact-prompt.golden", compactPrompt)
 }
 
 // ---------------------------------------------------------------------------
@@ -476,37 +371,6 @@ func TestGoldenPersona_Antigravity_Gentleman(t *testing.T) {
 
 	rulesFile := readTestFile(t, antigravityAdapter().SystemPromptFile(home))
 	assertGolden(t, "persona-antigravity-gentleman.golden", rulesFile)
-}
-
-func TestGoldenEngram_Antigravity(t *testing.T) {
-	home := t.TempDir()
-
-	engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
-
-	result, err := engram.Inject(home, antigravityAdapter())
-	if err != nil {
-		t.Fatalf("engram.Inject(antigravity) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("engram.Inject(antigravity) changed = false")
-	}
-
-	// #797: Engram registration for Antigravity is plugin-owned only; the
-	// plugin MCP config uses the canonical agent tool profile
-	// (args ["mcp", "--tools=agent"]).
-	pluginMCPJSON := readTestFile(t, filepath.Join(home, ".gemini", "config", "plugins", "gentle-ai-engram", "mcp_config.json"))
-	assertGolden(t, "engram-antigravity-mcp.golden", pluginMCPJSON)
-
-	// The global ~/.gemini/config/mcp_config.json is shared with other MCP
-	// servers and must never be written for Engram.
-	globalMCPPath := filepath.Join(home, ".gemini", "config", "mcp_config.json")
-	if _, err := os.Stat(globalMCPPath); !os.IsNotExist(err) {
-		t.Fatalf("global Antigravity MCP config %q must not be written for Engram; stat err = %v", globalMCPPath, err)
-	}
-
-	// The staged prompt must contain the engram-protocol section.
-	rulesFile := readTestFile(t, antigravityAdapter().SystemPromptFile(home))
-	assertGolden(t, "engram-antigravity-rulesmd.golden", rulesFile)
 }
 
 // ---------------------------------------------------------------------------

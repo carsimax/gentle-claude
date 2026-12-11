@@ -75,20 +75,6 @@ func TestCodeGraphInitSurvivesDeletedWorkingDirectory(t *testing.T) {
 	}
 }
 
-func TestCodeGraphHomeRunnerSurvivesDeletedWorkingDirectory(t *testing.T) {
-	argv := helperGetwdArgv(t)
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skipf("no home directory available: %v", err)
-	}
-	chdirIntoDeletedDir(t)
-
-	runner := codeGraphHomeRunner{homeDir: home}
-	if err := runner.Run(argv[0], argv[1:]...); err != nil {
-		t.Fatalf("codeGraphHomeRunner from deleted working directory: %v", err)
-	}
-}
-
 func TestDefaultGoEnvSurvivesDeletedWorkingDirectory(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires the real go toolchain")

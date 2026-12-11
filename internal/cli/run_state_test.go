@@ -112,17 +112,17 @@ func TestRunInstallPersistsConfiguredSelection(t *testing.T) {
 	osUserHomeDir = func() (string, error) { return home, nil }
 	t.Cleanup(func() { osUserHomeDir = original })
 	// This test targets state persistence, not agent install behavior, so
-	// simulate Cursor as already installed (its Detect checks for ~/.cursor)
+	// simulate Claude Code as already installed (its Detect checks for ~/.cursor)
 	// — otherwise gentle-ai correctly refuses to proceed for an undetected
 	// desktop-app agent.
-	if err := os.MkdirAll(filepath.Join(home, ".cursor"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
 		t.Fatalf("MkdirAll(.cursor): %v", err)
 	}
-	if _, err := RunInstall([]string{"--agent", "cursor", "--preset", "custom"}, system.DetectionResult{}); err != nil {
+	if _, err := RunInstall([]string{"--agent", "claude-code", "--preset", "custom"}, system.DetectionResult{}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := state.Read(home)
-	if err != nil || !got.SelectionConfigured || got.Preset != model.PresetCustom || got.SDDMode != "" || len(got.Components) != 0 || len(got.InstalledAgents) != 1 || got.InstalledAgents[0] != "cursor" {
+	if err != nil || !got.SelectionConfigured || got.Preset != model.PresetCustom || got.SDDMode != "" || len(got.Components) != 0 || len(got.InstalledAgents) != 1 || got.InstalledAgents[0] != "claude-code" {
 		t.Fatalf("persisted selection = %#v, err = %v", got, err)
 	}
 	wantDigest, err := managedAssetDigest()
@@ -216,52 +216,6 @@ func TestRunInstallIncrementalSelectionPreservesUnspecifiedFields(t *testing.T) 
 	}
 }
 
-func TestMergeExplicitAgentInstallStatePreservesFreshAssignments(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{"opencode"},
-		CodexModelAssignments: map[string]string{
-			"sdd-apply": "low",
-		},
-	}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-
-	fresh := state.InstallState{
-		InstalledAgents: []string{"codex"},
-		CodexModelAssignments: codexEffortsToStrings(map[string]model.CodexEffort{
-			"sdd-apply": model.CodexEffortHigh,
-		}),
-		CodexCarrilModelAssignments: map[string]string{
-			"sdd-strong": "gpt-5.5",
-		},
-		CodexPhaseModelAssignments: map[string]string{
-			"sdd-apply": "gpt-5.4",
-		},
-		Persona: "gentleman",
-	}
-
-	merged, err := mergeExplicitAgentInstallState(home, fresh, []string{"codex"}, InstallFlags{})
-	if err != nil {
-		t.Fatalf("mergeExplicitAgentInstallState() error = %v, want nil", err)
-	}
-	if got := merged.InstalledAgents; len(got) != 2 || got[0] != "opencode" || got[1] != "codex" {
-		t.Fatalf("InstalledAgents = %#v, want [opencode codex]", got)
-	}
-	if merged.CodexModelAssignments["sdd-apply"] != "high" {
-		t.Fatalf("CodexModelAssignments[sdd-apply] = %q, want high", merged.CodexModelAssignments["sdd-apply"])
-	}
-	if merged.CodexCarrilModelAssignments["sdd-strong"] != "gpt-5.5" {
-		t.Fatalf("CodexCarrilModelAssignments not preserved: %#v", merged.CodexCarrilModelAssignments)
-	}
-	if merged.CodexPhaseModelAssignments["sdd-apply"] != "gpt-5.4" {
-		t.Fatalf("CodexPhaseModelAssignments not preserved: %#v", merged.CodexPhaseModelAssignments)
-	}
-	if merged.Persona != "gentleman" {
-		t.Fatalf("Persona = %q, want gentleman", merged.Persona)
-	}
-}
-
 // TestMergeExplicitAgentInstallStateFailsHonestlyOnCorruptState was renamed
 // from TestMergeExplicitAgentInstallStateSkipsCorruptState (install/sync
 // surface audit finding 2). The old assertion (ok == false, no error) let
@@ -280,7 +234,7 @@ func TestMergeExplicitAgentInstallStateFailsHonestlyOnCorruptState(t *testing.T)
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	_, err := mergeExplicitAgentInstallState(home, state.InstallState{InstalledAgents: []string{"codex"}}, []string{"codex"}, InstallFlags{})
+	_, err := mergeExplicitAgentInstallState(home, state.InstallState{InstalledAgents: []string{"claude-code"}}, []string{"claude-code"}, InstallFlags{})
 	if err == nil {
 		t.Fatal("mergeExplicitAgentInstallState() error = nil for corrupt state, want a non-nil error")
 	}
@@ -307,7 +261,7 @@ func TestRunInstallFailsHonestlyWhenExistingStateIsCorruptDuringExplicitAgentIns
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	_, err := RunInstall([]string{"--agent", "cursor", "--preset", "custom"}, system.DetectionResult{})
+	_, err := RunInstall([]string{"--agent", "claude-code", "--preset", "custom"}, system.DetectionResult{})
 	if err == nil {
 		t.Fatal("RunInstall() error = nil, want an error naming the unreadable install state instead of a silent success")
 	}

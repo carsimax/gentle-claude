@@ -113,7 +113,7 @@ func TestNegotiatedRouteWithoutRuntimeIdentityReachesStart(t *testing.T) {
 // stops -- is still proven by two runtimes.
 func TestDeclaredUnsupportedRuntimeStillRefusesNegotiatedStatus(t *testing.T) {
 	repo := initReviewCLIRepo(t)
-	for _, runtime := range []string{string(model.AgentKilocode), "unknown-runtime"} {
+	for _, runtime := range []string{"kilocode", "unknown-runtime"} {
 		t.Run(runtime, func(t *testing.T) {
 			var output bytes.Buffer
 			if err := RunReview([]string{
@@ -140,8 +140,6 @@ func TestDeclaredBuiltInRuntimeUsesProvenExecutorBoundary(t *testing.T) {
 		runtime string
 	}{
 		{runtime: string(model.AgentClaudeCode)},
-		{runtime: string(model.AgentOpenCode)},
-		{runtime: string(model.AgentCodex)},
 	} {
 		t.Run(test.runtime, func(t *testing.T) {
 			var output bytes.Buffer

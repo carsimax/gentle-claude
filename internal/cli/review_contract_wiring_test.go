@@ -7,33 +7,26 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-// The installer passes the review contract source explicitly for every runtime
-// instead of relying on a package-level registration.
+// The installer passes the review contract source explicitly instead of
+// relying on a package-level registration.
 func TestRoutingGuidanceOptionsAlwaysWireReviewContract(t *testing.T) {
 	home := t.TempDir()
-	for _, agent := range catalog.AllAgents() {
-		adapter, err := agents.NewAdapter(agent.ID)
-		if err != nil {
-			t.Fatalf("NewAdapter(%q) error = %v", agent.ID, err)
-		}
-		options := routingGuidanceOptions(home, "", adapter)
-		if options.ReviewContract == nil {
-			t.Errorf("routingGuidanceOptions(%q) leaves ReviewContract unset", agent.ID)
-			continue
-		}
-		if !model.SupportsReceiptDrivenDevelopment(agent.ID) {
-			continue
-		}
-		contract, err := options.ReviewContract(agent.ID)
-		if err != nil || strings.TrimSpace(contract) == "" {
-			t.Errorf("ReviewContract(%q) = %q, %v; want the native review execution contract", agent.ID, contract, err)
-		}
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
+	if err != nil {
+		t.Fatalf("NewAdapter(%q) error = %v", model.AgentClaudeCode, err)
+	}
+	options, _ := scopedRoutingGuidanceOptions(home, "", ScopeGlobal, adapter, false)
+	if options.ReviewContract == nil {
+		t.Fatalf("routing options for %q leave ReviewContract unset", model.AgentClaudeCode)
+	}
+	contract, err := options.ReviewContract(model.AgentClaudeCode)
+	if err != nil || strings.TrimSpace(contract) == "" {
+		t.Errorf("ReviewContract(%q) = %q, %v; want the native review execution contract", model.AgentClaudeCode, contract, err)
 	}
 }
 

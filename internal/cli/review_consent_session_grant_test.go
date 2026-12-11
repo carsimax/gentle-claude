@@ -169,7 +169,6 @@ func TestRelayedConsentKeepsV3ForOtherAgentsAndMissingSession(t *testing.T) {
 		name, session string
 		extra         []string
 	}{
-		{name: "opencode with session id", session: testGrantSessionID, extra: []string{"--agent", "opencode"}},
 		{name: "claude without session id", session: ""},
 		{name: "claude with invalid session id", session: "bad id/with slash"},
 	} {
@@ -275,22 +274,6 @@ func TestSessionGrantDoesNotLeakAcrossSessionRepositoryAgentOrCorruption(t *test
 	}
 }
 
-// S4: a grant recorded for a session never lets another agent skip the question.
-func TestSessionGrantDoesNotApplyToOtherAgent(t *testing.T) {
-	reviewEnabledHome(t)
-	t.Setenv("CLAUDE_CODE_SESSION_ID", testGrantSessionID)
-	repo := initReviewCLIRepo(t)
-	stubReviewConsole(t, false, "")
-	writeReviewStartCandidate(t, repo, "scripts/deploy.sh", "echo deploy\n", 0o644)
-	if err := recordReviewSessionGrant(testGrantSessionID, sessionGrantCommonDir(t, repo)); err != nil {
-		t.Fatal(err)
-	}
-	question := decodeConsentQuestion(t, runConsentRelayStart(t, sessionGrantRelayArgs(t, repo, "grant-other-agent", "--agent", "opencode")).Bytes())
-	if question.Action != reviewConsentActionRequired || question.Schema != ReviewIntegrationConsentSchemaV3 {
-		t.Fatalf("opencode skipped the question: %#v", question)
-	}
-}
-
 // S3: granted-session is refused like any unknown value without a Claude
 // session id or for another agent, and stores nothing.
 func TestGrantedSessionRefusedWithoutClaudeSession(t *testing.T) {
@@ -300,7 +283,6 @@ func TestGrantedSessionRefusedWithoutClaudeSession(t *testing.T) {
 	}{
 		{name: "no session id", session: "", extra: []string{"--agent", "claude-code"}},
 		{name: "invalid session id", session: "bad id", extra: []string{"--agent", "claude-code"}},
-		{name: "other agent", session: testGrantSessionID, extra: []string{"--agent", "opencode"}},
 		{name: "undeclared agent", session: testGrantSessionID},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -440,29 +422,6 @@ func TestRelayedConsentUndeclaredAgentIsByteIdenticalToNoSession(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_SESSION_ID", testGrantSessionID)
 	if got := runConsentRelayStart(t, boundNegotiatedStartArgs(t, relay)).String(); got != baseline {
 		t.Fatalf("undeclared agent changed the envelope:\n%s\n%s", got, baseline)
-	}
-}
-
-// S3: granted-session for another agent is byte-equal to an unknown consent value.
-func TestGrantedSessionOtherAgentIsByteEqualToBogus(t *testing.T) {
-	reviewEnabledHome(t)
-	t.Setenv("CLAUDE_CODE_SESSION_ID", testGrantSessionID)
-	repo := initReviewCLIRepo(t)
-	stubReviewConsole(t, false, "")
-	writeReviewStartCandidate(t, repo, "scripts/deploy.sh", "echo deploy\n", 0o644)
-	run := func(consent string) (string, string) {
-		args := []string{"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", "grant-opencode", "--consent", consent, "--agent", "opencode"}
-		var out bytes.Buffer
-		err := RunReview(boundNegotiatedStartArgs(t, args), &out)
-		if err == nil {
-			t.Fatalf("%s unexpectedly succeeded", consent)
-		}
-		return out.String(), err.Error()
-	}
-	gotOut, gotErr := run("granted-session")
-	wantOut, wantErr := run("bogus")
-	if gotOut != wantOut || gotErr != wantErr {
-		t.Fatalf("granted-session differs from bogus:\n%s | %s\n%s | %s", gotOut, gotErr, wantOut, wantErr)
 	}
 }
 

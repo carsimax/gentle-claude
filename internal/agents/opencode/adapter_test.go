@@ -5,10 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"reflect"
 	"testing"
-
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 func TestDetect(t *testing.T) {
@@ -83,72 +80,6 @@ func TestDetect(t *testing.T) {
 
 			if configFound != tt.wantConfigFound {
 				t.Fatalf("Detect() configFound = %v, want %v", configFound, tt.wantConfigFound)
-			}
-		})
-	}
-}
-
-func TestInstallCommand(t *testing.T) {
-	a := NewAdapter()
-
-	tests := []struct {
-		name    string
-		profile system.PlatformProfile
-		want    [][]string
-		wantErr bool
-	}{
-		{
-			name:    "darwin resolves V2 npm package",
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
-			want:    [][]string{{"npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "ubuntu resolves npm install",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroUbuntu, PackageManager: "apt"},
-			want:    [][]string{{"sudo", "npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "arch resolves npm install",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroArch, PackageManager: "pacman"},
-			want:    [][]string{{"sudo", "npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "fedora resolves npm install",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroFedora, PackageManager: "dnf"},
-			want:    [][]string{{"sudo", "npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "fedora with writable npm skips sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroFedora, PackageManager: "dnf", NpmWritable: true},
-			want:    [][]string{{"npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			// Issue #2499: the probe (#2493) accepts any Linux package manager
-			// on PATH, so zypper resolves like every other probed manager.
-			name:    "opensuse resolves npm install",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: "opensuse-leap", PackageManager: "zypper"},
-			want:    [][]string{{"sudo", "npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "linux without package manager returns error",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroUbuntu, PackageManager: ""},
-			wantErr: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			command, err := a.InstallCommand(tt.profile)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("InstallCommand() error = %v, wantErr %v", err, tt.wantErr)
-			}
-
-			if tt.wantErr {
-				return
-			}
-
-			if !reflect.DeepEqual(command, tt.want) {
-				t.Fatalf("InstallCommand() = %v, want %v", command, tt.want)
 			}
 		})
 	}

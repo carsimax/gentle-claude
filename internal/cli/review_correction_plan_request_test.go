@@ -158,7 +158,6 @@ func TestNegotiatedCorrectionPlanningExposesProviderOwnedFindings(t *testing.T) 
 // inconclusive, and read-only STATUS spends no authority or budget.
 func TestNegotiatedStatusExposesMixedOutcomeCorrectionPlan(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo := initReviewCLIRepo(t)
 	writeReviewStartCandidate(t, repo, "tracked.txt", "one\ntwo\nthree\n", 0o644)
 	started := startFacadeReview(t, repo)
@@ -214,8 +213,8 @@ func TestNegotiatedStatusExposesMixedOutcomeCorrectionPlan(t *testing.T) {
 			{FindingID: "R3-002", Outcome: reviewtransaction.OutcomeInconclusive, ProofRefs: []string{"could not disprove"}},
 		},
 	})
-	submit := append(append([]string{"capture-refuter"}, piRefuterBinding(repo, updated, handle)...), "--agent", string(model.AgentPi), "--input", refuterInput)
-	if err := RunReview(submit, &bytes.Buffer{}); err != nil {
+	submit := append(append([]string{"capture-refuter"}, piRefuterBinding(repo, updated, handle)...), "--agent", string(model.AgentClaudeCode), "--input", refuterInput)
+	if err := runReviewRawAsClaude(t, submit, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	final, err := store.Load()

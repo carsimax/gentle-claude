@@ -3,22 +3,18 @@ package cli
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	opencodeagent "github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agenthooks"
@@ -26,20 +22,15 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mcp"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencoderuntimeplugins"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/permissions"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/telemetryruntime"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/theme"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	opencodeactivation "github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/verify"
 )
@@ -54,12 +45,6 @@ type SyncFlags struct {
 	IncludeTheme       bool
 	Scope              string
 	DryRun             bool
-
-	OpenCodeBackgroundSubagents    string
-	OpenCodeBackgroundSubagentsSet bool
-
-	PiBackgroundSubagents    string
-	PiBackgroundSubagentsSet bool
 
 	// ClaudeOrchestratorMode is the validated --orchestrator-mode value
 	// ("" when the flag was not passed).
@@ -101,11 +86,6 @@ type SyncResult struct {
 	// on before writing anything.
 	DryRunStops []string
 
-	Background              OpenCodeBackgroundResolution
-	BackgroundPolicyEnabled bool
-
-	PiBackground PiBackgroundResolution
-
 	// SkippedAgents lists selected agents this sync deliberately did not
 	// touch, each with the actionable reason. A non-empty list makes the sync
 	// partial: the returned error is a *PartialSyncError.
@@ -143,33 +123,6 @@ func (s SyncSkippedAgent) Action() string {
 	return fmt.Sprintf("%s was skipped: %s; then re-run `gentle-ai sync`", s.Agent, s.Reason)
 }
 
-// skipUndetectableOpenCode probes the OpenCode runtime once per sync, before
-// any plan is built. Every OpenCode sync step is either version-specific
-// (managed plugins, telemetry, SDK preflight) or shares OpenCode's config
-// transaction, so an unknown runtime removes OpenCode from the selection as a
-// whole and the other agents still sync. An OpenCode-only sync has nothing
-// else to apply and keeps the fail-closed refusal.
-func skipUndetectableOpenCode(selection *model.Selection) ([]SyncSkippedAgent, error) {
-	if !containsAgent(selection.Agents, model.AgentOpenCode) {
-		return nil, nil
-	}
-	_, err := openCodeRuntimeMajorForManagedAssets()
-	if err == nil {
-		return nil, nil
-	}
-	remaining := make([]model.AgentID, 0, len(selection.Agents))
-	for _, agent := range selection.Agents {
-		if agent != model.AgentOpenCode {
-			remaining = append(remaining, agent)
-		}
-	}
-	if len(remaining) == 0 {
-		return nil, err
-	}
-	selection.Agents = remaining
-	return []SyncSkippedAgent{{Agent: model.AgentOpenCode, Reason: err.Error()}}, nil
-}
-
 // finishPartialSync attaches skipped agents to a sync result and turns an
 // otherwise successful partial sync into a *PartialSyncError.
 func finishPartialSync(result SyncResult, err error, skipped []SyncSkippedAgent) (SyncResult, error) {
@@ -203,8 +156,6 @@ func ParseSyncFlags(args []string) (SyncFlags, error) {
 	fs.BoolVar(&opts.IncludePermissions, "include-permissions", false, "include permissions component in sync")
 	fs.BoolVar(&opts.IncludeTheme, "include-theme", false, "include theme component in sync")
 	fs.StringVar(&opts.Scope, "scope", "", "sync scope: global (default) or workspace — env: GENTLE_AI_INSTALL_SCOPE")
-	fs.StringVar(&opts.OpenCodeBackgroundSubagents, "opencode-background-subagents", "", "--opencode-background-subagents=auto|on|off; env: GENTLE_AI_OPENCODE_BACKGROUND_SUBAGENTS; eligible versions use a managed launcher")
-	fs.StringVar(&opts.PiBackgroundSubagents, "pi-background-subagents", "", "--pi-background-subagents=auto|on|off; env: GENTLE_AI_PI_BACKGROUND_SUBAGENTS; the resolved policy is projected for gentle-pi")
 	fs.StringVar(&opts.ClaudeOrchestratorMode, "orchestrator-mode", "", "--orchestrator-mode organic|full-delegation; Claude Code orchestrator workflow mode (saved in state)")
 	fs.StringVar(&opts.ClaudePermissionMode, "permission-mode", "", "--permission-mode yolo|super-yolo|chuck-norris; Claude Code permission mode (saved in state)")
 	fs.BoolVar(&opts.DryRun, "dry-run", false, "preview plan without executing")
@@ -233,10 +184,6 @@ func ParseSyncFlags(args []string) (SyncFlags, error) {
 			opts.permissionsSet = true
 		case "include-theme":
 			opts.themeSet = true
-		case "opencode-background-subagents":
-			opts.OpenCodeBackgroundSubagentsSet = true
-		case "pi-background-subagents":
-			opts.PiBackgroundSubagentsSet = true
 		case "orchestrator-mode":
 			orchestratorModeSet = true
 		case "permission-mode":
@@ -277,14 +224,6 @@ FLAGS
   --include-theme                    Include theme component
   --scope global|workspace           Sync scope (env: GENTLE_AI_INSTALL_SCOPE)
                                      workspace refreshes only workspace-scoped files and never mutates global state, telemetry, backups, plugins, or routing guidance; components managed only globally are skipped
-  --opencode-background-subagents=auto|on|off
-                                     Resolve OpenCode capability and manage a launcher when eligible; env: GENTLE_AI_OPENCODE_BACKGROUND_SUBAGENTS
-                                     auto inherits managed on/off, unsupported/unknown stays foreground, off removes only owned launchers
-  --pi-background-subagents=auto|on|off
-                                     Project the resolved Pi background-subagent policy for gentle-pi; env: GENTLE_AI_PI_BACKGROUND_SUBAGENTS
-                                     auto inherits a saved on/off; with none saved, gentle-pi's default (on) applies and no file is written
-                                     a saved off from before the default became on switches to on once; a later explicit off sticks
-                                     only managed policy files are ever overwritten
   --orchestrator-mode organic|full-delegation
                                      Claude Code workflow mode (default organic; saved in state, kept when omitted;
                                      workspace scope applies it to that run only)
@@ -296,14 +235,6 @@ FLAGS
   --dry-run                          Preview plan without executing
   --help, -h                         Show this help
 
-PI ENGRAM
-  If the local Engram core lacks instance-id, sync keeps the managed files
-  but exits with a verification error. Upgrade the named core before retrying.
-
-OPENCODE REFERENCES
-  Prompt files still referenced by remaining settings entries are kept.
-  Missing {file:...} targets fail sync and roll back managed changes.
-  Restore the named file or correct its reference, then rerun sync.
 `)
 }
 
@@ -451,7 +382,7 @@ func DiscoverAgents(homeDir string) []model.AgentID {
 	scope := agents.ReadSelectionScope(homeDir)
 	switch scope.Mode {
 	case agents.SelectionScopeConfigured:
-		return scope.AgentIDs
+		return claudeOnlyAgentIDs(scope.AgentIDs)
 	case agents.SelectionScopeUnavailable:
 		return nil
 	}
@@ -471,43 +402,24 @@ func DiscoverAgents(homeDir string) []model.AgentID {
 	for _, a := range installed {
 		ids = append(ids, a.ID)
 	}
-	return ids
+	return claudeOnlyAgentIDs(ids)
 }
 
-// syncOpenCodeSettingsPath is the sync-layer OpenCode settings resolver.
-// Global scope delegates to the shared project-over-global resolver; workspace
-// scope targets the project file OpenCode actually loads in the workspace —
-// never the global authority, and never the unreadable
-// <workspace>/.config/opencode/opencode.json (issue #1074). Non-OpenCode
-// adapters keep their scoped settings path.
-func syncOpenCodeSettingsPath(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter) string {
-	if adapter.Agent() == model.AgentOpenCode && scope == ScopeWorkspace {
-		return workspaceOpenCodeSettingsPath(workspaceDir)
+// claudeOnlyAgentIDs keeps Claude Code, the only supported agent, so a state
+// file or a directory left by a retired runtime never schedules its sync.
+func claudeOnlyAgentIDs(ids []model.AgentID) []model.AgentID {
+	kept := make([]model.AgentID, 0, len(ids))
+	for _, id := range ids {
+		if id == model.AgentClaudeCode {
+			kept = append(kept, id)
+		}
 	}
-	return effectiveOpenCodeSettingsPath(homeDir, workspaceDir, scope, adapter)
-}
-
-// workspaceOpenCodeSettingsPath resolves the project settings document a
-// workspace-scoped sync writes for OpenCode: <workspace>/opencode.json, or an
-// existing opencode.jsonc (OpenCode loads both from the project root),
-// defaulting to opencode.json when neither exists. OpenCode never reads
-// <workspace>/.config/opencode/opencode.json, so writing that file would be a
-// false success the runtime can never observe (issue #1074).
-func workspaceOpenCodeSettingsPath(workspaceDir string) string {
-	jsonPath := filepath.Join(workspaceDir, "opencode.json")
-	if info, err := os.Lstat(jsonPath); err == nil && info.Mode().IsRegular() {
-		return jsonPath
-	}
-	jsoncPath := filepath.Join(workspaceDir, "opencode.jsonc")
-	if info, err := os.Lstat(jsoncPath); err == nil && info.Mode().IsRegular() {
-		return jsoncPath
-	}
-	return jsonPath
+	return kept
 }
 
 // syncRuntime mirrors installRuntime but builds a sync-scoped StagePlan.
 // It reuses backup/rollback infrastructure but only calls inject functions —
-// no agentInstallStep, no engram setup, no persona.
+// no engram setup, no persona.
 type syncRuntime struct {
 	homeDir              string
 	workspaceDir         string
@@ -521,12 +433,6 @@ type syncRuntime struct {
 	changedFiles         []string // accumulates candidate paths reported by component injectors
 	skippedActions       []string // workspace-scope skips of global-only operations, surfaced as manual actions
 	skippedParts         []SyncSkippedAgent
-	piCodeGraphActions   []string // pending reasons the Pi CodeGraph step reports, surfaced as manual actions
-	backgroundPolicy     bool
-	backgroundActivation *opencodeactivation.ActivationPlan
-	runtimeReady         bool
-
-	piBackgroundProjection *piBackgroundProjectionPlan
 }
 
 // newSyncRuntimeWithScope builds the sync runtime for the requested scope.
@@ -590,51 +496,21 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 		},
 	}
 
-	telemetryDir := openCodeTelemetryConfigDir(r.homeDir, r.workspaceDir, r.scope, r.agentIDs)
-	if telemetryDir != "" {
-		prepare = append([]pipeline.Step{openCodeTelemetryStep{id: "prepare:opencode-telemetry", configDir: telemetryDir, checkOnly: true}}, prepare...)
-	}
-	if containsAgent(r.agentIDs, model.AgentOpenCode) {
-		prepare = append([]pipeline.Step{openCodePluginDependencyPreflightStep{id: "prepare:opencode-plugin-dependency", homeDir: r.homeDir}}, prepare...)
-	}
-	// The read-only settings refusal is prepended last so it runs first in the
-	// prepare stage (issue #5035): an unsafe selected settings document must
-	// fail before the SDK dependency install, telemetry, plugin, Persona,
-	// Engram, or guidance steps can mutate any managed file.
-	if containsAgent(r.agentIDs, model.AgentOpenCode) {
-		prepare = append([]pipeline.Step{openCodeSettingsValidationStep{
-			id:           "prepare:opencode-settings-validation",
-			settingsPath: syncOpenCodeSettingsPath(r.homeDir, r.workspaceDir, r.scope, opencodeagent.NewAdapter()),
-			// A workspace sync skips OpenCode routing guidance (global only), but
-			// persisted model assignments still write agent in every scope.
-			touchedKeys: openCodeSettingsWriterKeys(installOrderedComponents(r.selection.Components), r.scope != ScopeWorkspace, len(r.selection.ModelAssignments) > 0),
-		}}, prepare...)
-	}
 	apply := []pipeline.Step{
-		rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir, telemetryConfigDir: telemetryDir, codexHomeDir: codexRollbackRoot(r.homeDir, r.agentIDs)},
-	}
-	if telemetryDir != "" {
-		apply = append(apply, openCodeTelemetryStep{id: "sync:opencode:telemetry-runtime", configDir: telemetryDir, changedFiles: &r.changedFiles, state: r.state})
-	}
-	if r.backgroundActivation != nil {
-		apply = append(apply, openCodeBackgroundActivationStep{id: "sync:opencode:background-activation", plan: r.backgroundActivation, state: r.state, ready: &r.runtimeReady})
-	}
-	if r.piBackgroundProjection != nil {
-		apply = append(apply, piBackgroundProjectionStep{id: "sync:pi:background-projection", plan: r.piBackgroundProjection})
+		rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir},
 	}
 	for _, component := range installOrderedComponents(r.selection.Components) {
 		apply = append(apply, componentSyncStep{
-			id:               "sync:component:" + string(component),
-			component:        component,
-			homeDir:          r.homeDir,
-			workspaceDir:     r.workspaceDir,
-			scope:            r.scope,
-			agents:           r.agentIDs,
-			selection:        r.selection,
-			changedFiles:     &r.changedFiles,
-			skipped:          &r.skippedActions,
-			state:            r.state,
-			backgroundPolicy: r.backgroundPolicy,
+			id:           "sync:component:" + string(component),
+			component:    component,
+			homeDir:      r.homeDir,
+			workspaceDir: r.workspaceDir,
+			scope:        r.scope,
+			agents:       r.agentIDs,
+			selection:    r.selection,
+			changedFiles: &r.changedFiles,
+			skipped:      &r.skippedActions,
+			state:        r.state,
 		})
 	}
 	if r.scope == ScopeGlobal && needsCompatibilitySkillsRefresh(r.selection.Components) {
@@ -655,11 +531,7 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 		}
 	}
 	apply = append(apply, retiredSDDAssetStepList(retiredSDDAssetSteps("sync:agent:retire-sdd-assets:", r.homeDir, r.workspaceDir, r.scope, r.agentIDs, &r.changedFiles, r.state))...)
-	// After the native installer: it rewrites a Gentle-owned v3 Kimi
-	// gentleman.yaml, so the SDD subagents it declared can be retired now.
 	apply = append(apply, retiredSDDAgentSteps("sync:agent:retire-sdd:", r.homeDir, r.scope, r.agentIDs, &r.changedFiles, r.state)...)
-	// Before routing guidance, which rewrites the same settings documents.
-	apply = append(apply, retiredOpenCodeSDDSettingsSteps("sync:agent:retire-sdd-settings:", r.homeDir, r.workspaceDir, r.scope, r.agentIDs, &r.changedFiles, r.state)...)
 
 	// Routing guidance is refreshed per agent and outside the component loop, for
 	// the same reason install schedules it there: a persisted selection without
@@ -667,70 +539,17 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 	// implementation route (issue #1794). It runs after the components so their
 	// managed assets are in place before guidance is merged.
 	for _, agent := range r.agentIDs {
-		if r.scope == ScopeWorkspace && skipWorkspaceRoutingGuidance(agent) {
-			// The routing guidance step couples prompt guidance with
-			// home-level state mutation for these agents (global orchestrator
-			// settings, hook installation, Pi prompt retirement). A workspace
-			// sync must never mutate the home root, so the operation is
-			// skipped, not leaked.
-			r.skippedActions = append(r.skippedActions, fmt.Sprintf("workspace scope skipped routing guidance for %s: managed only in the global scope", agent))
-			continue
-		}
 		apply = append(apply, agentRoutingGuidanceStep{
-			codexPhaseModels: r.selection.CodexPhaseModelAssignments,
-			codexEfforts:     r.selection.CodexModelAssignments,
-			codexCarrils:     r.selection.CodexCarrilModelAssignments,
-			claudeModels:     r.selection.ClaudeModelAssignments,
-			claudePhases:     r.selection.ClaudePhaseAssignments,
-			claudeMode:       r.selection.ClaudeOrchestratorMode,
-			backgroundPolicy: r.backgroundPolicy,
-			legacySDD:        false,
-			promptOnly:       r.scope == ScopeWorkspace && agent == model.AgentClaudeCode,
-			id:               "sync:agent-guidance:" + string(agent),
-			agent:            agent,
-			homeDir:          r.homeDir,
-			workspaceDir:     r.workspaceDir,
-			scope:            r.scope,
-			changedFiles:     &r.changedFiles,
-		})
-	}
-
-	// Model assignments belong to the retained OpenCode sync route, not the
-	// retired SDD component. Run after guidance so both updates to opencode.json
-	// are included in the same sync transaction.
-	if len(r.selection.ModelAssignments) > 0 {
-		for _, adapter := range adapters {
-			if adapter.Agent() == model.AgentOpenCode {
-				apply = append(apply, openCodeModelAssignmentSyncStep{
-					path:        syncOpenCodeSettingsPath(r.homeDir, r.workspaceDir, r.scope, adapter),
-					assignments: r.selection.ModelAssignments, changedFiles: &r.changedFiles,
-				})
-			}
-		}
-	}
-
-	// Retire remaining markers only after routing has consumed them as ownership
-	// proof to remove retired agents and refresh current roles. Assignments may
-	// also write settings, so cleanup runs after those updates as well.
-	for _, adapter := range adapters {
-		if adapter.Agent() == model.AgentOpenCode {
-			apply = append(apply, &openCodeMarkerMigrationSyncStep{
-				path: syncOpenCodeSettingsPath(r.homeDir, r.workspaceDir, r.scope, adapter), changedFiles: &r.changedFiles,
-			})
-		}
-	}
-
-	// Managed OpenCode-compatible plugins are versioned runtime artifacts tied
-	// to the installed binary (OpenCode and Kilocode receive them). Sync
-	// converges them exactly as install does, so upgrades refresh them and a
-	// missing plugin is recreated (issues #1440, #5192, #5099).
-	if r.scope == ScopeGlobal && anyAgentReceivesManagedOpenCodePlugins(r.agentIDs) {
-		apply = append(apply, openCodePluginSyncStep{
-			id:           "sync:opencode:managed-plugins",
+			claudeModels: r.selection.ClaudeModelAssignments,
+			claudePhases: r.selection.ClaudePhaseAssignments,
+			claudeMode:   r.selection.ClaudeOrchestratorMode,
+			promptOnly:   r.scope == ScopeWorkspace && agent == model.AgentClaudeCode,
+			id:           "sync:agent-guidance:" + string(agent),
+			agent:        agent,
 			homeDir:      r.homeDir,
-			agents:       r.agentIDs,
+			workspaceDir: r.workspaceDir,
+			scope:        r.scope,
 			changedFiles: &r.changedFiles,
-			skipped:      &r.skippedParts,
 		})
 	}
 
@@ -738,11 +557,9 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 		apply = append(apply, &codeGraphGuidanceSyncStep{
 			id:                 "sync:community-tool:codegraph-guidance",
 			homeDir:            r.homeDir,
-			runner:             codeGraphHomeRunner{homeDir: r.homeDir},
 			changedFiles:       &r.changedFiles,
 			guidanceBeforeSync: communitytool.HasAnyCodeGraphGuidance(r.homeDir),
 		})
-		apply = append(apply, piCodeGraphSyncStep{id: "sync:community-tool:pi-codegraph", homeDir: r.homeDir, workspaceDir: r.workspaceDir, changedFiles: &r.changedFiles, manualActions: &r.piCodeGraphActions})
 	}
 
 	return pipeline.StagePlan{Prepare: prepare, Apply: apply}
@@ -783,9 +600,6 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 			}
 		}
 		if component == model.ComponentEngram {
-			for _, path := range antigravityLegacyEngramPluginPaths(homeDir, workspaceDir, scope, componentAdapters) {
-				paths[path] = struct{}{}
-			}
 			for _, adapter := range componentAdapters {
 				if adapter.Agent() == model.AgentClaudeCode {
 					// Scope the declared engram MCP target like the sync step
@@ -800,21 +614,6 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 		if component == model.ComponentPersona {
 			plan := persona.ResourcePlanFor(selection.Persona)
 			for _, adapter := range componentAdapters {
-				if adapter.Agent() == model.AgentPi {
-					paths[adapter.SystemPromptFile(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))] = struct{}{}
-				}
-				if adapter.Agent() == model.AgentOpenCode || adapter.Agent() == model.AgentKilocode {
-					// Persona sync can remove stale managed agent state from settings.
-					// This target is backup-only: syncPersonaPaths intentionally does
-					// not make best-effort cleanup a post-sync verification target.
-					path := adapter.SettingsPath(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))
-					if adapter.Agent() == model.AgentOpenCode {
-						path = syncOpenCodeSettingsPath(homeDir, workspaceDir, scope, adapter)
-					}
-					if path != "" {
-						paths[path] = struct{}{}
-					}
-				}
 				if !adapter.SupportsOutputStyles() {
 					continue
 				}
@@ -825,43 +624,16 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 			}
 		}
 	}
-	for _, adapter := range adapters {
-		if adapter.Agent() == model.AgentOpenCode {
-			paths[syncOpenCodeSettingsPath(homeDir, workspaceDir, scope, adapter)] = struct{}{}
-		}
-	}
-	if len(selection.ModelAssignments) > 0 {
-		for _, adapter := range adapters {
-			if adapter.Agent() == model.AgentOpenCode {
-				paths[syncOpenCodeSettingsPath(homeDir, workspaceDir, scope, adapter)] = struct{}{}
-			}
-		}
-	}
 	// Routing guidance is refreshed per agent outside the component loop, at
 	// the sync scope like the step itself. A persisted selection whose components
 	// do not cover the same file would otherwise be rewritten without a
-	// snapshot and could never be rolled back (issue #1794). Agents whose
-	// routing step mutates home-level state are skipped under ScopeWorkspace,
-	// exactly like the guidance step skips them.
+	// snapshot and could never be rolled back (issue #1794).
 	for _, adapter := range adapters {
-		if workspace && skipWorkspaceRoutingGuidance(adapter.Agent()) {
-			continue
-		}
 		if path := agentguidance.StrictTDDPath(routingGuidanceDir(homeDir, workspaceDir, scope, adapter), adapter.Agent()); path != "" {
 			paths[path] = struct{}{}
 		}
 	}
-	guidanceAdapters := adapters
-	if workspace {
-		guidanceAdapters = nil
-		for _, adapter := range adapters {
-			if skipWorkspaceRoutingGuidance(adapter.Agent()) {
-				continue
-			}
-			guidanceAdapters = append(guidanceAdapters, adapter)
-		}
-	}
-	for _, path := range routingGuidancePaths(homeDir, workspaceDir, scope, guidanceAdapters) {
+	for _, path := range routingGuidancePaths(homeDir, workspaceDir, scope, adapters) {
 		paths[path] = struct{}{}
 	}
 	for _, path := range retiredSDDAssetBackupPaths(homeDir, workspaceDir, scope, selection.Agents) {
@@ -871,11 +643,6 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 		paths[path] = struct{}{}
 	}
 	for _, adapter := range adapters {
-		for _, path := range retiredOpenCodeSDDBackupPaths(homeDir, workspaceDir, scope, []model.AgentID{adapter.Agent()}) {
-			paths[path] = struct{}{}
-		}
-	}
-	for _, adapter := range guidanceAdapters {
 		// The routing step installs the retained review/telemetry and
 		// skill-registry hooks into the home Claude settings, whatever
 		// optional components were selected. A workspace sync installs none.
@@ -895,33 +662,6 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 		}
 		if path := reviewassets.ReviewExecutionContractPath(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter), adapter); path != "" {
 			paths[path] = struct{}{}
-		}
-		if adapter.Agent() == model.AgentPi {
-			paths[adapter.SystemPromptFile(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))] = struct{}{}
-		}
-		if adapter.Agent() == model.AgentCodex {
-			paths[filepath.Join(adapter.GlobalConfigDir(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)), "hooks.json")] = struct{}{}
-		}
-	}
-	if configDir := openCodeTelemetryConfigDir(homeDir, workspaceDir, scope, selection.Agents); configDir != "" {
-		for _, path := range telemetryruntime.ManagedPaths(configDir) {
-			paths[path] = struct{}{}
-		}
-	}
-	// Managed OpenCode-compatible plugin paths are part of sync's
-	// backup/snapshot contract whenever a plugin-receiving agent (OpenCode,
-	// Kilocode) is synced: openCodePluginSyncStep may write, recreate, or
-	// retire them (issue #1440).
-	// Plugins are binary-versioned runtime artifacts in the global config root,
-	// so a workspace sync neither refreshes nor snapshots them.
-	if !workspace {
-		for _, adapter := range adapters {
-			if !opencoderuntimeplugins.AgentReceivesManagedOpenCodePlugins(adapter.Agent()) {
-				continue
-			}
-			for _, path := range opencoderuntimeplugins.PluginPaths(homeDir, adapter) {
-				paths[path] = struct{}{}
-			}
 		}
 	}
 	adapterSkillPaths, err := syncAdapterSkillBackupTargetsScoped(homeDir, workspaceDir, scope, selection, adapters)
@@ -948,14 +688,6 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 	}
 	if !workspace && selection.HasCommunityTool(model.CommunityToolCodeGraph) {
 		for _, path := range communitytool.CodeGraphManagedPaths(homeDir) {
-			paths[path] = struct{}{}
-		}
-		for _, path := range communitytool.PiCodeGraphPaths(homeDir, workspaceDir) {
-			paths[path] = struct{}{}
-		}
-	}
-	if !workspace && containsAgent(selection.Agents, model.AgentOpenCode) {
-		for _, path := range opencodeactivation.LauncherPaths(homeDir, runtime.GOOS) {
 			paths[path] = struct{}{}
 		}
 	}
@@ -1043,42 +775,19 @@ func workspaceGlobalOnlyComponent(component model.ComponentID) bool {
 // a workspace sync must skip that adapter instead of leaking (issue #1074).
 func workspaceAdapterManagedGlobally(component model.ComponentID, agent model.AgentID) bool {
 	switch component {
-	case model.ComponentPersona:
-		// Pi persona state is home-level and the sync injector is home-locked.
-		return agent == model.AgentPi
-	case model.ComponentEngram, model.ComponentContext7:
-		// OpenClaw MCP settings are always merged into the canonical global
-		// ~/.openclaw/openclaw.json.
-		return agent == model.AgentOpenClaw
 	case model.ComponentPermission, model.ComponentTheme:
-		// Only OpenCode resolves a workspace-managed settings authority; other
-		// agents write their global settings file.
-		return agent != model.AgentOpenCode
+		// Claude writes its global settings file for these components.
+		return agent == model.AgentClaudeCode
 	}
 	return false
 }
 
 // workspaceRoutingGuidanceGlobalOnly reports whether an agent's routing
-// guidance step mutates home-level state regardless of scope: orchestrator
-// settings (OpenCode, Kilocode), home-targeted hook installation (Claude Code
-// review hooks, Codex telemetry/skill-registry hooks), or home-level Pi prompt
-// retirement. The step couples those global writes with prompt guidance and
-// lives outside this file's scope, so a workspace sync skips the whole step
-// instead of leaking (issue #1074).
+// guidance step mutates home-level state regardless of scope: home-targeted
+// hook installation (Claude Code review hooks). A workspace sync refreshes
+// Claude's project prompt without reinstalling hooks (issue #1074).
 func workspaceRoutingGuidanceGlobalOnly(agent model.AgentID) bool {
-	if agentguidance.DeliversThroughOrchestratorPrompt(agent) {
-		return true
-	}
-	switch agent {
-	case model.AgentPi, model.AgentClaudeCode, model.AgentCodex:
-		return true
-	}
-	return false
-}
-
-// Workspace sync refreshes Claude's project prompt without reinstalling hooks.
-func skipWorkspaceRoutingGuidance(agent model.AgentID) bool {
-	return agent != model.AgentClaudeCode && workspaceRoutingGuidanceGlobalOnly(agent)
+	return agent == model.AgentClaudeCode
 }
 
 // workspaceScopedAdapters drops the adapters whose sync writes for the
@@ -1116,24 +825,11 @@ func syncPersonaPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Ins
 	}
 	paths := []string{}
 	for _, adapter := range adapters {
-		if adapter.Agent() == model.AgentPi {
-			if scope == ScopeWorkspace {
-				continue
-			}
-			paths = append(paths, persona.PiGlobalPersonaConfigPath(homeDir))
-			continue
-		}
 		targetDir := componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)
-		if adapter.Agent() == model.AgentOpenClaw {
-			paths = append(paths, filepath.Join(targetDir, "SOUL.md"))
-			continue
-		}
 		if !adapter.SupportsSystemPrompt() {
 			continue
 		}
-		if adapter.SystemPromptStrategy() != model.StrategyJinjaModules {
-			paths = append(paths, adapter.SystemPromptFile(targetDir))
-		}
+		paths = append(paths, adapter.SystemPromptFile(targetDir))
 		if adapter.SupportsOutputStyles() {
 			if stylePaths := persona.ResourcePlanFor(selection.Persona).OutputStylePaths(adapter.OutputStyleDir(targetDir)); stylePaths.Write != "" {
 				paths = append(paths, stylePaths.Write)
@@ -1153,156 +849,6 @@ func syncPersonaPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Ins
 // changedFiles is a shared slice pointer. Each step appends candidate paths
 // from its aggregate InjectionResult when any file changed. RunSync compares
 // candidates with pre-sync snapshots before exposing persisted changes.
-// openCodeMarkerMigrationSyncStep retires only known legacy generated-agent
-// markers. The pipeline snapshot includes its settings path for rollback.
-type openCodeMarkerMigrationSyncStep struct {
-	path         string
-	changedFiles *[]string
-	before       []byte
-	mode         os.FileMode
-	changed      bool
-}
-
-func (s *openCodeMarkerMigrationSyncStep) ID() string { return "sync:opencode:legacy-markers" }
-
-func (s *openCodeMarkerMigrationSyncStep) Run() error {
-	info, err := os.Lstat(s.path)
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("stat OpenCode settings: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("refuse non-regular OpenCode settings %q: inspect the path and use a regular settings file (not a symlink), then rerun gentle-ai sync", s.path)
-	}
-	raw, err := os.ReadFile(s.path)
-	if err != nil {
-		return fmt.Errorf("read OpenCode settings: %w", err)
-	}
-	// Retired sdd-* agents are never eligible: their marker is the ownership
-	// proof the settings retirement deletes them by.
-	names := append([]string{"gentle-orchestrator"}, opencodeactivation.GentleAIODDPhases()...)
-	names = append(names, opencodeactivation.JDPhases()...)
-	names = append(names, opencodeactivation.ReviewPhases()...)
-	updated, err := filemerge.RemoveLegacyOpenCodeAgentMarkers(s.path, raw, names)
-	if err != nil {
-		return fmt.Errorf("migrate OpenCode agent markers: %w", err)
-	}
-	if bytes.Equal(raw, updated) {
-		return nil
-	}
-	s.before, s.mode = raw, info.Mode().Perm()
-	result, err := filemerge.WriteFileAtomic(s.path, updated, s.mode)
-	s.changed = result.Changed
-	if result.Changed && s.changedFiles != nil {
-		*s.changedFiles = append(*s.changedFiles, s.path)
-	}
-	if err != nil {
-		return fmt.Errorf("write OpenCode agent markers: %w", err)
-	}
-	return nil
-}
-
-func (s *openCodeMarkerMigrationSyncStep) Rollback() error {
-	if !s.changed {
-		return nil
-	}
-	_, err := filemerge.WriteFileAtomicMode(s.path, s.before, s.mode)
-	return err
-}
-
-// openCodeModelAssignmentSyncStep persists picker choices independently of the
-// retired SDD component. Only current picker identities are eligible; legacy
-// saved SDD keys must not be resurrected by an ordinary sync.
-type openCodeModelAssignmentSyncStep struct {
-	path         string
-	assignments  map[string]model.ModelAssignment
-	changedFiles *[]string
-}
-
-func (s openCodeModelAssignmentSyncStep) ID() string { return "sync:opencode:model-assignments" }
-
-func (s openCodeModelAssignmentSyncStep) Run() error {
-	// Refuse leaf links before discovery/read: following one can read and then
-	// overwrite a target not covered by the sync snapshot. The atomic writer
-	// independently refuses leaf links at publication time.
-	info, err := os.Lstat(s.path)
-	if err == nil && !info.Mode().IsRegular() {
-		return fmt.Errorf("refuse non-regular OpenCode settings %q: move the symlink or directory aside, place a regular file at this path, then rerun `gentle-ai sync`", s.path)
-	}
-	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("stat OpenCode settings: %w", err)
-	}
-	custom, err := opencodedefault.DiscoverCustomAgents(s.path)
-	if err != nil {
-		return fmt.Errorf("discover OpenCode custom agents: %w", err)
-	}
-	allowed := map[string]bool{"gentle-orchestrator": true, "general": true, "explore": true}
-	for _, name := range opencodeactivation.GentleAIODDPhases() {
-		allowed[name] = true
-	}
-	for _, name := range opencodeactivation.JDPhases() {
-		allowed[name] = true
-	}
-	for _, name := range opencodeactivation.ReviewPhases() {
-		allowed[name] = true
-	}
-	for _, name := range custom {
-		allowed[name] = true
-	}
-	agents := make(map[string]any)
-	for name, assignment := range s.assignments {
-		if !allowed[name] || assignment.ProviderID == "" || assignment.ModelID == "" {
-			continue
-		}
-		entry := map[string]any{"model": assignment.FullID()}
-		// Omitting variant on an effortless custom assignment preserves the
-		// user's own value; an explicit picker effort may replace it (#3262).
-		if assignment.Effort != "" {
-			entry["variant"] = assignment.Effort
-		}
-		agents[name] = entry
-	}
-	if len(agents) == 0 {
-		return nil
-	}
-	original, err := os.ReadFile(s.path)
-	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("read OpenCode settings: %w", err)
-	}
-	if len(original) > 0 {
-		if _, err := filemerge.UnmarshalJSONObject(original); err != nil {
-			return fmt.Errorf("refuse to change malformed OpenCode settings: %w", err)
-		}
-	}
-	overlay, err := json.Marshal(map[string]any{"agent": agents})
-	if err != nil {
-		return fmt.Errorf("marshal OpenCode model assignments: %w", err)
-	}
-	updated, err := filemerge.MergeJSONObjectsForPath(s.path, original, overlay)
-	if err != nil {
-		return fmt.Errorf("merge OpenCode model assignments: %w", err)
-	}
-	if bytes.Equal(original, updated) {
-		return nil
-	}
-	mode := os.FileMode(0644)
-	if info != nil {
-		mode = info.Mode().Perm()
-	}
-	result, err := filemerge.WriteFileAtomic(s.path, updated, mode)
-	// Publication can land before a subsequent durability check fails. Report
-	// the landed path so transaction rollback has the correct evidence.
-	if result.Changed {
-		*s.changedFiles = append(*s.changedFiles, s.path)
-	}
-	if err != nil {
-		return fmt.Errorf("write OpenCode model assignments: %w", err)
-	}
-	return nil
-}
-
 type componentSyncStep struct {
 	id           string
 	component    model.ComponentID
@@ -1314,95 +860,17 @@ type componentSyncStep struct {
 	changedFiles *[]string // accumulates absolute paths of files that actually changed
 	skipped      *[]string // accumulates workspace-scope skip notices for global-only operations
 	state        *runtimeState
-
-	backgroundPolicy bool
 }
 
 type codeGraphGuidanceSyncStep struct {
 	id           string
 	homeDir      string
-	runner       communitytool.Runner
 	changedFiles *[]string
 	before       map[string]syncFileSnapshot
 	// guidanceBeforeSync records whether CodeGraph guidance existed before the
 	// sync pipeline ran. Persona may replace whole prompt files earlier in the
 	// same sync, so detecting guidance at Run time would miss it and drop it.
 	guidanceBeforeSync bool
-}
-
-type piCodeGraphSyncStep struct {
-	id, homeDir, workspaceDir string
-	changedFiles              *[]string
-	manualActions             *[]string
-}
-
-// openCodePluginSyncStep converges managed OpenCode-compatible plugins
-// (OpenCode, Kilocode) with install: it rewrites them from the running
-// binary's assets, recreates missing ones, and retires legacy plugins. Bytes no
-// Gentle AI release shipped are refused and preserved (issues #5185, #5192,
-// #5099).
-type openCodePluginSyncStep struct {
-	id           string
-	homeDir      string
-	agents       []model.AgentID
-	changedFiles *[]string
-	// skipped collects agents whose plugin convergence was refused because a
-	// plugin path is user-owned; the rest of the sync still runs (#5393).
-	skipped *[]SyncSkippedAgent
-}
-
-func (s openCodePluginSyncStep) ID() string { return s.id }
-
-func (s openCodePluginSyncStep) Run() error {
-	for _, adapter := range resolveAdapters(s.agents) {
-		if !opencoderuntimeplugins.AgentReceivesManagedOpenCodePlugins(adapter.Agent()) {
-			continue
-		}
-		res, err := opencoderuntimeplugins.Install(s.homeDir, adapter)
-		var userOwned *opencoderuntimeplugins.UserOwnedPathError
-		if errors.As(err, &userOwned) && s.skipped != nil {
-			*s.skipped = append(*s.skipped, SyncSkippedAgent{Agent: adapter.Agent(), Part: "managed plugins", Reason: err.Error()})
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("sync managed OpenCode plugins: %w", err)
-		}
-		if s.changedFiles != nil && res.Changed {
-			*s.changedFiles = append(*s.changedFiles, res.Files...)
-		}
-	}
-	return nil
-}
-
-// anyAgentReceivesManagedOpenCodePlugins reports whether any synced agent
-// receives the managed OpenCode-compatible plugins.
-func anyAgentReceivesManagedOpenCodePlugins(agentIDs []model.AgentID) bool {
-	for _, id := range agentIDs {
-		if opencoderuntimeplugins.AgentReceivesManagedOpenCodePlugins(id) {
-			return true
-		}
-	}
-	return false
-}
-
-var refreshPiCodeGraphIfConfigured = communitytool.RefreshPiCodeGraphIfConfigured
-
-func (s piCodeGraphSyncStep) ID() string { return s.id }
-func (s piCodeGraphSyncStep) Run() error {
-	result, configured, err := refreshPiCodeGraphIfConfigured(s.homeDir, s.workspaceDir)
-	if err != nil {
-		return fmt.Errorf("sync Pi CodeGraph: %w", err)
-	}
-	if configured && result.Changed && s.changedFiles != nil {
-		*s.changedFiles = append(*s.changedFiles, result.Files...)
-	}
-	// A pending probe leaves the configuration preserved and non-fatal, so this
-	// action is the only thing that tells the user why nothing was verified and
-	// what to retry. Dropping it turns a non-fatal outcome into a silent one.
-	if configured && s.manualActions != nil {
-		*s.manualActions = append(*s.manualActions, result.ManualActions...)
-	}
-	return nil
 }
 
 func (s *codeGraphGuidanceSyncStep) ID() string {
@@ -1422,15 +890,6 @@ func (s *codeGraphGuidanceSyncStep) Run() (runErr error) {
 	}()
 
 	status := communitytool.DetectStatus(model.CommunityToolCodeGraph, s.homeDir, communitytool.DetectorFunc(cmdLookPath))
-	if status.CLI == communitytool.AvailabilityAvailable && communitytool.NeedsOpenCodeCodeGraphReconcile(s.homeDir) {
-		reconciled, err := communitytool.ReconcileOpenCodeCodeGraph(s.homeDir, s.runner)
-		if err != nil {
-			return fmt.Errorf("sync OpenCode CodeGraph wiring: %w", err)
-		}
-		if s.changedFiles != nil && reconciled.Changed {
-			*s.changedFiles = append(*s.changedFiles, reconciled.Files...)
-		}
-	}
 
 	res, configured, err := communitytool.RefreshCodeGraphGuidanceIfConfigured(s.homeDir, communitytool.DetectorFunc(cmdLookPath))
 	if err == nil && !configured && s.guidanceBeforeSync && status.CLI == communitytool.AvailabilityAvailable {
@@ -1454,51 +913,6 @@ func (s *codeGraphGuidanceSyncStep) Run() (runErr error) {
 
 func (s *codeGraphGuidanceSyncStep) Rollback() error {
 	return restoreSyncFiles(s.before)
-}
-
-type codeGraphHomeRunner struct {
-	homeDir string
-}
-
-func (r codeGraphHomeRunner) Run(name string, args ...string) error {
-	command := exec.Command(name, args...)
-	system.EnsureCommandDir(command)
-	actualHome, _ := os.UserHomeDir()
-	if filepath.Clean(r.homeDir) != filepath.Clean(actualHome) {
-		command.Env = overrideCommandEnvironment(os.Environ(), map[string]string{
-			"HOME":            r.homeDir,
-			"XDG_CONFIG_HOME": codeGraphConfigHome(r.homeDir),
-		})
-	}
-	output, err := command.CombinedOutput()
-	if err != nil {
-		message := strings.TrimSpace(string(output))
-		if message != "" {
-			return fmt.Errorf("%w: %s", err, message)
-		}
-	}
-	return err
-}
-
-func codeGraphConfigHome(homeDir string) string {
-	return filepath.Dir(opencodeagent.ConfigPath(homeDir))
-}
-
-func overrideCommandEnvironment(environment []string, overrides map[string]string) []string {
-	result := make([]string, 0, len(environment)+len(overrides))
-	for _, entry := range environment {
-		key, _, found := strings.Cut(entry, "=")
-		if found {
-			if _, overridden := overrides[key]; overridden {
-				continue
-			}
-		}
-		result = append(result, entry)
-	}
-	for key, value := range overrides {
-		result = append(result, key+"="+value)
-	}
-	return result
 }
 
 func (s componentSyncStep) ID() string {
@@ -1546,33 +960,20 @@ func (s componentSyncStep) Run() error {
 		// back to the full one. Errors are intentionally ignored — an empty
 		// version safely falls back to the full section.
 		engramVersion, _ := resolveEngramVersion("engram")
-		engramOpts := engram.InjectOptions{
-			CodexOrchestratorAssignment: s.selection.CodexOrchestratorAssignment,
-			CodexServiceTier:            s.selection.CodexServiceTier,
-			CodexManagedServiceTier:     s.selection.CodexManagedServiceTier,
-			CodexCarrilModelAssignments: s.selection.CodexCarrilModelAssignments,
-			CodexModelAssignments:       s.selection.CodexModelAssignments,
-			Version:                     engramVersion,
-		}
+		engramOpts := engram.InjectOptions{Version: engramVersion}
 		for _, adapter := range adapters {
-			engramOpts.OpenCodeSettingsPath = syncOpenCodeSettingsPath(s.homeDir, s.workspaceDir, s.scope, adapter)
 			var res engram.InjectionResult
 			var err error
-			if adapter.Agent() == model.AgentOpenClaw {
-				res, err = engram.InjectWithPromptDir(s.homeDir, componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter), adapter)
+			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
+			if s.scope == ScopeWorkspace {
+				// The workspace delivery is the purpose-built scoped API
+				// (userScope=false): it writes the adapter's workspace MCP
+				// config — Claude Code: <workspace>/.claude/mcp/engram.json —
+				// while the user-scope API would write the user registry
+				// (<workspace>/.claude.json). Mirrors install (issue #1074).
+				res, err = engram.InjectWorkspaceWithOptions(targetDir, adapter, engramOpts)
 			} else {
-				targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-				if s.scope == ScopeWorkspace {
-					// The workspace delivery is the purpose-built scoped API
-					// (userScope=false): it writes the adapter's workspace MCP
-					// config — Claude Code: <workspace>/.claude/mcp/engram.json —
-					// while the user-scope API would write the user registry
-					// (<workspace>/.claude.json). Mirrors install (issue #1074).
-					res, err = engram.InjectWorkspaceWithOptions(targetDir, adapter, engramOpts)
-				} else {
-					res, err = engram.InjectWithOptions(targetDir, adapter, engramOpts)
-					s.state.noteCodexServiceTier(res)
-				}
+				res, err = engram.InjectWithOptions(targetDir, adapter, engramOpts)
 			}
 			if err != nil {
 				return fmt.Errorf("sync engram for %q: %w", adapter.Agent(), err)
@@ -1584,13 +985,7 @@ func (s componentSyncStep) Run() error {
 	case model.ComponentContext7:
 		for _, adapter := range adapters {
 			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-			var res mcp.InjectionResult
-			var err error
-			if adapter.Agent() == model.AgentOpenCode {
-				res, err = mcp.InjectAtSettingsPath(s.homeDir, targetDir, adapter, syncOpenCodeSettingsPath(s.homeDir, s.workspaceDir, s.scope, adapter))
-			} else {
-				res, err = mcp.Inject(s.homeDir, targetDir, adapter)
-			}
+			res, err := mcp.Inject(s.homeDir, targetDir, adapter)
 			if err != nil {
 				return fmt.Errorf("sync context7 for %q: %w", adapter.Agent(), err)
 			}
@@ -1622,13 +1017,7 @@ func (s componentSyncStep) Run() error {
 			if s.selection.PermissionClaudeOnly && adapter.Agent() != model.AgentClaudeCode {
 				continue
 			}
-			var res permissions.InjectionResult
-			var err error
-			if adapter.Agent() == model.AgentOpenCode {
-				res, err = permissions.InjectAtPath(syncOpenCodeSettingsPath(s.homeDir, s.workspaceDir, s.scope, adapter), adapter)
-			} else {
-				res, err = permissions.InjectWithMode(s.homeDir, adapter, s.selection.ClaudePermissionMode, persistedClaudePermissionMode(s.homeDir))
-			}
+			res, err := permissions.InjectWithMode(s.homeDir, adapter, s.selection.ClaudePermissionMode, persistedClaudePermissionMode(s.homeDir))
 			if err == nil {
 				var hookRes agenthooks.Result
 				hookRes, err = agenthooks.SetClaudeGuardHook(s.homeDir, adapter, s.selection.ClaudePermissionMode == model.ClaudePermissionYolo)
@@ -1647,25 +1036,10 @@ func (s componentSyncStep) Run() error {
 	case model.ComponentPersona:
 		// Sync regenerates the persona block between
 		// <!-- gentle-ai:persona --> markers and (when supported) refreshes
-		// the Gentleman output-style overlay. We deliberately skip the
-		// OpenCode/Kilocode agent definition in opencode.json — that JSON
-		// merge conflicts with SDD's writes to the same settings file and
-		// remains an install-only concern.
+		// the Gentleman output-style overlay.
 		for _, adapter := range adapters {
-			if adapter.Agent() == model.AgentPi {
-				res, err := persona.InjectPiPersonaAt(persona.PiGlobalPersonaConfigPath(s.homeDir), s.selection.Persona)
-				if err != nil {
-					return fmt.Errorf("sync persona for %q: %w", adapter.Agent(), err)
-				}
-				s.countChanged(boolToInt(res.Changed), res.Files...)
-				continue
-			}
 			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-			selectedSettingsPath := ""
-			if adapter.Agent() == model.AgentOpenCode {
-				selectedSettingsPath = syncOpenCodeSettingsPath(s.homeDir, s.workspaceDir, s.scope, adapter)
-			}
-			res, err := injectSyncPersona(targetDir, adapter, s.selection.Persona, selectedSettingsPath)
+			res, err := persona.InjectForSync(targetDir, adapter, s.selection.Persona)
 			if err != nil {
 				return fmt.Errorf("sync persona for %q: %w", adapter.Agent(), err)
 			}
@@ -1676,13 +1050,7 @@ func (s componentSyncStep) Run() error {
 	case model.ComponentTheme:
 		// Opt-in only — reached when --include-theme is set.
 		for _, adapter := range adapters {
-			var res theme.InjectionResult
-			var err error
-			if adapter.Agent() == model.AgentOpenCode {
-				res, err = theme.InjectAtPath(syncOpenCodeSettingsPath(s.homeDir, s.workspaceDir, s.scope, adapter))
-			} else {
-				res, err = theme.Inject(s.homeDir, adapter)
-			}
+			res, err := theme.Inject(s.homeDir, adapter)
 			if err != nil {
 				return fmt.Errorf("sync theme for %q: %w", adapter.Agent(), err)
 			}
@@ -2036,43 +1404,18 @@ func RunSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 		}
 		selection.Persona = persona
 	}
-	skipped, err := skipUndetectableOpenCode(&selection)
-	if err != nil {
-		return SyncResult{Agents: selection.Agents, Selection: selection}, err
-	}
-	result, err := runSyncWithSelectionScopeAfterSkip(homeDir, selection, scope)
-	return finishPartialSync(result, err, skipped)
-}
-
-func runSyncWithSelectionScopeAfterSkip(homeDir string, selection model.Selection, scope InstallScope) (SyncResult, error) {
 	persistedState, persistedStateErr := state.Read(homeDir)
 	if persistedStateErr != nil && !os.IsNotExist(persistedStateErr) {
 		return SyncResult{Agents: selection.Agents, Selection: selection}, fmt.Errorf("read persisted installation state: %w", persistedStateErr)
 	}
-	background, err := resolveOpenCodeBackgroundCLI(false, "", persistedState)
-	if err != nil {
-		return SyncResult{Agents: selection.Agents, Selection: selection}, err
-	}
-	if scope == ScopeGlobal {
-		background.activationPlan, err = prepareOpenCodeBackgroundActivation(homeDir, &background, containsAgent(selection.Agents, model.AgentOpenCode))
-		if err != nil {
-			return SyncResult{Agents: selection.Agents, Selection: selection, Background: background}, fmt.Errorf("prepare OpenCode background activation: %w", err)
-		}
-	}
-	piBackground, err := resolvePiBackgroundCLI(homeDir, scope == ScopeGlobal && containsAgent(selection.Agents, model.AgentPi), false, "", persistedState)
-	if err != nil {
-		return SyncResult{Agents: selection.Agents, Selection: selection, Background: background}, err
-	}
-	if scope == ScopeGlobal {
-		preparePiBackgroundProjection(homeDir, &piBackground, containsAgent(selection.Agents, model.AgentPi))
-	}
-	return runSyncWithSelectionScope(homeDir, selection, scope, persistedState, persistedStateErr, background, piBackground)
+	result, err := runSyncWithSelectionScope(homeDir, selection, scope, persistedState, persistedStateErr)
+	return finishPartialSync(result, err, nil)
 }
 
 var syncStagePlan = func(runtime *syncRuntime) pipeline.StagePlan { return runtime.stagePlan() }
 var compareChangedSyncFiles = changedSyncFiles
 
-func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope InstallScope, persistedState state.InstallState, persistedStateErr error, background OpenCodeBackgroundResolution, piBackground PiBackgroundResolution) (SyncResult, error) {
+func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope InstallScope, persistedState state.InstallState, persistedStateErr error) (SyncResult, error) {
 	agentIDs := selection.Agents
 	// The caller's preflight snapshot and its read error drive this sync, so
 	// background plans and persona resolve from one read (#1677). The alias
@@ -2094,10 +1437,6 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 		persistedPersona = persistedState.Persona
 		applyResolvedPersona(&selection, persistedPersona)
 	}
-	if len(selection.ModelAssignments) == 0 && len(persistedState.ModelAssignments) > 0 {
-		workspaceDir, _ := os.Getwd()
-		selection.ModelAssignments = restoreOpenCodeModelAssignmentsFromState(homeDir, workspaceDir, persistedState, selection.SDDMode)
-	}
 
 	// Migrate a persisted legacy alias BEFORE any early return: a no-agent
 	// no-op sync and a failing pipeline must still leave state.json remapped,
@@ -2112,10 +1451,8 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 	}
 
 	result := SyncResult{
-		Agents:       agentIDs,
-		Selection:    selection,
-		Background:   background,
-		PiBackground: piBackground,
+		Agents:    agentIDs,
+		Selection: selection,
 	}
 
 	result, noOp, err := zeroAgentSyncNoOp(homeDir, scope, selection, result)
@@ -2129,16 +1466,6 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 	}
 	defer rt.state.cleanupCompatibilityTransaction()
 	defer rt.state.cleanupRollbackSnapshot()
-	rt.backgroundActivation = background.activationPlan
-	if rt.backgroundActivation != nil {
-		rt.runtimeReady = rt.backgroundActivation.Capability().Ready()
-		rt.backgroundPolicy = rt.runtimeReady && background.Effective == model.OpenCodeBackgroundOn
-	} else {
-		// Preserve the programmatic/TUI seam's historical behavior. CLI sync
-		// supplies an activation plan; direct callers do not.
-		rt.backgroundPolicy = background.Effective == model.OpenCodeBackgroundOn
-	}
-	rt.piBackgroundProjection = piBackground.projectionPlan
 
 	stagePlan := syncStagePlan(rt)
 	result.Plan = stagePlan
@@ -2157,16 +1484,6 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 	result.ManualActions = append(result.ManualActions, rt.state.retiredSDDActions...)
 	result.ManualActions = append(result.ManualActions, rt.skippedActions...)
 	result.SkippedAgents = append(result.SkippedAgents, rt.skippedParts...)
-	result.ManualActions = append(result.ManualActions, rt.piCodeGraphActions...)
-	if scope == ScopeGlobal && containsAgent(agentIDs, model.AgentPi) {
-		warning, inspectErr := inspectPiMCP(homeDir)
-		if inspectErr != nil {
-			warning = fmt.Sprintf("Pi MCP configuration could not be inspected: %v; inspect or repair it manually, then run `gentle-ai doctor`", inspectErr)
-		}
-		if warning != "" {
-			result.ManualActions = append(result.ManualActions, "WARNING: "+warning)
-		}
-	}
 
 	// Capture how many managed assets were actually changed.
 	// Deduplicate paths — multiple components may touch the same file
@@ -2176,12 +1493,6 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 		return result, rollbackPostApplyError(orchestrator, result.Execution, err)
 	}
 	result.ChangedFiles = dedupPaths(append(result.ChangedFiles, compatibilityChanged...))
-	if background.activationPlan != nil {
-		result.ChangedFiles = dedupPaths(append(result.ChangedFiles, background.activationPlan.ChangedPaths()...))
-	}
-	if piBackground.projectionPlan != nil {
-		result.ChangedFiles = dedupPaths(append(result.ChangedFiles, piBackground.projectionPlan.ChangedPaths()...))
-	}
 	result.FilesChanged = len(result.ChangedFiles)
 
 	// True no-op: agents were discovered but all managed assets were already
@@ -2194,29 +1505,7 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 
 	// Post-apply verification reuses the same component paths as install.
 	result.Verify = runPostSyncVerificationWithState(homeDir, rt.workspaceDir, scope, selection, rt.state)
-	configCheckList := openCodeConfigChecks(homeDir, rt.workspaceDir, agentIDs)
-	for _, target := range retiredOpenCodeSDDTargets(homeDir, rt.workspaceDir, scope, agentIDs) {
-		if target.agent != model.AgentOpenCode {
-			continue
-		}
-		for _, settingsPath := range target.settingsPaths() {
-			configCheckList = append(configCheckList, verify.Check{
-				ID: "verify:opencode:file-references:" + settingsPath, Description: "OpenCode file references exist",
-				Run: func(context.Context) error {
-					return opencodeactivation.ValidateSettingsFileReferences(settingsPath, homeDir)
-				},
-			})
-		}
-	}
-	configChecks := verify.RunChecks(context.Background(), configCheckList)
-	result.Verify = verify.BuildReport(append(result.Verify.Checks, configChecks...))
 	result.Verify = withFailedSyncVerificationNote(result.Verify)
-	result.BackgroundPolicyEnabled = rt.runtimeReady && background.Effective == model.OpenCodeBackgroundOn
-	if background.activationPlan != nil {
-		background.Activation = background.activationPlan.Report()
-		result.Background.Activation = background.Activation
-	}
-	result.Verify = withOpenCodeBackgroundPending(result.Verify, background, rt.runtimeReady, agentIDs)
 	var verificationErr error
 	if !result.Verify.Ready {
 		verificationErr = fmt.Errorf("post-sync verification failed:\n%s", verify.RenderReport(result.Verify))
@@ -2232,11 +1521,7 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 	// global state file with provenance, community tools, or background
 	// intents (issue #1074).
 	if scope == ScopeGlobal {
-		err := persistSyncManagedAssetStateWithBackground(homeDir, selection, writer, background.Persist, piBackground.Persist)
-		if err == nil {
-			err = recordCodexServiceTier(homeDir, rt.state.codexServiceTier)
-		}
-		if err != nil {
+		if err := persistSyncManagedAssetState(homeDir, selection, writer); err != nil {
 			persistErr := fmt.Errorf("persist sync managed asset state: %w", err)
 			rollback := orchestrator.Rollback(result.Execution)
 			if rollback.Err != nil {
@@ -2249,7 +1534,7 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 	return result, verificationErr
 }
 
-func persistSyncManagedAssetStateWithBackground(homeDir string, selection model.Selection, writer string, background model.OpenCodeBackgroundIntent, piBackground model.PiBackgroundIntent) error {
+func persistSyncManagedAssetState(homeDir string, selection model.Selection, writer string) error {
 	return withInstallStateLock(homeDir, func() error {
 		latest, err := state.Read(homeDir)
 		if errors.Is(err, os.ErrNotExist) {
@@ -2277,11 +1562,6 @@ func persistSyncManagedAssetStateWithBackground(homeDir string, selection model.
 			latest.CommunityToolsConfigured = true
 			shouldWrite = true
 		}
-		if background != "" && latest.BackgroundIntent != background {
-			latest.BackgroundIntent = background
-			shouldWrite = true
-		}
-		latest.RecordPiBackground(piBackground)
 		latest.RecordClaudeOrchestratorMode(selection.ClaudeOrchestratorMode)
 		latest.RecordClaudePermissionMode(selection.ClaudePermissionMode)
 		now := time.Now().UTC()
@@ -2340,16 +1620,7 @@ func RunSync(args []string) (SyncResult, error) {
 	if err := validatePersistedSyncState(persistedState, persistedStateErr); err != nil {
 		return SyncResult{Agents: agentIDs, Selection: selection}, err
 	}
-	background, err := resolveOpenCodeBackgroundCLI(flags.OpenCodeBackgroundSubagentsSet, flags.OpenCodeBackgroundSubagents, persistedState)
-	if err != nil {
-		return SyncResult{Agents: agentIDs, Selection: selection}, err
-	}
-	piBackground, err := resolvePiBackgroundCLI(homeDir, scope == ScopeGlobal && containsAgent(agentIDs, model.AgentPi), flags.PiBackgroundSubagentsSet, flags.PiBackgroundSubagents, persistedState)
-	if err != nil {
-		return SyncResult{Agents: agentIDs, Selection: selection}, err
-	}
 	RestorePersistedSelection(&selection, persistedState, flags)
-	restoreCodexServiceTier(&selection, persistedState)
 	restoreClaudeOrchestratorMode(&selection, persistedState)
 	restoreClaudePermissionMode(&selection, persistedState)
 	restorePersistedCommunityTools(homeDir, &selection, persistedState)
@@ -2382,46 +1653,6 @@ func RunSync(args []string) (SyncResult, error) {
 		}
 		selection.ClaudeModelAssignments = m
 	}
-	if len(selection.KiroModelAssignments) == 0 && len(persistedState.KiroModelAssignments) > 0 {
-		m := make(map[string]model.KiroModelAlias, len(persistedState.KiroModelAssignments))
-		for k, v := range persistedState.KiroModelAssignments {
-			m[k] = model.KiroModelAlias(v)
-		}
-		selection.KiroModelAssignments = m
-	}
-	if len(selection.AntigravityModelAssignments) == 0 {
-		selection.AntigravityModelAssignments = model.AntigravityModelTiersFromStrings(persistedState.AntigravityModelAssignments)
-	}
-	if len(selection.ModelAssignments) == 0 && len(persistedState.ModelAssignments) > 0 {
-		workspaceDir, _ := os.Getwd()
-		selection.ModelAssignments = restoreOpenCodeModelAssignmentsFromState(homeDir, workspaceDir, persistedState, selection.SDDMode)
-	}
-	if selection.CodexOrchestratorAssignment == nil && persistedState.CodexOrchestratorAssignment != nil {
-		selection.CodexOrchestratorAssignment = codexOrchestratorFromState(persistedState.CodexOrchestratorAssignment)
-	}
-
-	// Restore Codex effort and carril model assignments from state so that
-	// `gentle-ai sync` preserves the user's per-phase effort and per-carril
-	// model choices instead of falling back to canonical defaults every time.
-	// This mirrors the TUI path (loadPersistedAssignments in app.go).
-	if len(selection.CodexModelAssignments) == 0 && len(persistedState.CodexModelAssignments) > 0 {
-		m := make(map[string]model.CodexEffort, len(persistedState.CodexModelAssignments))
-		for k, v := range persistedState.CodexModelAssignments {
-			m[k] = model.CodexEffort(v)
-		}
-		selection.CodexModelAssignments = m
-	}
-	if len(selection.CodexCarrilModelAssignments) == 0 && len(persistedState.CodexCarrilModelAssignments) > 0 {
-		selection.CodexCarrilModelAssignments = model.MigrateLegacyCodexCarrilDefaults(persistedState.CodexCarrilModelAssignments)
-	}
-	if len(selection.CodexPhaseModelAssignments) == 0 && len(persistedState.CodexPhaseModelAssignments) > 0 {
-		m := make(map[string]string, len(persistedState.CodexPhaseModelAssignments))
-		for k, v := range persistedState.CodexPhaseModelAssignments {
-			m[k] = v
-		}
-		selection.CodexPhaseModelAssignments = m
-	}
-
 	// Resolve persona from the already-read state. This covers both the dry-run
 	// branch (which returns early) and the normal path (which delegates to
 	// RunSyncWithSelection — that function's early-return guard prevents a second
@@ -2431,11 +1662,9 @@ func RunSync(args []string) (SyncResult, error) {
 	if flags.DryRun {
 		// Build the plan for inspection, skip execution.
 		result := SyncResult{
-			Agents:       agentIDs,
-			Selection:    selection,
-			DryRun:       true,
-			Background:   background,
-			PiBackground: piBackground,
+			Agents:    agentIDs,
+			Selection: selection,
+			DryRun:    true,
 		}
 		result, noOp, err := zeroAgentSyncNoOp(homeDir, scope, selection, result)
 		if err != nil || noOp {
@@ -2447,56 +1676,18 @@ func RunSync(args []string) (SyncResult, error) {
 		}
 		defer rt.state.cleanupCompatibilityTransaction()
 		defer rt.state.cleanupRollbackSnapshot()
-		if scope == ScopeGlobal {
-			backgroundActivation, activationErr := prepareOpenCodeBackgroundActivation(homeDir, &background, containsAgent(agentIDs, model.AgentOpenCode))
-			if activationErr != nil {
-				return result, fmt.Errorf("prepare OpenCode background activation: %w", activationErr)
-			}
-			background.activationPlan = backgroundActivation
-			rt.backgroundActivation = backgroundActivation
-			rt.runtimeReady = backgroundActivation != nil && backgroundActivation.Capability().Ready()
-			rt.backgroundPolicy = rt.runtimeReady && background.Effective == model.OpenCodeBackgroundOn
-			result.Background = background
-			result.BackgroundPolicyEnabled = rt.backgroundPolicy
-			rt.piBackgroundProjection = preparePiBackgroundProjection(homeDir, &piBackground, containsAgent(agentIDs, model.AgentPi))
-			result.PiBackground = piBackground
-		}
 		result.Plan = rt.stagePlan()
 		for _, step := range result.Plan.Prepare {
 			if prepare, ok := step.(prepareBackupStep); ok && prepare.targetErr != nil {
 				return result, fmt.Errorf("resolve backup targets: %w", prepare.targetErr)
 			}
-			// Without consent the plugin SDK preflight only reads, so the
-			// dry-run reports the refusal the real sync would stop on.
-			if preflight, ok := step.(openCodePluginDependencyPreflightStep); ok && preflight.consent == nil {
-				if err := preflight.Run(); err != nil {
-					result.DryRunStops = append(result.DryRunStops, err.Error())
-				}
-			}
 		}
 		return result, nil
 	}
 
-	skipped, err := skipUndetectableOpenCode(&selection)
+	result, err := runSyncWithSelectionScope(homeDir, selection, scope, persistedState, persistedStateErr)
 	if err != nil {
-		return SyncResult{Agents: agentIDs, Selection: selection}, err
-	}
-	if len(skipped) > 0 {
-		agentIDs = selection.Agents
-		// A skipped OpenCode receives nothing, including a new background intent.
-		background.Persist = ""
-	}
-	if scope == ScopeGlobal {
-		backgroundActivation, err := prepareOpenCodeBackgroundActivation(homeDir, &background, containsAgent(agentIDs, model.AgentOpenCode))
-		if err != nil {
-			return finishPartialSync(SyncResult{Agents: agentIDs, Selection: selection, Background: background}, fmt.Errorf("prepare OpenCode background activation: %w", err), skipped)
-		}
-		background.activationPlan = backgroundActivation
-		preparePiBackgroundProjection(homeDir, &piBackground, containsAgent(agentIDs, model.AgentPi))
-	}
-	result, err := runSyncWithSelectionScope(homeDir, selection, scope, persistedState, persistedStateErr, background, piBackground)
-	if err != nil {
-		return finishPartialSync(result, err, skipped)
+		return finishPartialSync(result, err, nil)
 	}
 	result.DryRun = false
 	// A workspace sync never mutates the global tree: usage counters and the
@@ -2505,45 +1696,7 @@ func RunSync(args []string) (SyncResult, error) {
 		_ = telemetry.IncrementSyncs(homeDir)
 		TelemetryTrigger(homeDir)
 	}
-	return finishPartialSync(result, nil, skipped)
-}
-
-// restoreOpenCodeModelAssignmentsFromState reads current assignments from the
-// settings file OpenCode loads, whatever the install scope (#1825).
-func restoreOpenCodeModelAssignmentsFromState(homeDir, workspaceDir string, persistedState state.InstallState, sddMode model.SDDModeID) map[string]model.ModelAssignment {
-	if len(persistedState.ModelAssignments) == 0 {
-		return nil
-	}
-	presence := map[string]opencodeactivation.AssignmentPresence{}
-	settingsPath := openCodeLoadedSettingsPath(homeDir, workspaceDir, opencodeagent.NewAdapter())
-	if settingsPath != "" {
-		if _, err := os.Stat(settingsPath); err == nil {
-			snapshot, err := opencodeactivation.ReadConfigSnapshot(settingsPath)
-			if err == nil {
-				presence = snapshot.Assignments
-			}
-		}
-	}
-
-	assignments := make(map[string]model.ModelAssignment, len(persistedState.ModelAssignments))
-	for k, v := range persistedState.ModelAssignments {
-		if current, exists := presence[k]; exists && current.Present {
-			// Single mode intentionally generates managed agents without model fields,
-			// so their absence is not evidence of a user clear. Multi mode writes
-			// assignments into managed agents, making an absent/empty value explicit.
-			if current.Cleared && !(sddMode == model.SDDModeSingle && current.Managed) {
-				continue
-			}
-			if current.Assignment.ProviderID != "" || current.Assignment.ModelID != "" {
-				continue
-			}
-		}
-		assignments[k] = model.ModelAssignment{ProviderID: v.ProviderID, ModelID: v.ModelID, Effort: v.Effort}
-	}
-	if len(assignments) == 0 {
-		return nil
-	}
-	return assignments
+	return finishPartialSync(result, nil, nil)
 }
 
 // zeroAgentSyncNoOp reports whether a sync without agents has no compatible
@@ -2582,28 +1735,9 @@ func restorePersistedCommunityTools(homeDir string, selection *model.Selection, 
 		}
 		return
 	}
-	if communitytool.HasManagedCodeGraphGuidance(homeDir) || hasManagedPiCodeGraphManifest(homeDir) {
+	if communitytool.HasManagedCodeGraphGuidance(homeDir) {
 		selection.CommunityTools = []model.CommunityToolID{model.CommunityToolCodeGraph}
 	}
-}
-
-func hasManagedPiCodeGraphManifest(homeDir string) bool {
-	path := communitytool.PiCodeGraphManifestPath(homeDir)
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
-		return false
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	var manifest struct {
-		MCPPath string `json:"mcpPath"`
-		MCP     *struct {
-			AfterHash string `json:"afterHash"`
-		} `json:"mcp"`
-	}
-	return json.Unmarshal(data, &manifest) == nil && filepath.IsAbs(manifest.MCPPath) && manifest.MCP != nil && manifest.MCP.AfterHash != ""
 }
 
 // RenderSyncReport renders a human-readable summary of a sync execution.
@@ -2622,24 +1756,6 @@ func RenderSyncReport(result SyncResult) string {
 			if check.Status == verify.CheckStatusWarning {
 				fmt.Fprintf(&b, "WARNING: %s\n", check.Error)
 			}
-		}
-		if containsAgent(result.Agents, model.AgentPi) && result.PiBackground.Intent != "" {
-			fmt.Fprintf(&b, "Pi background intent: %s (policy effective: %s)\n", result.PiBackground.Intent, result.PiBackground.Effective)
-			if !result.PiBackground.managed {
-				fmt.Fprintln(&b, "Pi background projection: unmanaged (no explicit policy)")
-			} else if plan := result.PiBackground.projectionPlan; plan != nil && plan.skipReason != "" {
-				fmt.Fprintln(&b, "Pi background projection skipped: "+plan.skipReason)
-			}
-		}
-		if !containsAgent(result.Agents, model.AgentOpenCode) || result.Background.Intent == "" {
-			return
-		}
-		fmt.Fprintf(&b, "OpenCode background intent: %s (policy effective: %s)\n", result.Background.Intent, result.Background.Effective)
-		if result.Background.Effective == model.OpenCodeBackgroundOn {
-			fmt.Fprintln(&b, renderOpenCodeBackgroundRuntime(result.Background, result.BackgroundPolicyEnabled))
-			fmt.Fprintln(&b, renderOpenCodeBackgroundActivation(result.Background))
-		} else if result.Background.Effective == model.OpenCodeBackgroundOff && len(result.Background.Activation.LauncherPaths) > 0 {
-			fmt.Fprintln(&b, renderOpenCodeBackgroundActivation(result.Background))
 		}
 	}
 
@@ -2817,76 +1933,7 @@ func runPostSyncVerificationWithState(homeDir, workspaceDir string, scope Instal
 			})
 		}
 	}
-	// The shared component path declarations (componentPathsWithWorkspaceScoped)
-	// resolve OpenCode's settings authority through the project-over-global
-	// resolver, which a workspace sync never writes; pathUnderHomeOnly drops
-	// them. The sync steps instead write the workspace-managed settings
-	// authority, so verify that file when Engram, Context7, or Permission is
-	// selected (issue #1074). One check covers all three: they merge into the
-	// same settings document.
-	if workspace && containsAgent(selection.Agents, model.AgentOpenCode) {
-		needsSettingsCheck := false
-		for _, component := range selection.Components {
-			switch component {
-			case model.ComponentEngram, model.ComponentContext7, model.ComponentPermission:
-				needsSettingsCheck = true
-			}
-			if needsSettingsCheck {
-				break
-			}
-		}
-		if needsSettingsCheck {
-			for _, adapter := range adapters {
-				if adapter.Agent() != model.AgentOpenCode {
-					continue
-				}
-				settingsPath := syncOpenCodeSettingsPath(homeDir, workspaceDir, ScopeWorkspace, adapter)
-				if settingsPath == "" {
-					continue
-				}
-				currentPath := settingsPath
-				checks = append(checks, verify.Check{
-					ID:          "verify:sync:file:" + currentPath,
-					Description: "synced file exists",
-					Run: func(context.Context) error {
-						if _, err := os.Stat(currentPath); err != nil {
-							return err
-						}
-						return nil
-					},
-				})
-			}
-		}
-	}
-
-	// The global legacy-plugin check is a global-scope concern: workspace
-	// sync never touches the global plugin directory, so a pre-existing global
-	// legacy plugin must not fail (or be migrated by) a workspace refresh
-	// (issue #1074). Every plugin-receiving agent is checked, Kilocode included.
-	if !workspace {
-		for _, adapter := range adapters {
-			if !opencoderuntimeplugins.AgentReceivesManagedOpenCodePlugins(adapter.Agent()) {
-				continue
-			}
-			pluginsDir := filepath.Join(adapter.GlobalConfigDir(homeDir), "plugins")
-			for _, name := range opencoderuntimeplugins.RetiredPluginNames(adapter.Agent()) {
-				retiredPath := filepath.Join(pluginsDir, name)
-				checks = append(checks, verify.Check{
-					ID:          "verify:sync:file:" + retiredPath,
-					Description: "retired OpenCode plugin " + name + " removed",
-					Run: func(context.Context) error {
-						if _, err := os.Lstat(retiredPath); err == nil {
-							return fmt.Errorf("retired OpenCode plugin %s still exists; rerun `gentle-ai sync` to complete the managed plugin migration", retiredPath)
-						} else if !os.IsNotExist(err) {
-							return err
-						}
-						return nil
-					},
-				})
-			}
-		}
-	}
 
 	results := verify.RunChecks(context.Background(), checks)
-	return verify.BuildReport(withPiEngramCompatibility(results, selection.Agents, selection.Components))
+	return verify.BuildReport(results)
 }

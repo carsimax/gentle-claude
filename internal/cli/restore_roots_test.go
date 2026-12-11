@@ -16,7 +16,7 @@ import (
 // and %LOCALAPPDATA% outside it, as Windows folder redirection does (#6024).
 func redirectedAppDataCLIHome(t *testing.T, goos string) (home, appData string) {
 	t.Helper()
-	home = codexCLIHome(t)
+	home = cliHome(t)
 	originalHome := backup.UserHomeDirFn
 	backup.UserHomeDirFn = func() (string, error) { return home, nil }
 	originalGOOS := backup.ConfigRootsGOOS

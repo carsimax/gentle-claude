@@ -1,143 +1,24 @@
 package cli
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	opencodeagent "github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/telemetryruntime"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
-
-// Exercise the public post-apply boundaries with a real owned agent and ledger.
-// The backup is deliberately deduplicated, so rollback depends on the temporary snapshot.
-func TestNativeReviewPostApplyErrorsRestoreDeduplicatedSnapshot(t *testing.T) {
-	for _, branch := range []string{"install digest", "sync comparison", "sync digest"} {
-		t.Run(branch, func(t *testing.T) {
-			home := t.TempDir()
-			for _, key := range []string{"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "PI_CODING_AGENT_DIR", "TEMP", "TMP"} {
-				t.Setenv(key, home)
-			}
-			originalAddPath, originalPrioritizePath := addUserPath, ensureUserPathFirst
-			addUserPath = func(string) error { return nil }
-			ensureUserPathFirst = func(string) error { return nil }
-			t.Cleanup(func() { addUserPath, ensureUserPathFirst = originalAddPath, originalPrioritizePath })
-			originalHome, originalCommand, originalLookPath := osUserHomeDir, runCommand, cmdLookPath
-			osUserHomeDir = func() (string, error) { return home, nil }
-			runCommand = func(string, ...string) error { return nil }
-			cmdLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
-			t.Cleanup(func() { osUserHomeDir, runCommand, cmdLookPath = originalHome, originalCommand, originalLookPath })
-			if _, err := RunInstall([]string{"--agent", "kiro-ide"}, system.DetectionResult{}); err != nil {
-				t.Fatalf("seed install: %v", err)
-			}
-			adapter, err := agents.NewAdapter(model.AgentKiroIDE)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{CodeGraphGuidanceMarkdown: "previous guidance"}); err != nil {
-				t.Fatal(err)
-			}
-			targets := []string{filepath.Join(adapter.SubAgentsDir(home), reviewassets.OwnershipLedgerFilename), filepath.Join(adapter.SubAgentsDir(home), "jd-judge-a.md")}
-			before := make(map[string][]byte)
-			for _, path := range targets {
-				before[path], err = os.ReadFile(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-			failure := errors.New("injected post-apply failure")
-			var transaction *runtimeState
-			assertApplied := func() {
-				for _, path := range targets {
-					got, err := os.ReadFile(path)
-					if err != nil || bytes.Equal(got, before[path]) {
-						t.Fatalf("post-apply failure did not follow a change to %s: %v", path, err)
-					}
-				}
-				if transaction == nil || transaction.rollbackSnapshotDir == "" {
-					t.Fatal("deduplicated temporary snapshot missing before failure")
-				}
-				if _, err := os.Stat(transaction.rollbackSnapshotDir); err != nil {
-					t.Fatalf("deduplicated temporary snapshot missing before failure: %v", err)
-				}
-			}
-			originalDigest, originalCompare := deriveManagedAssetWriter, compareChangedSyncFiles
-			originalInstall, originalSync := installStagePlan, syncStagePlan
-			t.Cleanup(func() {
-				deriveManagedAssetWriter, compareChangedSyncFiles = originalDigest, originalCompare
-				installStagePlan, syncStagePlan = originalInstall, originalSync
-			})
-			if branch != "sync comparison" {
-				deriveManagedAssetWriter = func() (string, error) { assertApplied(); return "", failure }
-			} else {
-				compareChangedSyncFiles = func([]string, map[string]syncFileSnapshot) ([]string, error) { assertApplied(); return nil, failure }
-			}
-			planFor := func(backupRoot, workspace string, state *runtimeState, selection model.Selection, changed *[]string) pipeline.StagePlan {
-				transaction = state
-				if _, err := backup.NewSnapshotter().Create(filepath.Join(backupRoot, "existing"), targets); err != nil {
-					t.Fatal(err)
-				}
-				snapshotDir := filepath.Join(backupRoot, "next")
-				return pipeline.StagePlan{
-					Prepare: []pipeline.Step{prepareBackupStep{id: "backup", snapshotter: backup.NewSnapshotter(), snapshotDir: snapshotDir, targets: targets, state: state, backupRoot: backupRoot}},
-					Apply:   []pipeline.Step{rollbackRestoreStep{id: "restore", state: state, homeDir: home, workspaceDir: workspace}, nativeReviewAgentStep{id: "native", agent: model.AgentKiroIDE, homeDir: home, workspaceDir: workspace, scope: ScopeGlobal, selection: selection, changedFiles: changed, state: state}},
-				}
-			}
-			selection := model.Selection{Agents: []model.AgentID{model.AgentKiroIDE}}
-			var runErr error
-			if branch == "install digest" {
-				installStagePlan = func(rt *installRuntime) pipeline.StagePlan {
-					plan := planFor(rt.backupRoot, rt.workspaceDir, rt.state, selection, nil)
-					// Keep the real component outcome so verification observes it.
-					for _, step := range originalInstall(rt).Apply {
-						if component, ok := step.(componentApplyStep); ok && component.component == model.ComponentContext7 {
-							plan.Apply = append(plan.Apply, step)
-							return plan
-						}
-					}
-					t.Fatal("normal install plan has no Context7 apply step")
-					return plan
-				}
-				_, runErr = RunInstall([]string{"--agent", "kiro-ide"}, system.DetectionResult{})
-			} else {
-				syncStagePlan = func(rt *syncRuntime) pipeline.StagePlan {
-					plan := planFor(rt.backupRoot, rt.workspaceDir, rt.state, selection, &rt.changedFiles)
-					rt.managedPaths = targets
-					return plan
-				}
-				_, runErr = RunSyncWithSelection(home, selection)
-			}
-			if !errors.Is(runErr, failure) {
-				t.Fatalf("%s returned %v, want injected failure", branch, runErr)
-			}
-			for _, path := range targets {
-				got, err := os.ReadFile(path)
-				if err != nil || !bytes.Equal(got, before[path]) {
-					t.Fatalf("%s left changed %s: %v", branch, path, err)
-				}
-			}
-			if transaction.rollbackSnapshotDir != "" {
-				t.Fatalf("%s retained transaction snapshot: %s", branch, transaction.rollbackSnapshotDir)
-			}
-		})
-	}
-}
 
 type failingPostApplyRollbackStep struct{ err error }
 
@@ -155,125 +36,6 @@ func TestNativeReviewPostApplyErrorJoinsRollbackFailure(t *testing.T) {
 	err := rollbackPostApplyError(orchestrator, execution, cause)
 	if !errors.Is(err, cause) || !errors.Is(err, rollbackFailure) {
 		t.Fatalf("joined error = %v", err)
-	}
-}
-
-// A deduplicated backup still needs a live transaction snapshot until the TUI
-// caller has persisted state (or rolled back a failed persistence).
-func TestTUIDeduplicatedNativeReviewSnapshotSurvivesPostApplyRollback(t *testing.T) {
-	for _, outcome := range []string{"post-apply rollback", "persisted success"} {
-		t.Run(outcome, func(t *testing.T) {
-			home := t.TempDir()
-			adapter, err := agents.NewAdapter(model.AgentKiroIDE)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{CodeGraphGuidanceMarkdown: "previous guidance"}); err != nil {
-				t.Fatal(err)
-			}
-			ledger := filepath.Join(adapter.SubAgentsDir(home), reviewassets.OwnershipLedgerFilename)
-			agent := filepath.Join(adapter.SubAgentsDir(home), "jd-judge-a.md")
-			targets := []string{ledger, agent}
-			before := make(map[string][]byte)
-			for _, path := range targets {
-				before[path], err = os.ReadFile(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-			selection := model.Selection{Agents: []model.AgentID{model.AgentKiroIDE}}
-			resolved := planner.ResolvedPlan{Agents: selection.Agents}
-			var transaction *runtimeState
-			original := tuiInstallStagePlan
-			tuiInstallStagePlan = func(rt *installRuntime) pipeline.StagePlan {
-				transaction = rt.state
-				if _, err := backup.NewSnapshotter().Create(filepath.Join(rt.backupRoot, "existing"), targets); err != nil {
-					t.Fatal(err)
-				}
-				return pipeline.StagePlan{
-					Prepare: []pipeline.Step{prepareBackupStep{id: "backup", snapshotter: backup.NewSnapshotter(), snapshotDir: filepath.Join(rt.backupRoot, "next"), targets: targets, state: rt.state, backupRoot: rt.backupRoot}},
-					Apply: []pipeline.Step{
-						rollbackRestoreStep{id: "restore", state: rt.state, homeDir: home, workspaceDir: rt.workspaceDir},
-						nativeReviewAgentStep{id: "native", agent: model.AgentKiroIDE, homeDir: home, workspaceDir: rt.workspaceDir, scope: ScopeGlobal, selection: selection, state: rt.state},
-					},
-				}
-			}
-			t.Cleanup(func() { tuiInstallStagePlan = original })
-			result, orchestrator, _ := ExecuteTUIInstallRecordingCodexServiceTier(home, selection, resolved, system.PlatformProfile{OS: "darwin", Supported: true}, model.OpenCodeBackgroundAuto, "", nil)
-			if result.Err != nil {
-				t.Fatalf("apply: %v", result.Err)
-			}
-			if transaction.rollbackSnapshotDir == "" {
-				t.Fatal("expected deduplicated transaction snapshot")
-			}
-			for _, path := range targets {
-				content, err := os.ReadFile(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if bytes.Equal(content, before[path]) {
-					t.Fatalf("%s was not updated before simulated persistence failure", path)
-				}
-			}
-			dir := transaction.rollbackSnapshotDir
-			if _, err := os.Stat(dir); err != nil {
-				t.Fatalf("snapshot must survive apply until persistence settles: %v", err)
-			}
-			if outcome == "post-apply rollback" {
-				rollback := orchestrator.Rollback(result)
-				if rollback.Err != nil {
-					t.Fatalf("post-apply rollback: %v", rollback.Err)
-				}
-				for _, path := range targets {
-					content, err := os.ReadFile(path)
-					if err != nil || !bytes.Equal(content, before[path]) {
-						t.Fatalf("rollback did not restore %s: %v", path, err)
-					}
-				}
-			} else {
-				orchestrator.Finish()
-				orchestrator.Finish() // settling twice must not re-run cleanup
-			}
-			if _, err := os.Stat(dir); !os.IsNotExist(err) {
-				t.Fatalf("transaction snapshot not cleaned after %s: %v", outcome, err)
-			}
-		})
-	}
-}
-
-func TestNativeReviewLedgerInstallBackupAndManualActions(t *testing.T) {
-	home, workspace := t.TempDir(), t.TempDir()
-	adapter, err := agents.NewAdapter(model.AgentKiroIDE)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ledger := filepath.Join(adapter.SubAgentsDir(home), reviewassets.OwnershipLedgerFilename)
-	selection := model.Selection{Agents: []model.AgentID{model.AgentKiroIDE}}
-	targets, err := backupTargets(home, workspace, ScopeGlobal, selection, planner.ResolvedPlan{Agents: selection.Agents})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !containsPath(targets, ledger) {
-		t.Fatalf("install backup missing ledger %s", ledger)
-	}
-	path := filepath.Join(adapter.SubAgentsDir(home), "jd-judge-a.md")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("my review agent"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	state := &runtimeState{}
-	step := nativeReviewAgentStep{id: "test", agent: model.AgentKiroIDE, homeDir: home, workspaceDir: workspace, scope: ScopeGlobal, selection: selection, state: state}
-	if err := step.Run(); err != nil {
-		t.Fatal(err)
-	}
-	if len(state.nativeReviewActions) != 1 || state.nativeReviewActions[0] != nativeReviewPreservedAction(path) {
-		t.Fatalf("preserved-file actions = %v", state.nativeReviewActions)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil || string(data) != "my review agent" {
-		t.Fatalf("user bytes = %q, error = %v", data, err)
 	}
 }
 
@@ -329,38 +91,6 @@ func TestNativeReviewPreservedAction(t *testing.T) {
 	}
 }
 
-func TestComponentPathsGlobalOpenClawAndPiPersonaMatchBackup(t *testing.T) {
-	home, workspace := t.TempDir(), t.TempDir()
-	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentOpenClaw, model.AgentPi},
-		Components: []model.ComponentID{model.ComponentPersona, model.ComponentEngram, model.ComponentSDD, model.ComponentSkills},
-		Persona:    model.PersonaGentleman, Skills: []model.SkillID{model.SkillGoTesting},
-	}
-	adapters := resolveAdapters(selection.Agents)
-	targets, err := backupTargets(home, workspace, ScopeGlobal, selection, planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, component := range selection.Components {
-		paths := componentPathsWithWorkspaceScoped(home, workspace, ScopeGlobal, selection, adapters, component)
-		for _, path := range paths {
-			if !strings.HasPrefix(path, home+string(filepath.Separator)) || !containsPath(targets, path) {
-				t.Errorf("%s verification path %q must be at home and backed up", component, path)
-			}
-		}
-	}
-	for _, path := range targets {
-		if strings.HasPrefix(path, workspace+string(filepath.Separator)) {
-			t.Errorf("backup escaped global scope: %s", path)
-		}
-	}
-	for _, relative := range []string{"AGENTS.md", "SOUL.md", ".openclaw/openclaw.json", ".openclaw/skills/go-testing/SKILL.md", ".pi/gentle-ai/persona.json"} {
-		if !containsPath(targets, filepath.Join(home, relative)) {
-			t.Errorf("backup missing %s", relative)
-		}
-	}
-}
-
 func TestComponentPathsSDDIncludesSystemPromptForPromptFileAdapters(t *testing.T) {
 	home := t.TempDir()
 	adapters := resolveAdapters([]model.AgentID{
@@ -376,25 +106,6 @@ func TestComponentPathsSDDIncludesSystemPromptForPromptFileAdapters(t *testing.T
 		p := adapter.SystemPromptFile(home)
 		if !containsPath(paths, p) {
 			t.Fatalf("componentPaths(sdd) missing system prompt path %q\npaths=%v", p, paths)
-		}
-	}
-}
-
-// TestComponentPathsSDDExcludesSystemPromptForManagedOpenCodeAgents pins issue
-// #3975: the SDD injector scopes the orchestrator to the gentle-orchestrator
-// agent in the settings file for OpenCode and Kilocode in every mode, so SDD
-// must not require, back up, or verify the AGENTS.md it never writes.
-func TestComponentPathsSDDExcludesSystemPromptForManagedOpenCodeAgents(t *testing.T) {
-	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentOpenCode, model.AgentKilocode})
-
-	for _, mode := range []model.SDDModeID{"", model.SDDModeSingle, model.SDDModeMulti} {
-		paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{SDDMode: mode}, adapters, model.ComponentSDD)
-		for _, adapter := range adapters {
-			p := adapter.SystemPromptFile(home)
-			if containsPath(paths, p) {
-				t.Fatalf("componentPathsWithWorkspaceScoped(sdd mode=%q) lists %q, which the SDD injector never writes for %s\npaths=%v", mode, p, adapter.Agent(), paths)
-			}
 		}
 	}
 }
@@ -429,38 +140,6 @@ func TestComponentPathsLegacyCommandsExactAndAbsentFromODD(t *testing.T) {
 	}
 }
 
-// TestComponentPathsSDDOmitsOpenCodeSettingsButKeepsCommands pins that the
-// retired SDD component declares no OpenCode settings or default-agent
-// ownership file: its apply step is a no-op, and the routing guidance owner
-// declares the ownership file it writes (#5025). Legacy commands stay in the
-// inventory for cleanup.
-func TestComponentPathsSDDOmitsOpenCodeSettingsButKeepsCommands(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentOpenCode})
-
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentSDD)
-
-	for _, scope := range []InstallScope{ScopeGlobal, ScopeWorkspace} {
-		declared := componentPathsWithWorkspaceScoped(home, workspace, scope, model.Selection{}, adapters, model.ComponentSDD)
-		for _, settings := range []string{
-			filepath.Join(home, ".config", "opencode", "opencode.json"),
-			effectiveOpenCodeSettingsPath(home, workspace, scope, adapters[0]),
-		} {
-			for _, retired := range []string{settings, opencodedefault.OwnershipPath(settings)} {
-				if containsPath(declared, retired) {
-					t.Fatalf("componentPathsWithWorkspaceScoped(sdd %s) declares %q, which the retired SDD step never writes\npaths=%v", scope, retired, declared)
-				}
-			}
-		}
-	}
-
-	command := filepath.Join(home, ".config", "opencode", "commands", "sdd-init.md")
-	if !containsPath(paths, command) {
-		t.Fatalf("componentPaths(sdd) missing OpenCode command path %q\npaths=%v", command, paths)
-	}
-}
-
 func TestComponentPathsClaudeRetainsReviewAndRouting(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}
@@ -473,14 +152,6 @@ func TestComponentPathsClaudeRetainsReviewAndRouting(t *testing.T) {
 			t.Errorf("retained Claude path missing: %s", relative)
 		}
 	}
-}
-
-func TestComponentPathsSDDMultiIncludesOpenCodePlugins(t *testing.T) {
-	assertRetainedOpenCodePluginPaths(t)
-}
-
-func TestComponentPathsSDDSingleIncludesOpenCodePlugins(t *testing.T) {
-	assertRetainedOpenCodePluginPaths(t)
 }
 
 func assertRetainedOpenCodePluginPaths(t *testing.T) {
@@ -507,28 +178,6 @@ func assertRetainedOpenCodePluginPaths(t *testing.T) {
 	}
 }
 
-// Install writes and retires Kilocode's managed plugins too, so its snapshot
-// covers exactly the plugin paths Install can mutate.
-func TestBackupTargetsIncludeKilocodePluginLifecycle(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentKilocode}}
-	targets, err := backupTargets(home, "", ScopeGlobal, selection, planner.ResolvedPlan{Agents: selection.Agents})
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := filepath.Join(home, ".config", "kilo", "plugins")
-	for _, plugin := range []string{"model-variants.ts", "skill-registry.ts", "background-agents.ts", "review-result-artifacts.ts"} {
-		if want := filepath.Join(dir, plugin); !containsPath(targets, want) {
-			t.Errorf("Kilocode install snapshot missing plugin %s", want)
-		}
-	}
-	for _, plugin := range []string{"opencode-review-transport.ts", "sdd-task-result-artifacts.ts"} {
-		if path := filepath.Join(dir, plugin); containsPath(targets, path) {
-			t.Errorf("Kilocode install snapshot includes plugin Install never touches: %s", path)
-		}
-	}
-}
-
 func TestComponentPathsWorkspaceScopedOpenCodeSDDUsesWorkspaceManagedPaths(t *testing.T) {
 	home, workspace := t.TempDir(), t.TempDir()
 	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, Skills: []model.SkillID{model.SkillGoTesting}}
@@ -540,131 +189,6 @@ func TestComponentPathsWorkspaceScopedOpenCodeSDDUsesWorkspaceManagedPaths(t *te
 	}
 	if containsPath(paths, filepath.Join(home, ".config", "opencode", "skills", "go-testing", "SKILL.md")) {
 		t.Fatalf("home skill leaked: %v", paths)
-	}
-}
-
-func TestComponentPathsPiPersonaUsesResolvedScopePath(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentPi})
-	selection := model.Selection{Persona: model.PersonaNeutral}
-
-	global := componentPathsWithWorkspaceScoped(home, workspace, ScopeGlobal, selection, adapters, model.ComponentPersona)
-	if !containsPath(global, filepath.Join(home, ".pi", "gentle-ai", "persona.json")) {
-		t.Fatalf("global Pi persona paths = %v, missing home-scoped config", global)
-	}
-	if containsPath(global, filepath.Join(workspace, ".pi", "gentle-ai", "persona.json")) {
-		t.Fatalf("global Pi persona paths = %v, includes active workspace config", global)
-	}
-
-	workspacePaths := componentPathsWithWorkspaceScoped(home, workspace, ScopeWorkspace, selection, adapters, model.ComponentPersona)
-	if !containsPath(workspacePaths, filepath.Join(workspace, ".pi", "gentle-ai", "persona.json")) {
-		t.Fatalf("workspace Pi persona paths = %v, missing workspace-scoped config", workspacePaths)
-	}
-	if containsPath(workspacePaths, filepath.Join(home, ".pi", "gentle-ai", "persona.json")) {
-		t.Fatalf("workspace Pi persona paths = %v, unexpectedly contains home config", workspacePaths)
-	}
-
-	custom := componentPathsWithWorkspaceScoped(home, workspace, ScopeWorkspace, model.Selection{Persona: model.PersonaCustom}, adapters, model.ComponentPersona)
-	if len(custom) != 0 {
-		t.Fatalf("custom Pi persona paths = %v, want none", custom)
-	}
-}
-
-func TestInstallPiPersonaWritesManagedScopePaths(t *testing.T) {
-	for _, tt := range []struct {
-		name  string
-		scope InstallScope
-	}{
-		{name: "global", scope: ScopeGlobal},
-		{name: "workspace", scope: ScopeWorkspace},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			workspace := t.TempDir()
-			root, other := home, workspace
-			if tt.scope == ScopeWorkspace {
-				root, other = workspace, home
-			}
-
-			step := componentApplyStep{
-				component:    model.ComponentPersona,
-				homeDir:      home,
-				workspaceDir: workspace,
-				scope:        tt.scope,
-				agents:       []model.AgentID{model.AgentPi},
-				selection:    model.Selection{Persona: model.PersonaNeutral},
-			}
-			if err := step.Run(); err != nil {
-				t.Fatalf("componentApplyStep.Run() error = %v", err)
-			}
-
-			want := filepath.Join(root, ".pi", "gentle-ai", "persona.json")
-			if _, err := os.Stat(want); err != nil {
-				t.Fatalf("Pi persona config %q was not written: %v", want, err)
-			}
-			unwanted := filepath.Join(other, ".pi", "gentle-ai", "persona.json")
-			if _, err := os.Stat(unwanted); !os.IsNotExist(err) {
-				t.Fatalf("workspace-scoped Pi persona config %q was written outside scope; stat err = %v", unwanted, err)
-			}
-		})
-	}
-}
-
-// Issue #3219: a home installed with XDG_CONFIG_HOME keeps the legacy plugin
-// under $XDG_CONFIG_HOME/opencode/plugins, and the ~/.config form stays legacy
-// while XDG is set; the classification depends on the path and XDG alone.
-func TestLegacyOpenCodeBackgroundAgentsPluginUnderXDGConfigHome(t *testing.T) {
-	home := t.TempDir()
-	xdg := filepath.Join(t.TempDir(), "xdg")
-	t.Setenv("XDG_CONFIG_HOME", xdg)
-	for _, tt := range []struct {
-		name string
-		path string
-		want bool
-	}{
-		{name: "legacy plugin under XDG opencode config", path: filepath.Join(xdg, "opencode", "plugins", "background-agents.ts"), want: true},
-		{name: "legacy plugin under ~/.config while XDG is set", path: filepath.Join(home, ".config", "opencode", "plugins", "background-agents.ts"), want: true},
-		{name: "same file under unrelated opencode directory", path: filepath.Join(home, "opencode", "plugins", "background-agents.ts"), want: false},
-		{name: "managed replacement plugin under XDG is not legacy", path: filepath.Join(xdg, "opencode", "plugins", "model-variants.ts"), want: false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := isLegacyOpenCodeBackgroundAgentsPlugin(tt.path); got != tt.want {
-				t.Fatalf("isLegacyOpenCodeBackgroundAgentsPlugin(%q) = %v, want %v", tt.path, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestLegacyOpenCodeBackgroundAgentsPluginRequiresConfigOpenCodePluginsPath(t *testing.T) {
-	home := t.TempDir()
-
-	for _, tt := range []struct {
-		name string
-		path string
-		want bool
-	}{
-		{
-			name: "legacy plugin under opencode config",
-			path: filepath.Join(home, ".config", "opencode", "plugins", "background-agents.ts"),
-			want: true,
-		},
-		{
-			name: "same file under unrelated opencode directory",
-			path: filepath.Join(home, "opencode", "plugins", "background-agents.ts"),
-			want: false,
-		},
-		{
-			name: "managed replacement plugin is not legacy",
-			path: filepath.Join(home, ".config", "opencode", "plugins", "model-variants.ts"),
-			want: false,
-		},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := isLegacyOpenCodeBackgroundAgentsPlugin(tt.path); got != tt.want {
-				t.Fatalf("isLegacyOpenCodeBackgroundAgentsPlugin(%q) = %v, want %v", tt.path, got, tt.want)
-			}
-		})
 	}
 }
 
@@ -797,87 +321,6 @@ func TestInstallWorkspaceScopeVerificationWithNoGlobalSkills(t *testing.T) {
 	}
 }
 
-func TestComponentPathsSDDKimiIncludesAgentFilesAndGlobalSkills(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentKimi}, Components: []model.ComponentID{model.ComponentSkills}, Skills: []model.SkillID{model.SkillGoTesting}}
-	targets, err := backupTargets(home, "", ScopeGlobal, selection, planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, relative := range []string{".kimi/KIMI.md", ".kimi/agents/gentleman.yaml", ".kimi/agents/review-risk.yaml", ".config/agents/skills/go-testing/SKILL.md"} {
-		if !containsPath(targets, filepath.Join(home, relative)) {
-			t.Errorf("retained Kimi path missing: %s", relative)
-		}
-	}
-}
-
-// TestComponentPathsSDDKimiCurrentLayoutPrefersKimiCode verifies that when
-// the current kimi-code v0.11+ root (~/.kimi-code directory) exists, SDD
-// component paths resolve under it (with the AGENTS.md hub) and skills go to
-// the native skills root instead of the legacy shared path. YAML agents are
-// only discoverable by the legacy CLI, so they stay on ~/.kimi/agents
-// (issue #782).
-func TestComponentPathsSDDKimiCurrentLayoutPrefersKimiCode(t *testing.T) {
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, ".kimi-code"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	selection := model.Selection{Agents: []model.AgentID{model.AgentKimi}, Components: []model.ComponentID{model.ComponentSkills}, Skills: []model.SkillID{model.SkillGoTesting}}
-	targets, err := backupTargets(home, "", ScopeGlobal, selection, planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, relative := range []string{
-		".kimi-code/AGENTS.md",
-		".kimi/agents/gentleman.yaml",
-		".kimi-code/skills/go-testing/SKILL.md",
-	} {
-		if !containsPath(targets, filepath.Join(home, relative)) {
-			t.Errorf("current-layout Kimi path missing: %s", relative)
-		}
-	}
-	for _, unwanted := range []string{
-		".kimi-code/KIMI.md",
-		".kimi-code/agents/gentleman.yaml",
-		".kimi/KIMI.md",
-		".config/agents/skills/go-testing/SKILL.md",
-	} {
-		if containsPath(targets, filepath.Join(home, unwanted)) {
-			t.Errorf("current-layout Kimi targets must not include path %s", unwanted)
-		}
-	}
-}
-
-func TestComponentPathsContext7KimiIncludesMCPConfig(t *testing.T) {
-	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentKimi})
-
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentContext7)
-
-	want := filepath.Join(home, ".kimi", "mcp.json")
-	if !containsPath(paths, want) {
-		t.Fatalf("componentPaths(context7,kimi) missing %q\npaths=%v", want, paths)
-	}
-}
-
-// TestComponentPathsContext7KimiCurrentLayoutUsesKimiCodeMCP verifies that
-// MCP config paths resolve under ~/.kimi-code for the current kimi-code
-// v0.11+ layout (issue #782).
-func TestComponentPathsContext7KimiCurrentLayoutUsesKimiCodeMCP(t *testing.T) {
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, ".kimi-code"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	adapters := resolveAdapters([]model.AgentID{model.AgentKimi})
-
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentContext7)
-
-	want := filepath.Join(home, ".kimi-code", "mcp.json")
-	if !containsPath(paths, want) {
-		t.Fatalf("componentPaths(context7,kimi) missing current-layout %q\npaths=%v", want, paths)
-	}
-}
-
 // TestComponentPathsContext7ClaudeUsesUserRegistry pins Claude Context7 to
 // the file injection actually writes: ~/.claude.json (issue #1868).
 // settings.json is only mutated best-effort and may not exist, and the legacy
@@ -947,35 +390,6 @@ func TestComponentPathsEngramClaudeUsesUserRegistryAndPreservesWorkspaceScope(t 
 	}
 }
 
-// TestComponentPathsEngramCodexIncludesConfigTOML verifies that componentPaths
-// for ComponentEngram + Codex reports ~/.codex/config.toml as a backup target.
-func TestComponentPathsEngramCodexIncludesConfigTOML(t *testing.T) {
-	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentCodex})
-
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentEngram)
-
-	want := filepath.Join(home, ".codex", "config.toml")
-	if !containsPath(paths, want) {
-		t.Fatalf("componentPaths(engram,codex) missing %q\npaths=%v", want, paths)
-	}
-}
-
-func TestComponentPathsSDDCodexIncludesHooksJSONOnlyForCodex(t *testing.T) {
-	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentCodex, model.AgentClaudeCode})
-
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentSDD)
-	codexHooks := filepath.Join(home, ".codex", "hooks.json")
-	if !containsPath(paths, codexHooks) {
-		t.Fatalf("componentPaths(sdd,codex) missing skill-registry hook %q\npaths=%v", codexHooks, paths)
-	}
-	claudeHooks := filepath.Join(home, ".claude", "hooks.json")
-	if containsPath(paths, claudeHooks) {
-		t.Fatalf("componentPaths(sdd,claude) declared unsupported hooks path %q\npaths=%v", claudeHooks, paths)
-	}
-}
-
 // TestComponentPathsPermissionsCodexContributesNoPaths pins that the
 // Permission component claims nothing under ~/.codex. gentle-ai does not write
 // Codex's permissions config — not a profile, and not the legacy cleanup that
@@ -1021,53 +435,6 @@ func TestComponentPathsPermissionsSkipsAgentsWithoutInjectionTarget(t *testing.T
 	}
 }
 
-func TestComponentPathsPermissionsIncludesAgentsWithInjectionTarget(t *testing.T) {
-	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{
-		model.AgentClaudeCode,
-		model.AgentOpenCode,
-		model.AgentKilocode,
-		model.AgentGeminiCLI,
-		model.AgentQwenCode,
-		model.AgentVSCodeCopilot,
-	})
-
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentPermission)
-
-	for _, adapter := range adapters {
-		want := adapter.SettingsPath(home)
-		if !containsPath(paths, want) {
-			t.Fatalf("componentPaths(permissions) missing supported injection path %q\npaths=%v", want, paths)
-		}
-	}
-}
-
-// TestComponentPathsEngramOpenClawUsesCanonicalSettingsPath asserts that the
-// engram component path for OpenClaw always resolves to the canonical
-// ~/.openclaw/openclaw.json and never to a workspace-scoped copy.
-//
-// This is a regression test for issue #522: the verifier used to call
-// SettingsPath(workspaceDir) which produced
-// <workspace>/.openclaw/openclaw.json, causing post-sync verification to
-// fail even when the file at the canonical path existed.
-func TestComponentPathsEngramOpenClawUsesCanonicalSettingsPath(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentOpenClaw})
-
-	paths := componentPathsWithWorkspaceScoped(home, workspace, ScopeGlobal, model.Selection{}, adapters, model.ComponentEngram)
-
-	canonical := filepath.Join(home, ".openclaw", "openclaw.json")
-	if !containsPath(paths, canonical) {
-		t.Fatalf("componentPathsWithWorkspace(engram,openclaw) missing canonical path %q\npaths=%v", canonical, paths)
-	}
-
-	wrongPath := filepath.Join(workspace, ".openclaw", "openclaw.json")
-	if containsPath(paths, wrongPath) {
-		t.Fatalf("componentPathsWithWorkspace(engram,openclaw) must not include workspace-scoped path %q\npaths=%v", wrongPath, paths)
-	}
-}
-
 func containsPath(paths []string, want string) bool {
 	for _, p := range paths {
 		if p == want {
@@ -1110,7 +477,7 @@ func runInstallInjectionSteps(t *testing.T, rt *installRuntime) {
 	t.Helper()
 
 	for _, step := range rt.stagePlan().Apply {
-		if _, isAgentInstall := step.(agentInstallStep); isAgentInstall {
+		if _, isAgentInstall := step.(noopStep); isAgentInstall {
 			continue
 		}
 		if err := step.Run(); err != nil {
@@ -1188,16 +555,6 @@ func TestRemoteAuthorizationLeavesPiPackagePromptUntouched(t *testing.T) {
 	}
 }
 
-func TestInstallRoutingCleanupRetiresPiPrompt(t *testing.T) {
-	home := t.TempDir()
-	path := systemPromptFileFor(t, home, model.AgentPi)
-	mustWriteFile(t, path, []byte("user\n<!-- gentle-ai:agent-routing -->\nstale\n<!-- /gentle-ai:agent-routing -->\n"))
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, model.Selection{Agents: []model.AgentID{model.AgentPi}}))
-	if got := readTextFile(t, path); strings.Contains(got, "gentle-ai:agent-routing") || !strings.Contains(got, "user") {
-		t.Fatalf("install Pi cleanup = %q", got)
-	}
-}
-
 func TestInstallRemoteAuthorizationIndependentOfComponents(t *testing.T) {
 	for _, persona := range []model.PersonaID{"", model.PersonaCustom} {
 		t.Run(string(persona), func(t *testing.T) {
@@ -1234,50 +591,6 @@ func TestInstallDeliversRoutingGuidanceWithoutSDDComponent(t *testing.T) {
 	}
 }
 
-func TestInstallRetainedAgentsWithoutSDD(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentCursor, model.AgentKimi, model.AgentKiroIDE} {
-		t.Run(string(agent), func(t *testing.T) {
-			home := t.TempDir()
-			selection := model.Selection{Agents: []model.AgentID{agent}}
-			run := func() { runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection)) }
-			run()
-			adapter := resolveAdapters([]model.AgentID{agent})[0]
-			first := map[string]string{}
-			for _, name := range reviewassets.NativeAgentManifest[agent] {
-				path := filepath.Join(adapter.SubAgentsDir(home), name)
-				body := readTextFile(t, path)
-				if strings.HasPrefix(name, "review-") && name != "review-refuter.md" && strings.HasSuffix(name, ".md") && !strings.Contains(body, "GENTLE_AI_") {
-					t.Fatalf("%s missing lens envelope markers", path)
-				}
-				first[path] = body
-			}
-			run()
-			for path, body := range first {
-				if got := readTextFile(t, path); got != body {
-					t.Fatalf("second install changed %s", path)
-				}
-			}
-		})
-	}
-}
-
-func TestInstallCodexTelemetryWithoutSDD(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentCodex}}
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
-	path := filepath.Join(home, ".codex", "hooks.json")
-	first := readTextFile(t, path)
-	for _, want := range []string{`"SubagentStop"`, `"Stop"`, `gentle-ai telemetry runtime codex --json`, `gentle-ai skill-registry refresh`} {
-		if !strings.Contains(first, want) {
-			t.Fatalf("missing %q in %s", want, path)
-		}
-	}
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
-	if second := readTextFile(t, path); second != first {
-		t.Fatal("second install changed hooks bytes")
-	}
-}
-
 func TestInstallRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -1297,29 +610,6 @@ func TestInstallRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 				t.Fatalf("retired SDD orchestration appeared in %s:\n%s", tc.name, prompt)
 			}
 		})
-	}
-}
-
-// The managed plugins and routing guidance are independent of retired SDD assets.
-func TestInstallRoutingGuidanceSurvivesOpenCodePluginInstall(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}}
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
-	prompt := openCodeOrchestratorPrompt(t, home)
-	if !strings.Contains(prompt, routingOpenMarker) || !strings.Contains(prompt, routingCloseMarker) || !strings.Contains(prompt, "<!-- gentle-ai:remote-authorization -->") {
-		t.Fatalf("OpenCode prompt lost routing or remote authorization:\n%s", prompt)
-	}
-	plugin := filepath.Join(home, ".config", "opencode", "plugins", "opencode-review-transport.ts")
-	first := readTextFile(t, plugin)
-	if first == "" {
-		t.Fatal("empty review transport plugin")
-	}
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
-	if got := openCodeOrchestratorPrompt(t, home); got != prompt {
-		t.Fatal("plugin reinstall changed OpenCode routing prompt")
-	}
-	if got := readTextFile(t, plugin); got != first {
-		t.Fatal("plugin reinstall changed review transport bytes")
 	}
 }
 
@@ -1354,31 +644,6 @@ func TestInstallStripsLegacyTriggerRulesSection(t *testing.T) {
 	}
 }
 
-func TestInstallRoutingGuidanceSecondRunIsByteIdentical(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode, model.AgentClaudeCode}}
-
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
-	first := map[string]string{
-		"opencode.json": readTextFile(t, openCodeSettingsPath(home)),
-		"claude prompt": readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode)),
-		"review plugin": readTextFile(t, filepath.Join(home, ".config", "opencode", "plugins", "opencode-review-transport.ts")),
-	}
-
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
-	second := map[string]string{
-		"opencode.json": readTextFile(t, openCodeSettingsPath(home)),
-		"claude prompt": readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode)),
-		"review plugin": readTextFile(t, filepath.Join(home, ".config", "opencode", "plugins", "opencode-review-transport.ts")),
-	}
-
-	for label, before := range first {
-		if second[label] != before {
-			t.Fatalf("second install rewrote %s; routing delivery is not idempotent", label)
-		}
-	}
-}
-
 // ─── Workspace scope must not strand orchestrator-prompt guidance ──────────
 //
 // OpenCode and Kilocode only ever load the home-level settings document, so a
@@ -1386,203 +651,6 @@ func TestInstallRoutingGuidanceSecondRunIsByteIdentical(t *testing.T) {
 // root writes a file the agent never reads (issue #1825). Guidance for these
 // agents therefore resolves against the home directory in every scope, while
 // every other agent keeps its workspace-scoped delivery.
-
-func TestInstallRoutingGuidanceWorkspaceScopeDeliversOpenCodeToHome(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-
-	// Seed the home settings with the retired section so the strip is proven to
-	// resolve against the same home scope the injector writes.
-	seeded := filemerge.InjectMarkdownSection("", "trigger-rules", "Retired WorkRun ceremony\n")
-	seedOpenCodeOrchestratorPrompt(t, home, seeded)
-
-	step := agentRoutingGuidanceStep{
-		id:           "agent-guidance:" + string(model.AgentOpenCode),
-		agent:        model.AgentOpenCode,
-		homeDir:      home,
-		workspaceDir: workspace,
-		scope:        ScopeWorkspace,
-	}
-	if err := step.Run(); err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
-
-	prompt := openCodeOrchestratorPrompt(t, home)
-	if !strings.Contains(prompt, routingOpenMarker) || !strings.Contains(prompt, routingCloseMarker) {
-		t.Fatalf("workspace-scoped install left the home OpenCode orchestrator prompt unrouted:\n%s", prompt)
-	}
-	if strings.Contains(prompt, "Retired WorkRun ceremony") {
-		t.Fatalf("legacy trigger-rules content survived the workspace-scoped install:\n%s", prompt)
-	}
-
-	stranded := filepath.Join(workspace, ".config", "opencode")
-	if _, err := os.Stat(stranded); !os.IsNotExist(err) {
-		t.Fatalf("workspace-scoped install created %q, a directory OpenCode never loads (stat err = %v)", stranded, err)
-	}
-
-	first := readTextFile(t, openCodeSettingsPath(home))
-	if err := step.Run(); err != nil {
-		t.Fatalf("second Run() error = %v", err)
-	}
-	if second := readTextFile(t, openCodeSettingsPath(home)); second != first {
-		t.Fatalf("second workspace-scoped run rewrote the home settings; delivery is not idempotent")
-	}
-}
-
-// TestRoutingLegacyTriggerCleanupStripsKilocodeSettings covers the Kilocode
-// branch of the legacy trigger-rule cleanup: Kilo keeps its orchestrator prompt
-// in its own settings document, not in a system prompt file.
-func TestRoutingLegacyTriggerCleanupStripsKilocodeSettings(t *testing.T) {
-	home := t.TempDir()
-	settingsPath := filepath.Join(home, ".config", "kilo", "opencode.json")
-	seeded := filemerge.InjectMarkdownSection("# My own notes\n", "trigger-rules", "Retired WorkRun ceremony\n")
-	payload, err := json.Marshal(map[string]any{
-		"agent": map[string]any{opencodedefault.ManagedAgent: map[string]any{"prompt": seeded}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	mustWriteFile(t, settingsPath, payload)
-
-	step := agentRoutingGuidanceStep{
-		id:      "agent-guidance:" + string(model.AgentKilocode),
-		agent:   model.AgentKilocode,
-		homeDir: home,
-		scope:   ScopeGlobal,
-	}
-	if err := step.Run(); err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
-
-	var settings struct {
-		Agent map[string]struct {
-			Prompt string `json:"prompt"`
-		} `json:"agent"`
-	}
-	if err := json.Unmarshal([]byte(readTextFile(t, settingsPath)), &settings); err != nil {
-		t.Fatalf("decode Kilo settings error = %v", err)
-	}
-	prompt := settings.Agent[opencodedefault.ManagedAgent].Prompt
-	if strings.Contains(prompt, "Retired WorkRun ceremony") {
-		t.Fatalf("legacy trigger-rules content survived in the Kilo settings:\n%s", prompt)
-	}
-	if !strings.Contains(prompt, "# My own notes") {
-		t.Fatalf("stripping the legacy section destroyed unmanaged user content:\n%s", prompt)
-	}
-}
-
-// TestRoutingLegacyTriggerCleanupTargetsSelectedOpenCodeSettings covers issue
-// #5025 item 2: the retired trigger-rules cleanup must act on the settings file
-// OpenCode loads, never on a non-loaded global decoy, for install and sync.
-func TestRoutingLegacyTriggerCleanupTargetsSelectedOpenCodeSettings(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		sync bool
-	}{{"install", false}, {"sync", true}} {
-		t.Run(tc.name, func(t *testing.T) {
-			home, workspace, selected, decoy, _ := themeSettingsFixture(t)
-			seeded := filemerge.InjectMarkdownSection("", "trigger-rules", "Retired WorkRun ceremony\n")
-			payload, err := json.Marshal(map[string]any{
-				"agent": map[string]any{opencodedefault.ManagedAgent: map[string]any{"prompt": seeded}},
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			mustWriteFile(t, decoy, payload)
-			mustWriteFile(t, selected, payload)
-
-			var changed []string
-			step := agentRoutingGuidanceStep{
-				id:           "agent-guidance:" + string(model.AgentOpenCode),
-				agent:        model.AgentOpenCode,
-				homeDir:      home,
-				workspaceDir: workspace,
-				scope:        ScopeGlobal,
-			}
-			if tc.sync {
-				step.changedFiles = &changed
-			}
-			if err := step.Run(); err != nil {
-				t.Fatalf("Run() error = %v", err)
-			}
-
-			if got := readTextFile(t, decoy); got != string(payload) {
-				t.Fatalf("legacy cleanup rewrote the non-loaded decoy %q:\n%s", decoy, got)
-			}
-			if containsPath(changed, decoy) {
-				t.Fatalf("sync reported the non-loaded decoy %q as changed: %v", decoy, changed)
-			}
-			if strings.Contains(readTextFile(t, selected), "Retired WorkRun ceremony") {
-				t.Fatalf("legacy trigger-rules content survived in the selected settings %q", selected)
-			}
-			if tc.sync && !containsPath(changed, selected) {
-				t.Fatalf("sync did not report the selected settings %q as changed: %v", selected, changed)
-			}
-		})
-	}
-}
-
-// TestAgentRoutingGuidanceStepRetiresPiManagedBlocks covers issue #3508: Pi
-// owns APPEND_SYSTEM.md, so routing never injects a new block but does remove
-// the paired stale block an older gentle-ai release wrote.
-func TestAgentRoutingGuidanceStepRetiresPiManagedBlocks(t *testing.T) {
-	home := t.TempDir()
-	promptPath := systemPromptFileFor(t, home, model.AgentPi)
-	existing := "user text before\n" +
-		"\n" +
-		"<!-- gentle-ai:agent-routing -->\n" +
-		"stale routing body\n" +
-		"<!-- /gentle-ai:agent-routing -->\n" +
-		"\n" +
-		"user text after\n"
-	mustWriteFile(t, promptPath, []byte(existing))
-
-	step := agentRoutingGuidanceStep{
-		id:      "agent-guidance:" + string(model.AgentPi),
-		agent:   model.AgentPi,
-		homeDir: home,
-		scope:   ScopeGlobal,
-	}
-	if err := step.Run(); err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
-
-	got := readTextFile(t, promptPath)
-	if strings.Contains(got, "gentle-ai:agent-routing") || !strings.Contains(got, "user text before") || !strings.Contains(got, "user text after") {
-		t.Fatalf("Pi routing cleanup = %q, want only user content", got)
-	}
-}
-
-func TestRoutingGuidancePathsWorkspaceScopeReportOrchestratorPromptAgentsAtHome(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentOpenCode, model.AgentKilocode, model.AgentClaudeCode})
-
-	paths := routingGuidancePaths(home, workspace, ScopeWorkspace, adapters)
-
-	for _, want := range []string{
-		filepath.Join(home, ".config", "opencode", "opencode.json"),
-		filepath.Join(home, ".config", "kilo", "opencode.json"),
-	} {
-		if !containsPath(paths, want) {
-			t.Fatalf("routingGuidancePaths(workspace) missing home settings path %q\npaths=%v", want, paths)
-		}
-	}
-	for _, unwanted := range []string{
-		filepath.Join(workspace, ".config", "opencode", "opencode.json"),
-		filepath.Join(workspace, ".config", "kilo", "opencode.json"),
-	} {
-		if containsPath(paths, unwanted) {
-			t.Fatalf("routingGuidancePaths(workspace) reported %q, a path the agent never loads\npaths=%v", unwanted, paths)
-		}
-	}
-
-	// Every other agent keeps its workspace-scoped delivery.
-	claudePrompt := systemPromptFileFor(t, workspace, model.AgentClaudeCode)
-	if !containsPath(paths, claudePrompt) {
-		t.Fatalf("routingGuidancePaths(workspace) lost the workspace-scoped path %q for prompt-file agents\npaths=%v", claudePrompt, paths)
-	}
-}
 
 // TestRoutingGuidancePathsExcludesAgentsWithoutSystemPrompt covers issue
 // #4063: routing injection does not own Pi's APPEND_SYSTEM.md; cleanup backup
@@ -1655,18 +723,6 @@ func TestBackupTargetsIncludeRoutingGuidancePathsWithoutAnyComponent(t *testing.
 		if !containsPath(targets, path) {
 			t.Fatalf("backupTargets missing routing guidance path %q\ntargets = %v", path, targets)
 		}
-	}
-}
-
-func TestBackupTargetsIncludePiPromptForRoutingCleanup(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentPi}}
-	targets, err := backupTargets(home, "", ScopeGlobal, selection, planner.ResolvedPlan{Agents: selection.Agents})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := systemPromptFileFor(t, home, model.AgentPi); !containsPath(targets, want) {
-		t.Fatalf("backup targets = %v, missing Pi cleanup path %q", targets, want)
 	}
 }
 
@@ -1744,54 +800,6 @@ func TestBackupTargetsClaudeContext7IncludeCleanupWithoutVerificationRequirement
 	}
 }
 
-func TestComponentPathsVisualThemesMatchSelectedAdapter(t *testing.T) {
-	home := t.TempDir()
-	for _, tt := range []struct {
-		agent model.AgentID
-		want  []string
-	}{
-		{model.AgentClaudeCode, []string{filepath.Join(home, ".claude", "themes", "gentleman.json"), filepath.Join(home, ".claude", "themes", "gentleman-cute.json")}},
-		{model.AgentOpenCode, []string{filepath.Join(home, ".config", "opencode", "themes", "gentleman.json"), filepath.Join(home, ".config", "opencode", "themes", "gentleman-cute.json")}},
-	} {
-		paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, resolveAdapters([]model.AgentID{tt.agent}), model.ComponentClaudeTheme)
-		if len(paths) != len(tt.want) {
-			t.Fatalf("%q paths = %v, want %v", tt.agent, paths, tt.want)
-		}
-		for i := range tt.want {
-			if paths[i] != tt.want[i] {
-				t.Fatalf("%q paths = %v, want %v", tt.agent, paths, tt.want)
-			}
-		}
-	}
-}
-
-// TestBackupTargetsEngramAntigravityIncludePluginStagingFiles pins that the
-// Antigravity Engram plugin assets Engram injection writes stay install backup
-// targets, so a failed install or sync can restore the plugin staging files
-// (PR #1643). Plugin staging lives under the shared ~/.gemini/config root agy
-// 1.4 loads (#5930).
-func TestBackupTargetsEngramAntigravityIncludePluginStagingFiles(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentAntigravity}, Components: []model.ComponentID{model.ComponentEngram}}
-	resolved := planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components}
-
-	targets, err := backupTargets(home, "", ScopeGlobal, selection, resolved)
-	if err != nil {
-		t.Fatalf("backupTargets() error = %v", err)
-	}
-	pluginDir := engram.AntigravityPluginDir(home)
-	for _, want := range []string{
-		filepath.Join(pluginDir, "mcp_config.json"),
-		filepath.Join(pluginDir, "hooks.json"),
-		filepath.Join(pluginDir, "plugin.json"),
-		filepath.Join(home, ".gemini", "antigravity-cli", "settings.json"),
-	} {
-		if !containsPath(targets, want) {
-			t.Fatalf("backupTargets missing Antigravity plugin staging path %q; targets=%v", want, targets)
-		}
-	}
-}
-
 func TestBackupTargetsContainNoDuplicatePaths(t *testing.T) {
 	home := t.TempDir()
 	agentIDs := []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode, model.AgentKimi}
@@ -1819,140 +827,6 @@ func assertNoDuplicatePaths(t *testing.T, label string, paths []string) {
 			t.Fatalf("%s returned duplicate path %q\npaths = %v", label, path, paths)
 		}
 		seen[path] = struct{}{}
-	}
-}
-
-// ─── JSONC settings stay JSONC through the legacy trigger-rule cleanup ─────
-//
-// Issue #5035 slice A: cleanup must reuse the JSONC-preserving merge for
-// opencode.jsonc instead of normalizing the whole settings document. Comments
-// and trailing commas around untouched members survive, and documents the
-// JSONC rewrite cannot safely touch are a silent no-op: the cleanup is
-// best-effort and the routing injector that runs immediately after is the
-// fail-closed authority on the same conditions.
-func TestLegacyTriggerCleanupPreservesJSONCCommentsAndTrailingCommas(t *testing.T) {
-	home := t.TempDir()
-	settingsPath := filepath.Join(home, ".config", "opencode", "opencode.jsonc")
-
-	seeded := filemerge.InjectMarkdownSection("# Existing orchestrator policy\n\nHand-written rules that must survive.\n", legacyTriggerRulesSection, "Retired WorkRun ceremony\n")
-	promptJSON, err := json.Marshal(map[string]any{"prompt": seeded})
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := "{\n  // user provider note\n  \"provider\": {\n    \"local\": {\"models\": {\"m\": {},},},\n  },\n  \"theme\": \"default\",\n  \"agent\": {\n    \"gentle-orchestrator\": " + string(promptJSON) + ",\n  },\n}\n"
-	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll(%q) error = %v", filepath.Dir(settingsPath), err)
-	}
-	if err := os.WriteFile(settingsPath, []byte(before), 0o644); err != nil {
-		t.Fatalf("WriteFile(%q) error = %v", settingsPath, err)
-	}
-
-	result, err := stripLegacyTriggerRulesFromOrchestrator(settingsPath)
-	if err != nil {
-		t.Fatalf("stripLegacyTriggerRulesFromOrchestrator error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("cleanup reported no change for a seeded legacy section")
-	}
-
-	after := readTextFile(t, settingsPath)
-	for _, want := range []string{
-		"// user provider note",
-		`"m": {},`,
-		`"theme": "default",`,
-		",\n}",
-	} {
-		if !strings.Contains(after, want) {
-			t.Fatalf("JSONC comment or trailing comma %q was destroyed:\n%s", want, after)
-		}
-	}
-
-	settings, err := filemerge.UnmarshalJSONObject([]byte(after))
-	if err != nil {
-		t.Fatalf("cleaned JSONC no longer parses: %v\n%s", err, after)
-	}
-	prompt := settings["agent"].(map[string]any)[opencodedefault.ManagedAgent].(map[string]any)["prompt"].(string)
-	if strings.Contains(prompt, legacyTriggerRulesSection) || strings.Contains(prompt, "Retired WorkRun ceremony") {
-		t.Fatalf("legacy trigger-rules content survived the cleanup:\n%s", prompt)
-	}
-	if !strings.Contains(prompt, "# Existing orchestrator policy") {
-		t.Fatalf("cleanup destroyed unmanaged prompt content:\n%s", prompt)
-	}
-	if provider, ok := settings["provider"].(map[string]any); !ok || provider["local"] == nil {
-		t.Fatalf("untouched provider member was altered: %#v", settings["provider"])
-	}
-}
-
-func TestLegacyTriggerCleanupFailsClosedOnUnsafeJSONC(t *testing.T) {
-	seeded := filemerge.InjectMarkdownSection("# Existing orchestrator policy\n", legacyTriggerRulesSection, "Retired WorkRun ceremony\n")
-	promptJSON, err := json.Marshal(map[string]any{"prompt": seeded})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, tc := range []struct {
-		name, content string
-	}{
-		{"escaped touched key", `{"\u0061gent": {"gentle-orchestrator": ` + string(promptJSON) + `}}`},
-		{"comment inside touched value", `{"agent": {/* user note */ "gentle-orchestrator": ` + string(promptJSON) + `}}`},
-		{"duplicate top-level keys", `{"agent": {"gentle-orchestrator": ` + string(promptJSON) + `}, "theme": 1, "theme": 2}`},
-		{"malformed document", "// interrupted user edit\n{\n  \"agent\": {\n"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
-			settingsPath := filepath.Join(home, ".config", "opencode", "opencode.jsonc")
-			if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-				t.Fatalf("MkdirAll(%q) error = %v", filepath.Dir(settingsPath), err)
-			}
-			if err := os.WriteFile(settingsPath, []byte(tc.content), 0o644); err != nil {
-				t.Fatalf("WriteFile(%q) error = %v", settingsPath, err)
-			}
-
-			result, err := stripLegacyTriggerRulesFromOrchestrator(settingsPath)
-			if err != nil {
-				t.Fatalf("best-effort cleanup returned an error: %v", err)
-			}
-			if result.Changed || len(result.Files) != 0 {
-				t.Fatalf("cleanup reported work for unsafe JSONC: %+v", result)
-			}
-			if got := readTextFile(t, settingsPath); got != tc.content {
-				t.Fatalf("cleanup rewrote unsafe JSONC settings:\n got: %s\nwant: %s", got, tc.content)
-			}
-		})
-	}
-}
-
-func TestInstallPrepareRefusesUnsafeOpenCodeSettingsBeforeAnyMutation(t *testing.T) {
-	original := cmdLookPath
-	t.Cleanup(func() { cmdLookPath = original })
-	cmdLookPath = func(string) (string, error) {
-		t.Fatal("dependency lookup before settings refusal")
-		return "", errNotFound{}
-	}
-	for _, tc := range []struct{ name, content string }{
-		{"escaped touched key", `{"\u0061gent": {"gentle-orchestrator": {"prompt": "x"}}}`},
-		{"comment inside touched value", `{"agent": {/* user note */ "gentle-orchestrator": {"prompt": "x"}}}`},
-		{"duplicate top-level keys", `{"agent": {}, "theme": 1, "theme": 2}`},
-		{"malformed document", "// interrupted user edit\n{\n  \"agent\": {\n"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
-			setOpenCodeTestHome(t, home)
-			t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "xdg"))
-			t.Setenv("OPENCODE_CONFIG_DIR", "")
-			settingsPath := filepath.Join(home, "xdg", "opencode", "opencode.jsonc")
-			mustWriteFile(t, settingsPath, []byte(tc.content))
-
-			selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, Components: []model.ComponentID{model.ComponentEngram}}
-			rt := newTestInstallRuntime(t, home, selection)
-			rt.channel = ChannelBeta
-			result := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy()).Execute(rt.stagePlan())
-
-			if result.Err == nil {
-				t.Fatal("install accepted unsafe OpenCode settings")
-			}
-			assertInstallPrepareRefusal(t, result, rt.backupRoot, home, settingsPath, tc.content)
-		})
 	}
 }
 
@@ -1987,136 +861,8 @@ func assertInstallPrepareRefusal(t *testing.T, result pipeline.ExecutionResult, 
 	}
 }
 
-func TestInstallPrepareValidationFollowsExistingContract(t *testing.T) {
-	t.Run("valid JSONC passes the gate and keeps user data", func(t *testing.T) {
-		home := t.TempDir()
-		setOpenCodeTestHome(t, home)
-		t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "xdg"))
-		t.Setenv("OPENCODE_CONFIG_DIR", "")
-		settingsPath := filepath.Join(home, "xdg", "opencode", "opencode.jsonc")
-		before := "{\n  // user provider note\n  \"provider\": {\"local\": {\"models\": {\"m\": {},}}},\n  \"theme\": \"default\",\n  \"agent\": {\"gentle-orchestrator\": {\"prompt\": \"x\"}},\n}\n"
-		mustWriteFile(t, settingsPath, []byte(before))
-
-		selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}}
-		rt := newTestInstallRuntime(t, home, selection)
-		result := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy()).Execute(rt.stagePlan())
-		if result.Err != nil {
-			t.Fatalf("install rejected valid OpenCode settings: %v", result.Err)
-		}
-		// User members survive and the result stays parseable; comment and
-		// trailing-comma preservation is pinned by
-		// TestOpenCodeRoutingWritersPreserveJSONCThroughInstallAndSync.
-		after, err := filemerge.UnmarshalJSONObject([]byte(readTextFile(t, settingsPath)))
-		if err != nil {
-			t.Fatalf("settings unreadable after install: %v", err)
-		}
-		provider, ok := after["provider"].(map[string]any)
-		if !ok || provider["local"] == nil {
-			t.Fatalf("user provider data destroyed by install: %#v", after["provider"])
-		}
-	})
-
-	t.Run("project-selected opencode.jsonc is the validation target", func(t *testing.T) {
-		home, workspace := t.TempDir(), t.TempDir()
-		setOpenCodeTestHome(t, home)
-		t.Setenv("OPENCODE_CONFIG_DIR", "")
-		projectPath := filepath.Join(workspace, "opencode.jsonc")
-		mustWriteFile(t, projectPath, []byte(`{"agent": {/* user note */ "gentle-orchestrator": {"prompt": "x"}}}`))
-
-		rt := newTestInstallRuntime(t, home, model.Selection{Agents: []model.AgentID{model.AgentOpenCode}})
-		rt.workspaceDir = workspace
-		plan := rt.stagePlan()
-		var validation *openCodeSettingsValidationStep
-		for _, step := range plan.Prepare {
-			if s, ok := step.(openCodeSettingsValidationStep); ok {
-				validation = &s
-			}
-		}
-		if validation == nil {
-			t.Fatal("prepare stage lacks the OpenCode settings validation step")
-		}
-		if validation.settingsPath != projectPath {
-			t.Fatalf("validation target = %q, want project-selected %q", validation.settingsPath, projectPath)
-		}
-		if err := validation.Run(); err == nil {
-			t.Fatal("unsafe project-selected settings accepted")
-		}
-	})
-}
-
-// The preflight refuses unsafe JSONC only inside values a selected writer
-// touches. A comment inside theme must not block an install that does not
-// select the Theme component, and must still be refused when it does.
-func TestInstallPrepareValidationScopesRefusalsToSelectedWriters(t *testing.T) {
-	home := t.TempDir()
-	setOpenCodeTestHome(t, home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "xdg"))
-	t.Setenv("OPENCODE_CONFIG_DIR", "")
-	settingsPath := filepath.Join(home, "xdg", "opencode", "opencode.jsonc")
-	content := `{"theme": {/* user theme note */ "name": "x"}, "agent": {}}`
-	mustWriteFile(t, settingsPath, []byte(content))
-
-	for _, tc := range []struct {
-		name       string
-		components []model.ComponentID
-		wantRefuse bool
-	}{
-		{name: "theme not selected", components: nil, wantRefuse: false},
-		{name: "theme selected", components: []model.ComponentID{model.ComponentTheme}, wantRefuse: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, Components: tc.components}
-			gate := newTestInstallRuntime(t, home, selection).stagePlan().Prepare[0]
-			if gate.ID() != "prepare:opencode-settings-validation" {
-				t.Fatalf("first prepare step = %q, want the settings validation", gate.ID())
-			}
-			if err := gate.Run(); (err != nil) != tc.wantRefuse {
-				t.Fatalf("validation error = %v, want refusal %v", err, tc.wantRefuse)
-			}
-			if got := readTextFile(t, settingsPath); got != content {
-				t.Fatal("validation mutated the settings document")
-			}
-		})
-	}
-}
-
 // backupTargets is the monolithic install snapshot plan these tests assert:
 // installBackupTargets without the Claude module opt-in.
 func backupTargets(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, resolved planner.ResolvedPlan) ([]string, error) {
 	return installBackupTargets(homeDir, workspaceDir, scope, selection, resolved, false)
-}
-
-// TestComponentPathsAntigravityUsesSharedConfigRoot pins agy 1.4's shared
-// ~/.gemini/config root for backup and verification paths, and proves the
-// Gemini CLI and Claude Code paths that share these helpers are unchanged.
-func TestComponentPathsAntigravityUsesSharedConfigRoot(t *testing.T) {
-	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentAntigravity, model.AgentGeminiCLI, model.AgentClaudeCode})
-	selection := model.Selection{Skills: []model.SkillID{model.SkillGoTesting}}
-
-	context7 := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, selection, adapters, model.ComponentContext7)
-	skills := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, selection, adapters, model.ComponentSkills)
-
-	for _, tc := range []struct {
-		paths []string
-		want  string
-	}{
-		{context7, filepath.Join(home, ".gemini", "config", "mcp_config.json")},
-		{context7, filepath.Join(home, ".gemini", "settings.json")},
-		{skills, filepath.Join(home, ".gemini", "config", "skills", "go-testing", "SKILL.md")},
-		{skills, filepath.Join(home, ".gemini", "skills", "go-testing", "SKILL.md")},
-		{skills, filepath.Join(home, ".claude", "skills", "go-testing", "SKILL.md")},
-	} {
-		if !containsPath(tc.paths, tc.want) {
-			t.Errorf("component paths missing %q\npaths=%v", tc.want, tc.paths)
-		}
-	}
-	for _, unwanted := range []string{
-		filepath.Join(home, ".gemini", "antigravity-cli", "mcp_config.json"),
-		filepath.Join(home, ".gemini", "antigravity-cli", "skills", "go-testing", "SKILL.md"),
-	} {
-		if containsPath(context7, unwanted) || containsPath(skills, unwanted) {
-			t.Errorf("component paths must not target the variant directory %q", unwanted)
-		}
-	}
 }

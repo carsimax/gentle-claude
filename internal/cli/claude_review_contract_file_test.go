@@ -16,7 +16,7 @@ func claudeContractFilePath(t *testing.T, home string) string {
 }
 
 // A fresh Claude Code install writes the full review contract to the file the
-// orchestrator points at; other runtimes keep it inline and get no such file.
+// orchestrator points at.
 func TestInstallWritesClaudeReviewContractFile(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}
@@ -32,16 +32,6 @@ func TestInstallWritesClaudeReviewContractFile(t *testing.T) {
 	}
 	if string(got) != want {
 		t.Error("installed contract file differs from ReviewExecutionContractFor(claude-code)")
-	}
-}
-
-func TestInstallLeavesOtherRuntimesWithoutClaudeContractFile(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}}
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
-
-	if _, err := os.Lstat(claudeContractFilePath(t, home)); !os.IsNotExist(err) {
-		t.Errorf("OpenCode install produced the Claude contract file: %v", err)
 	}
 }
 

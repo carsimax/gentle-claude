@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,7 +10,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
@@ -67,106 +65,6 @@ func seedRetiredSDDAssets(t *testing.T, home string) (owned map[string][]byte, e
 	return owned, edited
 }
 
-// TestRunSyncRetiresOwnedSDDSkillsCommandsAndHook covers #5157: a sync after
-// SDD retirement removes the SDD skills, slash commands, and the Claude Code
-// preflight hook a release installed, snapshots them, and preserves and
-// reports every file and hook whose bytes no release wrote. Files beside
-// them are never touched, and a kept edited skill holds the shared SDD
-// references it reads.
-func TestRunSyncRetiresOwnedSDDSkillsCommandsAndHook(t *testing.T) {
-	home := t.TempDir()
-	setSyncTestHome(t, home)
-	agents := []string{string(model.AgentClaudeCode), string(model.AgentQwenCode)}
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents: agents, SelectionConfigured: true,
-		Components: []model.ComponentID{model.ComponentSDD, model.ComponentSkills},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	owned, edited := seedRetiredSDDAssets(t, home)
-	settings := filepath.Join(home, ".claude", "settings.json")
-
-	result, err := RunSync([]string{"--agents", strings.Join(agents, ",")})
-	if err != nil {
-		t.Fatalf("RunSync() error = %v", err)
-	}
-	snapshot := backupManifestEntries(t, home)
-	for path := range owned {
-		if _, err := os.Lstat(path); !os.IsNotExist(err) {
-			t.Errorf("owned retired SDD file survived sync: %s (%v)", path, err)
-		}
-		if _, ok := snapshot[path]; !ok {
-			t.Errorf("rollback snapshot omitted removed file %s", path)
-		}
-		if !slices.Contains(result.ChangedFiles, path) {
-			t.Errorf("sync did not report removed file %s", path)
-		}
-	}
-	if _, err := os.Lstat(filepath.Join(home, ".claude", "skills", "sdd-verify")); !os.IsNotExist(err) {
-		t.Errorf("emptied retired skill directory survived: %v", err)
-	}
-	for path, data := range edited {
-		if got, err := os.ReadFile(path); err != nil || string(got) != string(data) {
-			t.Errorf("sync changed %s: %q, %v", path, got, err)
-		}
-	}
-	for _, path := range []string{
-		filepath.Join(home, ".claude", "commands", "gentle-sdd-verify.md"),
-		filepath.Join(home, ".qwen", "skills", "sdd-apply", "SKILL.md"),
-	} {
-		if !slices.ContainsFunc(result.ManualActions, func(action string) bool {
-			return strings.Contains(action, path) && strings.Contains(action, "move or delete it")
-		}) {
-			t.Errorf("preserved %s not reported with an action: %v", path, result.ManualActions)
-		}
-	}
-
-	raw, err := os.ReadFile(settings)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(raw), "sdd-preflight-hook") {
-		t.Fatalf("released SDD preflight hook survived sync:\n%s", raw)
-	}
-	var root struct {
-		Model string                      `json:"model"`
-		Hooks map[string][]map[string]any `json:"hooks"`
-	}
-	if err := json.Unmarshal(raw, &root); err != nil {
-		t.Fatal(err)
-	}
-	// Retained-hook writers re-encode the document, so compare values.
-	commands := func(event string) (found []any) {
-		for _, group := range root.Hooks[event] {
-			for _, hook := range group["hooks"].([]any) {
-				found = append(found, hook.(map[string]any)["command"])
-			}
-		}
-		return found
-	}
-	if root.Model != "opus" || !slices.Equal(commands("PreToolUse"), []any{"echo pre && true"}) || !slices.Contains(commands("Stop"), any("echo keep")) {
-		t.Fatalf("sync lost user settings while retiring the hook:\n%s", raw)
-	}
-	if _, ok := snapshot[settings]; !ok {
-		t.Error("rollback snapshot omitted the Claude settings")
-	}
-
-	again, err := RunSync([]string{"--agents", strings.Join(agents, ",")})
-	if err != nil {
-		t.Fatalf("second RunSync() error = %v", err)
-	}
-	for _, path := range again.ChangedFiles {
-		if strings.Contains(path, "sdd-") {
-			t.Errorf("second sync touched SDD path %s", path)
-		}
-	}
-	for path, data := range edited {
-		if got, err := os.ReadFile(path); err != nil || string(got) != string(data) {
-			t.Errorf("second sync changed %s: %v", path, err)
-		}
-	}
-}
-
 // A sync that fails after retirement restores every removed file and the
 // rewritten settings from the pipeline snapshot, byte for byte.
 func TestSyncRollbackRestoresRetiredSDDAssets(t *testing.T) {
@@ -211,43 +109,6 @@ func TestSyncRollbackRestoresRetiredSDDAssets(t *testing.T) {
 		if got, err := os.ReadFile(path); err != nil || string(got) != string(data) {
 			t.Errorf("rollback did not restore %s byte for byte: %v", path, err)
 		}
-	}
-}
-
-// Windsurf received its SDD workflow in the project, so only a
-// workspace-scoped sync retires it, and that sync never reaches home files.
-func TestRunSyncRetiresWindsurfSDDWorkflowOnlyInWorkspaceScope(t *testing.T) {
-	home := t.TempDir()
-	setSyncTestHome(t, home)
-	workspace := t.TempDir()
-	mustWriteFile(t, filepath.Join(workspace, ".git", "HEAD"), []byte("ref: refs/heads/main\n"))
-	workflow := filepath.Join(workspace, ".windsurf", "workflows", "sdd-new.md")
-	released := releasedSDDAsset(t, "v3.7.0", "windsurf-sdd-new.md")
-	skill := releasedSDDAsset(t, "v3.7.0", "skill-sdd-init.md")
-	mustWriteFile(t, workflow, released)
-	homeSkill := filepath.Join(home, ".codeium", "windsurf", "skills", "sdd-init", "SKILL.md")
-	mustWriteFile(t, homeSkill, skill)
-	t.Chdir(workspace)
-
-	if _, err := RunSync([]string{"--agents", string(model.AgentWindsurf)}); err != nil {
-		t.Fatalf("global RunSync() error = %v", err)
-	}
-	if got, err := os.ReadFile(workflow); err != nil || string(got) != string(released) {
-		t.Fatalf("global sync touched the project workflow: %v", err)
-	}
-	if _, err := os.Lstat(homeSkill); !os.IsNotExist(err) {
-		t.Fatalf("global sync kept the owned home skill: %v", err)
-	}
-
-	mustWriteFile(t, homeSkill, skill)
-	if _, err := RunSync([]string{"--agents", string(model.AgentWindsurf), "--scope", "workspace"}); err != nil {
-		t.Fatalf("workspace RunSync() error = %v", err)
-	}
-	if _, err := os.Lstat(workflow); !os.IsNotExist(err) {
-		t.Fatalf("workspace sync kept the owned SDD workflow: %v", err)
-	}
-	if _, err := os.Stat(homeSkill); err != nil {
-		t.Fatalf("workspace sync touched a home-level SDD skill: %v", err)
 	}
 }
 

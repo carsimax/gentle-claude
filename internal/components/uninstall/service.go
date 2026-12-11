@@ -7,33 +7,24 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/antigravity"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/pi"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agenthooks"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencoderuntimeplugins"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/telemetryruntime"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/theme"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	opencodeactivation "github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/statecoord"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 type Manager interface {
@@ -371,14 +362,6 @@ func (s *Service) buildPlan(agentIDs []model.AgentID, componentIDs []model.Compo
 	}
 
 	backupTargets[state.Path(s.homeDir)] = struct{}{}
-	if slices.Contains(agentIDs, model.AgentPi) {
-		for _, target := range communitytool.PiCodeGraphPaths(s.homeDir, s.workspaceDir) {
-			backupTargets[target] = struct{}{}
-		}
-		if piAdapter, ok := s.registry.Get(model.AgentPi); ok {
-			backupTargets[piAdapter.SystemPromptFile(s.homeDir)] = struct{}{}
-		}
-	}
 	if removesAllAgentComponents(componentIDs) {
 		for _, agentID := range agentIDs {
 			adapter, _ := s.registry.Get(agentID)
@@ -386,8 +369,6 @@ func (s *Service) buildPlan(agentIDs []model.AgentID, componentIDs []model.Compo
 			switch agentID {
 			case model.AgentClaudeCode:
 				path = adapter.SettingsPath(s.homeDir)
-			case model.AgentCodex:
-				path = filepath.Join(adapter.GlobalConfigDir(s.homeDir), "hooks.json")
 			}
 			if path != "" {
 				backupTargets[path] = struct{}{}
@@ -416,28 +397,6 @@ func (s *Service) buildPlan(agentIDs []model.AgentID, componentIDs []model.Compo
 			operationsByKey["retire-sdd:"+string(agentID)] = op
 		}
 	}
-	if removesAllAgentComponents(componentIDs) {
-		for _, agentID := range agentIDs {
-			if agentID != model.AgentOpenCode && agentID != model.AgentKilocode {
-				continue
-			}
-			adapter, _ := s.registry.Get(agentID)
-			for _, path := range settingsTargets(s.homeDir, adapter) {
-				backupTargets[path] = struct{}{}
-				op := removeOpenCodeFamilyAgents(path, agentID)
-				op.agents = []model.AgentID{agentID}
-				key := operationKey(op)
-				if existing, ok := operationsByKey[key]; ok {
-					op = mergeRewriteOps(existing, op)
-				}
-				operationsByKey[key] = op
-			}
-			for _, op := range retainedOpenCodePluginOperations(adapter, s.homeDir) {
-				backupTargets[op.path] = struct{}{}
-				operationsByKey[operationKey(op)] = op
-			}
-		}
-	}
 	if slices.Contains(agentIDs, model.AgentClaudeCode) && removesAllAgentComponents(componentIDs) {
 		// Only a complete Claude removal retires the module pilot (see
 		// retireClaudeGlobalModules); snapshot every file it may change. An
@@ -448,63 +407,6 @@ func (s *Service) buildPlan(agentIDs []model.AgentID, componentIDs []model.Compo
 		}
 		for _, path := range paths {
 			backupTargets[path] = struct{}{}
-		}
-	}
-	if slices.Contains(agentIDs, model.AgentCodex) && removesAllAgentComponents(componentIDs) {
-		// Global Codex guidance uses modules by default. Only a complete Codex
-		// removal retires them; component-only uninstall preserves the ledger.
-		paths, err := agentguidance.CodexGlobalModulePaths(s.homeDir)
-		if err != nil {
-			return plan{}, err
-		}
-		for _, path := range paths {
-			backupTargets[path] = struct{}{}
-		}
-	}
-	if slices.Contains(agentIDs, model.AgentOpenCode) && removesAllAgentComponents(componentIDs) {
-		adapter, _ := s.registry.Get(model.AgentOpenCode)
-		// Only a complete OpenCode removal rolls back defaults owned by an
-		// earlier install. Snapshot the record alongside settings before writes.
-		for _, path := range settingsTargets(s.homeDir, adapter) {
-			defaultPlan, err := opencodedefault.PrepareUninstall(path)
-			if err != nil {
-				return plan{}, err
-			}
-			backupTargets[path] = struct{}{}
-			backupTargets[opencodedefault.OwnershipPath(path)] = struct{}{}
-			op := operation{typeID: opRewriteFile, path: path, agents: []model.AgentID{model.AgentOpenCode}, apply: func(path string) (bool, bool, error) {
-				raw, err := os.ReadFile(path)
-				if err != nil && !os.IsNotExist(err) {
-					return false, false, err
-				}
-				return defaultPlan.Apply(raw, err == nil)
-			}}
-			key := operationKey(op)
-			if existing, ok := operationsByKey[key]; ok {
-				op = mergeRewriteOps(op, existing)
-			}
-			operationsByKey[key] = op
-		}
-		configDir := adapter.GlobalConfigDir(s.homeDir)
-		if err := telemetryruntime.CheckManaged(configDir); err != nil {
-			return plan{}, err
-		}
-		for _, op := range removeOwnedTelemetryRuntime(configDir) {
-			backupTargets[op.path] = struct{}{}
-			operationsByKey[operationKey(op)] = op
-		}
-		for _, path := range opencodeactivation.LauncherPaths(s.homeDir, runtime.GOOS) {
-			backupTargets[path] = struct{}{}
-			operationsByKey[operationKey(removeOwnedOpenCodeLauncher(path))] = removeOwnedOpenCodeLauncher(path)
-		}
-		// Only profiles that carry the canonical managed block are snapshotted
-		// and rewritten; every other profile byte belongs to the user.
-		for _, path := range opencodeactivation.ManagedProfilePaths(s.homeDir) {
-			if runtime.GOOS == "windows" || !opencodeactivation.HasManagedProfileBlock(path) {
-				continue
-			}
-			backupTargets[path] = struct{}{}
-			operationsByKey[operationKey(removeOwnedOpenCodeProfileBlock(path))] = removeOwnedOpenCodeProfileBlock(path)
 		}
 	}
 
@@ -549,45 +451,6 @@ func (s *Service) executePlan(p plan, agentsToRemove []model.AgentID) (Result, e
 	// their state removal.
 	failures := make([]operationFailure, 0)
 
-	// Pi ownership hashes include the shared MCP file. Remove its managed entry
-	// before other component cleanup (notably Engram) mutates that file, otherwise
-	// an unrelated mutation is indistinguishable from user drift.
-	if slices.Contains(agentsToRemove, model.AgentPi) {
-		piResult, piErr := communitytool.UninstallPiCodeGraph(s.homeDir)
-		if piErr != nil {
-			failures = append(failures, operationFailure{
-				path:   firstOrEmpty(communitytool.PiCodeGraphPaths(s.homeDir, s.workspaceDir)),
-				agents: []model.AgentID{model.AgentPi},
-				err:    fmt.Errorf("remove Pi CodeGraph integration: %w", piErr),
-			})
-		} else {
-			result.ChangedFiles = append(result.ChangedFiles, piResult.Files...)
-			result.ManualActions = append(result.ManualActions, piResult.ManualActions...)
-		}
-
-		// Pi's SupportsSystemPrompt() gate keeps componentOperations() from
-		// ever queuing a rewrite for its SystemPromptFile, so a stale
-		// gentle-ai block left there by an older install is never cleaned up
-		// by the generic persona rewrite ops above. Retire it directly.
-		if piAdapter, ok := s.registry.Get(model.AgentPi); ok {
-			promptPath := piAdapter.SystemPromptFile(s.homeDir)
-			retireResult, retireErr := agentguidance.RetirePiSystemPromptBlocks(s.homeDir, piAdapter)
-			if retireErr != nil {
-				failures = append(failures, operationFailure{
-					path:   promptPath,
-					agents: []model.AgentID{model.AgentPi},
-					err:    fmt.Errorf("retire stale Pi system prompt blocks: %w", retireErr),
-				})
-			} else if retireResult.Changed {
-				if _, statErr := os.Stat(promptPath); os.IsNotExist(statErr) {
-					result.RemovedFiles = append(result.RemovedFiles, promptPath)
-				} else {
-					result.ChangedFiles = append(result.ChangedFiles, retireResult.Files...)
-				}
-			}
-		}
-	}
-
 	for _, op := range p.operations {
 		changed, removed, err := op.apply(op.path)
 		if op.report != nil {
@@ -631,22 +494,6 @@ func (s *Service) executePlan(p plan, agentsToRemove []model.AgentID) (Result, e
 			})
 		}
 	}
-	if slices.Contains(agentsToRemove, model.AgentCodex) {
-		if err := s.retireCodexGlobalModules(&result); err != nil {
-			adapter, _ := s.registry.Get(model.AgentCodex)
-			failures = append(failures, operationFailure{
-				path:   adapter.GlobalConfigDir(s.homeDir),
-				agents: []model.AgentID{model.AgentCodex},
-				err:    fmt.Errorf("retire Codex orchestrator modules: %w", err),
-			})
-		}
-	}
-
-	if slices.Contains(agentsToRemove, model.AgentPi) {
-		result.RetainedPiResources = retainedPiResources(s.homeDir, s.workspaceDir)
-		result.OptionalPiPackageCleanupCommands = optionalPiPackageCleanupCommands()
-	}
-
 	result.FailedAgents = failedAgents(failures, agentsToRemove)
 	result.ManualActions = append(result.ManualActions, failureManualActions(failures, agentsToRemove, s.homeDir)...)
 
@@ -722,15 +569,6 @@ func (s *Service) retireClaudeGlobalModules(result *Result) error {
 	return reportClaudeModuleRetirement(result, paths, retired, err)
 }
 
-func (s *Service) retireCodexGlobalModules(result *Result) error {
-	paths, err := agentguidance.CodexGlobalModulePaths(s.homeDir)
-	if err != nil || paths == nil {
-		return err
-	}
-	retired, err := agentguidance.RetireCodexGlobalModules(s.homeDir, reviewassets.ReviewExecutionContractFor)
-	return reportOrchestratorModuleRetirement(result, model.AgentCodex, paths, retired, err)
-}
-
 // reportClaudeModuleRetirement records in result what retiring the module
 // pilot did to paths, the files ClaudeGlobalModulePaths planned. A failed
 // retirement that still reports Changed did not finish its rollback, so which
@@ -744,11 +582,8 @@ func reportOrchestratorModuleRetirement(result *Result, agent model.AgentID, pat
 	if err != nil {
 		if retired.Changed {
 			label := string(agent)
-			switch agent {
-			case model.AgentClaudeCode:
+			if agent == model.AgentClaudeCode {
 				label = "Claude"
-			case model.AgentCodex:
-				label = "Codex"
 			}
 			result.ManualActions = append(result.ManualActions, fmt.Sprintf(
 				"Inspect %s and %s before rerunning the uninstall: the failed %s orchestrator module retirement did not finish its rollback, so they may be partially changed",
@@ -845,50 +680,6 @@ func appendUniqueAgents(existing []model.AgentID, additions ...model.AgentID) []
 	return existing
 }
 
-func firstOrEmpty(items []string) string {
-	if len(items) == 0 {
-		return ""
-	}
-	return items[0]
-}
-
-// retainedPiResources returns existing Pi-owned runtime and configuration paths
-// that gentle-ai deliberately leaves intact because they can be shared with Pi,
-// gentle-pi packages, or user-managed configuration.
-func retainedPiResources(homeDir, workspaceDir string) []string {
-	paths := []string{
-		filepath.Join(homeDir, ".pi", "agent", "agents"),
-		filepath.Join(homeDir, ".pi", "agent", "chains"),
-		filepath.Join(homeDir, ".pi", "agent", "gentle-ai"),
-		filepath.Join(homeDir, ".pi", "agent", "subagents.json"),
-		filepath.Join(homeDir, ".pi", "gentle-ai"),
-	}
-	if workspaceDir != "" {
-		paths = append(paths, filepath.Join(workspaceDir, ".pi", "gentle-ai"))
-	}
-
-	retained := make([]string, 0, len(paths))
-	for _, path := range paths {
-		if _, err := os.Lstat(path); err == nil || !os.IsNotExist(err) {
-			retained = append(retained, path)
-		}
-	}
-	return retained
-}
-
-// optionalPiPackageCleanupCommands mirrors the Pi adapter's uninstall package
-// sources: the managed packages plus the retired pi-mcp-adapter that older
-// releases installed. Each command remains separate because Pi 0.85.1
-// supports `pi remove <source>`, not a bulk remove form.
-func optionalPiPackageCleanupCommands() []string {
-	sources := pi.UninstallPackageSources()
-	commands := make([]string, 0, len(sources))
-	for _, source := range sources {
-		commands = append(commands, "pi remove "+source)
-	}
-	return commands
-}
-
 func manualActionForNonEmptyDirectory(path string) (string, bool) {
 	if path == "" {
 		return "", false
@@ -913,47 +704,21 @@ func dedupeSortedStrings(items []string) []string {
 }
 
 // settingsTargets returns the JSON settings files generic cleaners may rewrite.
-// Only the native path is classified: OpenCode's effective path is caller
-// selected and kept as-is.
 func settingsTargets(homeDir string, adapter agents.Adapter) []string {
 	path := agents.JSONSettingsPath(homeDir, adapter)
 	if path == "" {
 		return nil
 	}
-	if adapter.Agent() != model.AgentOpenCode {
-		return []string{path}
-	}
-	targets := []string{opencodeactivation.EffectiveSettingsPath(homeDir, "")}
-	legacyJSON := filepath.Join(homeDir, ".config", "opencode", "opencode.json")
-	if legacyJSON != targets[0] {
-		if info, err := os.Stat(legacyJSON); err == nil && !info.IsDir() {
-			targets = append(targets, legacyJSON)
-		}
-	}
-	return dedupeSortedStrings(targets)
+	return []string{path}
 }
 
 func (s *Service) componentOperations(adapter agents.Adapter, componentID model.ComponentID) ([]operation, []string, error) {
-	if adapter.Agent() == model.AgentCodex {
-		globalEngram := componentID == model.ComponentEngram && s.engramUninstallScope != model.EngramUninstallScopeProject
-		if globalEngram || componentID == model.ComponentPersona || componentID == model.ComponentContext7 || componentID == model.ComponentSkills {
-			if err := system.ValidateCodexHome(s.homeDir); err != nil {
-				return nil, nil, err
-			}
-		}
-	}
 	ops := make([]operation, 0)
 	targets := make([]string, 0)
 	homeDir := s.homeDir
 
 	switch componentID {
 	case model.ComponentPersona:
-		if adapter.Agent() == model.AgentOpenCode || adapter.Agent() == model.AgentKilocode {
-			for _, path := range settingsTargets(homeDir, adapter) {
-				targets = append(targets, path)
-				ops = append(ops, removeOpenCodeGentleman(path, adapter.Agent()))
-			}
-		}
 		if adapter.SupportsSystemPrompt() {
 			path := adapter.SystemPromptFile(homeDir)
 			targets = append(targets, path)
@@ -977,12 +742,6 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 	case model.ComponentContext7:
 		targets = append(targets, context7Targets(adapter, homeDir)...)
 		ops = append(ops, context7Operations(adapter, homeDir)...)
-		legacyOps, legacyTargets, err := antigravityLegacyMCPOperations(adapter, homeDir, "context7")
-		if err != nil {
-			return nil, nil, err
-		}
-		ops = append(ops, legacyOps...)
-		targets = append(targets, legacyTargets...)
 		// Workspace-scoped installs write <workspace>/.mcp.json (issue
 		// #2213). Clean the managed entry there and the legacy inert
 		// settings.json block, preserving unrelated servers and any
@@ -1008,12 +767,6 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 
 		targets = append(targets, engramTargets(adapter, homeDir)...)
 		ops = append(ops, engramOperations(adapter, homeDir)...)
-		legacyOps, legacyTargets, err := antigravityLegacyMCPOperations(adapter, homeDir, "engram")
-		if err != nil {
-			return nil, nil, err
-		}
-		ops = append(ops, legacyOps...)
-		targets = append(targets, legacyTargets...)
 		if adapter.SupportsSystemPrompt() {
 			path := adapter.SystemPromptFile(homeDir)
 			targets = append(targets, path)
@@ -1024,15 +777,8 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 	case model.ComponentPermission:
 		for _, path := range settingsTargets(homeDir, adapter) {
 			targets = append(targets, path)
-			switch adapter.Agent() {
-			case model.AgentClaudeCode:
+			if adapter.Agent() == model.AgentClaudeCode {
 				ops = append(ops, rewriteJSONFile(path, jsonPath{"permissions"}))
-			case model.AgentOpenCode:
-				ops = append(ops, rewriteJSONFile(path, jsonPath{"permission"}))
-			case model.AgentGeminiCLI:
-				ops = append(ops, rewriteJSONFile(path, jsonPath{"general", "defaultApprovalMode"}))
-			case model.AgentVSCodeCopilot:
-				ops = append(ops, rewriteJSONFile(path, jsonPath{"chat.tools.autoApprove"}))
 			}
 		}
 	case model.ComponentTheme:
@@ -1066,18 +812,6 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 		}
 		ops = append(ops, skillOps...)
 		targets = append(targets, skillTargets...)
-		for _, root := range antigravityLegacyRoots(adapter, homeDir) {
-			legacyOps, legacyTargets, err := skillDirOperations(filepath.Join(root, "skills"))
-			if err != nil {
-				return nil, nil, err
-			}
-			legacyOps, legacyTargets, err = guardAntigravityLegacyOperations(root, legacyOps, legacyTargets)
-			if err != nil {
-				return nil, nil, err
-			}
-			ops = append(ops, legacyOps...)
-			targets = append(targets, legacyTargets...)
-		}
 		commands, err := skills.AllSkillCommandPaths(homeDir, adapter)
 		if err != nil {
 			return nil, nil, err
@@ -1135,88 +869,6 @@ func skillDirOperations(skillDir string, managedFiles ...string) ([]operation, [
 	return ops, targets, nil
 }
 
-// antigravityLegacyRoots returns the Antigravity variant directories that
-// installs made before the shared ~/.gemini/config root wrote skills and MCP
-// entries into. Install never writes there anymore; only uninstall cleans them.
-func antigravityLegacyRoots(adapter agents.Adapter, homeDir string) []string {
-	if adapter.Agent() != model.AgentAntigravity {
-		return nil
-	}
-	return antigravity.LegacyVariantDirs(homeDir)
-}
-
-// antigravityLegacyMCPOperations removes one managed server from a legacy
-// variant mcp_config.json. On migrated layouts that file is a symlink into the
-// shared root, which the adapter path already cleans, so it is skipped.
-func antigravityLegacyMCPOperations(adapter agents.Adapter, homeDir, server string) ([]operation, []string, error) {
-	var ops []operation
-	var targets []string
-	for _, root := range antigravityLegacyRoots(adapter, homeDir) {
-		path := filepath.Join(root, "mcp_config.json")
-		guardedOps, guardedTargets, err := guardAntigravityLegacyOperations(root, []operation{rewriteJSONFile(path, jsonPath{"mcpServers", server})}, []string{path})
-		if err != nil {
-			return nil, nil, err
-		}
-		ops = append(ops, guardedOps...)
-		targets = append(targets, guardedTargets...)
-	}
-	return ops, targets, nil
-}
-
-// guardAntigravityLegacyOperations keeps legacy cleanup inside real files and
-// directories under root. Backup targets are filtered at plan time, and every
-// operation re-checks at apply time, so a symlink into ~/.gemini/config is
-// never followed, rewritten, or replaced.
-func guardAntigravityLegacyOperations(root string, ops []operation, targets []string) ([]operation, []string, error) {
-	kept := make([]string, 0, len(targets))
-	for _, target := range targets {
-		real, err := isRealPathBelow(root, target)
-		if err != nil {
-			return nil, nil, err
-		}
-		if real {
-			kept = append(kept, target)
-		}
-	}
-	guarded := make([]operation, 0, len(ops))
-	for _, op := range ops {
-		apply := op.apply
-		op.apply = func(path string) (bool, bool, error) {
-			real, err := isRealPathBelow(root, path)
-			if !real || err != nil {
-				return false, false, err
-			}
-			return apply(path)
-		}
-		guarded = append(guarded, op)
-	}
-	return guarded, kept, nil
-}
-
-// isRealPathBelow reports whether path exists below root and neither root nor
-// any entry between root and path is a symlink.
-func isRealPathBelow(root, path string) (bool, error) {
-	rel, err := filepath.Rel(root, path)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return false, err
-	}
-	current := root
-	for _, part := range append([]string{"."}, strings.Split(rel, string(filepath.Separator))...) {
-		current = filepath.Join(current, part)
-		info, err := os.Lstat(current)
-		if os.IsNotExist(err) {
-			return false, nil
-		}
-		if err != nil {
-			return false, err
-		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			return false, nil
-		}
-	}
-	return true, nil
-}
-
 func context7Targets(adapter agents.Adapter, homeDir string) []string {
 	switch adapter.MCPStrategy() {
 	case model.StrategySeparateMCPFiles:
@@ -1225,9 +877,6 @@ func context7Targets(adapter agents.Adapter, homeDir string) []string {
 		}
 		return []string{adapter.MCPConfigPath(homeDir, "context7")}
 	case model.StrategyMergeIntoSettings, model.StrategyMCPConfigFile:
-		if adapter.Agent() == model.AgentOpenCode {
-			return settingsTargets(homeDir, adapter)
-		}
 		return []string{adapter.MCPConfigPath(homeDir, "context7")}
 	default:
 		return nil
@@ -1244,54 +893,29 @@ func context7Operations(adapter agents.Adapter, homeDir string) []operation {
 		path := adapter.MCPConfigPath(homeDir, "context7")
 		return []operation{removeFile(path), removeDirIfEmpty(filepath.Dir(path))}
 	case model.StrategyMergeIntoSettings:
-		if adapter.Agent() == model.AgentOpenCode {
-			ops := make([]operation, 0)
-			for _, path := range settingsTargets(homeDir, adapter) {
-				ops = append(ops, rewriteJSONFile(path, jsonPath{"mcp", "context7"}))
-			}
-			return ops
-		}
 		path := adapter.SettingsPath(homeDir)
 		return []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "context7"})}
 	case model.StrategyMCPConfigFile:
 		path := adapter.MCPConfigPath(homeDir, "context7")
-		switch adapter.Agent() {
-		case model.AgentVSCodeCopilot:
-			return []operation{rewriteJSONFile(path, jsonPath{"servers", "context7"})}
-		case model.AgentAntigravity:
-			return []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "context7"})}
-		default:
-			return []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "context7"})}
-		}
+		return []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "context7"})}
 	default:
 		return nil
 	}
 }
 
 func engramTargets(adapter agents.Adapter, homeDir string) []string {
-	targets := make([]string, 0, 3)
 	switch adapter.MCPStrategy() {
 	case model.StrategySeparateMCPFiles:
 		if adapter.Agent() == model.AgentClaudeCode {
 			return []string{claude.UserConfigPath(homeDir), adapter.MCPConfigPath(homeDir, "engram")}
 		}
-		targets = append(targets, adapter.MCPConfigPath(homeDir, "engram"))
+		return []string{adapter.MCPConfigPath(homeDir, "engram")}
 	case model.StrategyMergeIntoSettings:
-		targets = append(targets, settingsTargets(homeDir, adapter)...)
+		return settingsTargets(homeDir, adapter)
 	case model.StrategyMCPConfigFile:
-		targets = append(targets, adapter.MCPConfigPath(homeDir, "engram"))
-		if adapter.Agent() == model.AgentAntigravity {
-			targets = append(targets, engram.AntigravityPluginAssetPaths(homeDir)...)
-			targets = append(targets, engram.AntigravityLegacyPluginAssetPaths(homeDir)...)
-		}
-	case model.StrategyTOMLFile:
-		targets = append(targets,
-			adapter.MCPConfigPath(homeDir, "engram"),
-			filepath.Join(system.CodexConfigDir(homeDir), "engram-instructions.md"),
-			filepath.Join(system.CodexConfigDir(homeDir), "engram-compact-prompt.md"),
-		)
+		return []string{adapter.MCPConfigPath(homeDir, "engram")}
 	}
-	return targets
+	return nil
 }
 
 func engramOperations(adapter agents.Adapter, homeDir string) []operation {
@@ -1303,53 +927,11 @@ func engramOperations(adapter agents.Adapter, homeDir string) []operation {
 		}
 		return []operation{removeFile(path), removeDirIfEmpty(filepath.Dir(path))}
 	case model.StrategyMergeIntoSettings:
-		if adapter.Agent() == model.AgentOpenCode {
-			ops := make([]operation, 0)
-			for _, path := range settingsTargets(homeDir, adapter) {
-				ops = append(ops, rewriteJSONFile(path, jsonPath{"mcp", "engram"}))
-			}
-			return ops
-		}
 		path := adapter.SettingsPath(homeDir)
 		return []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "engram"})}
 	case model.StrategyMCPConfigFile:
 		path := adapter.MCPConfigPath(homeDir, "engram")
-		if adapter.Agent() == model.AgentVSCodeCopilot {
-			return []operation{rewriteJSONFile(path, jsonPath{"servers", "engram"})}
-		}
-		ops := []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "engram"})}
-		if adapter.Agent() == model.AgentAntigravity {
-			// #779: since #5065 Antigravity Engram registration is
-			// plugin-owned; the rewrite above only clears a legacy duplicate
-			// entry. Remove the plugin assets install wrote, leaving any
-			// edited asset (and so its directory) in place. #5930: the plugin
-			// moved to the shared config root; a legacy copy that was never
-			// migrated is retired the same way.
-			for _, asset := range engram.AntigravityPluginAssetPaths(homeDir) {
-				ops = append(ops, removeManagedAntigravityPluginAsset(asset))
-			}
-			ops = append(ops, removeDirIfEmpty(engram.AntigravityPluginDir(homeDir)))
-			for _, asset := range engram.AntigravityLegacyPluginAssetPaths(homeDir) {
-				ops = append(ops, removeManagedAntigravityPluginAsset(asset))
-			}
-			ops = append(ops, removeDirIfEmpty(engram.AntigravityLegacyPluginDir(homeDir)))
-		}
-		return ops
-	case model.StrategyTOMLFile:
-		configPath := adapter.MCPConfigPath(homeDir, "engram")
-		instructionsPath := filepath.Join(system.CodexConfigDir(homeDir), "engram-instructions.md")
-		compactPath := filepath.Join(system.CodexConfigDir(homeDir), "engram-compact-prompt.md")
-		ops := []operation{
-			rewriteTOMLFile(configPath, cleanCodexTOML),
-			removeFile(instructionsPath),
-			removeFile(compactPath),
-		}
-		// A CODEX_HOME override is the user's directory, and ValidateCodexHome
-		// requires it to exist; only the default ~/.codex is pruned when empty.
-		if !system.CodexHomeOverridden(homeDir) {
-			ops = append(ops, removeDirIfEmpty(filepath.Dir(instructionsPath)))
-		}
-		return ops
+		return []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "engram"})}
 	default:
 		return nil
 	}
@@ -1606,151 +1188,6 @@ func removeSkillRegistryHook(raw []byte) ([]byte, bool, error) {
 	return append(out, '\n'), true, nil
 }
 
-func rewriteTOMLFile(path string, mutate func(content string) (string, bool)) operation {
-	return operation{
-		typeID: opRewriteFile,
-		path:   path,
-		apply: func(path string) (bool, bool, error) {
-			content, err := readFileOrEmpty(path)
-			if err != nil {
-				return false, false, err
-			}
-			eol := detectEOL(content)
-			updated, changed := mutate(content)
-			if !changed {
-				return false, false, nil
-			}
-			updated = restoreEOL(updated, eol)
-			if strings.TrimSpace(updated) == "" {
-				if err := removeFileIfExists(path); err != nil {
-					return false, false, err
-				}
-				return true, true, nil
-			}
-			_, err = filemerge.WriteFileAtomic(path, []byte(updated), 0o644)
-			if err != nil {
-				return false, false, err
-			}
-			return true, false, nil
-		},
-	}
-}
-
-// retainedOpenCodePluginOperations is an agent-removal boundary, independent of
-// legacy SDD and skills. Plugin bytes no Gentle AI release shipped are never
-// removed, and neither is a plugins path that is not a real directory: Install
-// refuses a symlinked plugins directory as user-owned, so uninstall neither
-// removes the link nor deletes through it.
-func retainedOpenCodePluginOperations(adapter agents.Adapter, homeDir string) []operation {
-	ops := make([]operation, 0)
-	for _, path := range opencoderuntimeplugins.PluginPaths(homeDir, adapter) {
-		ops = append(ops, removeReleasedOpenCodePlugin(path))
-	}
-	dirOp := removeDirIfEmpty(filepath.Join(adapter.GlobalConfigDir(homeDir), "plugins"))
-	removeEmpty := dirOp.apply
-	dirOp.apply = func(path string) (bool, bool, error) {
-		if real, err := isRealDirectory(path); !real || err != nil {
-			return false, false, err
-		}
-		return removeEmpty(path)
-	}
-	ops = append(ops, dirOp)
-	// The model-variants cache is shared by the OpenCode family; only an
-	// OpenCode removal clears it, as before Kilocode plugins were removed.
-	if adapter.Agent() == model.AgentOpenCode {
-		for _, path := range modelVariantsCachePaths(filepath.Join(homeDir, ".gentle-ai", "cache")) {
-			ops = append(ops, removeFile(path))
-		}
-	}
-	// Attribute every operation to the agent being removed, so a failure keeps
-	// that agent's uninstall incomplete and names it in the rerun hint.
-	for i := range ops {
-		ops[i].agents = []model.AgentID{adapter.Agent()}
-	}
-	return ops
-}
-
-// isRealDirectory reports whether path is a directory and not a symlink to one.
-func isRealDirectory(path string) (bool, error) {
-	info, err := os.Lstat(path)
-	if os.IsNotExist(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return info.IsDir(), nil
-}
-
-func removeReleasedOpenCodePlugin(path string) operation {
-	return operation{typeID: opRemoveFile, path: path, agents: []model.AgentID{model.AgentOpenCode}, apply: func(path string) (bool, bool, error) {
-		if real, err := isRealDirectory(filepath.Dir(path)); !real || err != nil {
-			return false, false, err
-		}
-		info, err := os.Lstat(path)
-		if os.IsNotExist(err) {
-			return false, false, nil
-		}
-		if err != nil {
-			return false, false, err
-		}
-		if !info.Mode().IsRegular() {
-			return false, false, nil
-		}
-		installed, err := os.ReadFile(path)
-		if err != nil {
-			return false, false, err
-		}
-		if !opencoderuntimeplugins.ReleasedPlugin(filepath.Base(path), installed) {
-			return false, false, nil
-		}
-		if err := os.Remove(path); err != nil {
-			return false, false, err
-		}
-		return true, true, nil
-	}}
-}
-
-func modelVariantsCachePaths(cacheDir string) []string {
-	paths := []string{
-		filepath.Join(cacheDir, "model-variants.json"),
-		filepath.Join(cacheDir, "model-variants.json.tmp"),
-	}
-	matches, err := filepath.Glob(filepath.Join(cacheDir, "model-variants.json.*.tmp"))
-	if err != nil {
-		return paths
-	}
-	for _, path := range matches {
-		if !isModelVariantsRandomTempName(filepath.Base(path)) {
-			continue
-		}
-		info, err := os.Stat(path)
-		if err != nil || info.IsDir() {
-			continue
-		}
-		paths = append(paths, path)
-	}
-	return paths
-}
-
-func isModelVariantsRandomTempName(name string) bool {
-	const prefix = "model-variants.json."
-	const suffix = ".tmp"
-	if !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, suffix) {
-		return false
-	}
-	token := strings.TrimSuffix(strings.TrimPrefix(name, prefix), suffix)
-	if len(token) != 6 {
-		return false
-	}
-	for _, char := range token {
-		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f')) {
-			return false
-		}
-	}
-	return true
-}
-
 func removeManagedContext7File(path string) operation {
 	return operation{
 		typeID: opRemoveFile,
@@ -1807,17 +1244,6 @@ func guardManagedContext7Entry(op operation) operation {
 		return apply(path)
 	}
 	return op
-}
-
-func removeManagedAntigravityPluginAsset(path string) operation {
-	return operation{
-		typeID: opRemoveFile,
-		path:   path,
-		apply: func(path string) (bool, bool, error) {
-			removed, err := engram.RemoveManagedAntigravityPluginAsset(path)
-			return removed, removed, err
-		},
-	}
 }
 
 func removeManagedEngramFile(path string) operation {
@@ -2074,56 +1500,6 @@ func removesAllAgentComponents(componentIDs []model.ComponentID) bool {
 	return true
 }
 
-// One transactional removal of the pair, projected as two file results for the
-// existing uninstall reporter. Validation happens at execution, not plan time.
-func removeOwnedTelemetryRuntime(configDir string) []operation {
-	var attempted bool
-	var removed []string
-	var err error
-	var operations []operation
-	for _, path := range telemetryruntime.ManagedPaths(configDir) {
-		operations = append(operations, operation{
-			typeID: opRemoveFile, path: path, agents: []model.AgentID{model.AgentOpenCode},
-			apply: func(path string) (bool, bool, error) {
-				if !attempted {
-					attempted = true
-					removed, err = telemetryruntime.RemoveManaged(configDir)
-				}
-				changed := slices.Contains(removed, path)
-				return changed, changed, err
-			},
-		})
-	}
-	return operations
-}
-
-func removeOwnedOpenCodeLauncher(path string) operation {
-	return operation{
-		typeID: opRemoveFile,
-		path:   path,
-		agents: []model.AgentID{model.AgentOpenCode},
-		apply: func(path string) (bool, bool, error) {
-			result, err := opencodeactivation.RemoveManagedLauncher(path)
-			if err != nil || !result.Removed() {
-				return false, false, err
-			}
-			return true, true, nil
-		},
-	}
-}
-
-func removeOwnedOpenCodeProfileBlock(path string) operation {
-	return operation{
-		typeID: opRewriteFile,
-		path:   path,
-		agents: []model.AgentID{model.AgentOpenCode},
-		apply: func(path string) (bool, bool, error) {
-			changed, err := opencodeactivation.RemoveManagedProfileBlock(path)
-			return changed, false, err
-		},
-	}
-}
-
 func stateAgentsToRemove(agentIDs []model.AgentID, componentIDs []model.ComponentID) []model.AgentID {
 	selected := make(map[model.ComponentID]struct{}, len(componentIDs))
 	for _, componentID := range componentIDs {
@@ -2179,9 +1555,6 @@ func updateStateAfterUninstall(homeDir string, toRemove []model.AgentID) ([]mode
 
 		updated := current
 		updated.InstalledAgents = kept
-		if slices.Contains(toRemove, model.AgentOpenCode) {
-			updated.BackgroundIntent = ""
-		}
 		if err := state.Write(homeDir, updated); err != nil {
 			return fmt.Errorf("write install state: %w", err)
 		}

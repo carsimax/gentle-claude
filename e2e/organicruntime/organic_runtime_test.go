@@ -15,16 +15,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -33,17 +28,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/versions"
 )
 
 const (
-	// realAgentE2EEnvironment gates the pinned real-agent journeys, which need a
-	// pinned OpenCode plus network access to the pinned plugin package.
-	realAgentE2EEnvironment = "GENTLE_AI_REAL_AGENT_E2E"
-	pinnedOpenCodeVersion   = versions.OpenCode
-
 	organicLocalTimeout     = 90 * time.Second
 	organicSetupTimeout     = 5 * time.Minute
 	organicAgentTimeout     = 4 * time.Minute
@@ -322,1200 +310,6 @@ func TestClaudeProviderAdapterUsesPinnedNetworkNoneRuntime(t *testing.T) {
 	}
 }
 
-func TestCodexProviderAdapterUsesPinnedLocalRuntime(t *testing.T) {
-	if testing.Short() || strings.TrimSpace(os.Getenv("GENTLE_AI_CODEX_RUNTIME_E2E")) != "1" {
-		t.Skip("set GENTLE_AI_CODEX_RUNTIME_E2E=1 to run the pinned local Codex transport proof")
-	}
-	if runtime.GOOS != "linux" {
-		t.Skip("the Codex egress proof requires Linux strace")
-	}
-	strace, err := exec.LookPath("strace")
-	if err != nil {
-		t.Fatalf("Codex egress isolation unavailable: strace is required: %v", err)
-	}
-	binary, err := exec.LookPath("codex")
-	if err != nil {
-		t.Fatal(err)
-	}
-	version, err := exec.Command(binary, "--version").Output()
-	if err != nil || strings.TrimSpace(string(version)) != "codex-cli 0.147.0" {
-		t.Fatalf("Codex version = %q, %v", strings.TrimSpace(string(version)), err)
-	}
-	harness := newOrganicHarness(t)
-	baseTree := strings.TrimSpace(harness.git("rev-parse", "HEAD^{tree}"))
-	harness.writeFiles(map[string]string{"internal/provider/candidate.go": "package provider\n\nfunc Value() int { return 1 }\n"})
-	harness.git("add", "--", "internal/provider/candidate.go")
-	harness.git("commit", "-qm", "feat: committed Codex correction candidate")
-	const lineage = "codex-loopback-egress-proof"
-	statusPayload := harness.gentle(
-		"review", "status", "--cwd", harness.repo.worktree, "--contract", "gentle-ai.review-integration/v2",
-		"--agent", "codex", "--lineage", lineage, "--base-ref", baseTree, "--committed-only", "--next-transition",
-	)
-	var negotiated organicProviderStatusResult
-	if err := json.Unmarshal(statusPayload, &negotiated); err != nil || negotiated.NextTransition == nil || negotiated.NextTransition.Execute == nil {
-		t.Fatalf("decode committed Codex START: %v\n%s", err, statusPayload)
-	}
-	start := negotiated.NextTransition.Execute
-	stdout, stderr, err := harness.gentleAllowFailure(
-		"review", "start", "--cwd", harness.repo.worktree, "--contract", "gentle-ai.review-integration/v2",
-		"--target", start.argument("target"), "--projection", start.argument("projection"), "--base-ref", baseTree, "--committed-only",
-		"--lineage", lineage, "--agent", "codex", "--consent", "granted", "--focus", "reliability",
-	)
-	if err != nil {
-		t.Fatalf("committed Codex START: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
-	}
-	var started organicStartResult
-	if err := json.Unmarshal([]byte(stdout), &started); err != nil || started.State != "reviewing" || len(started.SelectedLenses) != 1 {
-		t.Fatalf("committed Codex START = %#v, %v\n%s", started, err, stdout)
-	}
-	statusPayload = harness.gentle(
-		"review", "status", "--cwd", harness.repo.worktree, "--contract", "gentle-ai.review-integration/v2",
-		"--agent", "codex", "--lineage", lineage, "--base-ref", baseTree, "--committed-only", "--next-transition",
-	)
-	var reviewing organicProviderStatusResult
-	if err := json.Unmarshal(statusPayload, &reviewing); err != nil {
-		t.Fatalf("decode committed Codex capture STATUS: %v\n%s", err, statusPayload)
-	}
-	binding := organicProviderBinding(t, reviewing)
-	order, err := strconv.Atoi(binding["order"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	response, err := json.Marshal(map[string]any{
-		"subject_hash": binding["subject-hash"],
-		"inspection":   map[string]any{"status": "completed", "paths": []string{"internal/provider/candidate.go"}},
-		"lens":         binding["lens"],
-		"findings": []any{map[string]any{
-			"location": "internal/provider/candidate.go:3", "severity": "CRITICAL",
-			"claim":          "the committed candidate returns the wrong value",
-			"proof_refs":     []string{"internal/provider/candidate.go:3 is introduced by the committed candidate"},
-			"evidence_class": "deterministic", "causal_disposition": "introduced",
-		}},
-		"evidence": []string{"loopback found a candidate-caused blocker in the frozen committed candidate"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var rootRequests, modelRequests, responseRequests int
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method == http.MethodGet && request.URL.Path == "/" {
-			rootRequests++
-			writer.WriteHeader(http.StatusNoContent)
-			return
-		}
-		if request.Method == http.MethodGet && request.URL.Path == "/v1/models" {
-			modelRequests++
-			writer.Header().Set("Content-Type", "application/json")
-			_, _ = fmt.Fprint(writer, `{"object":"list","data":[{"id":"gpt-5.6-terra","object":"model","created":0,"owned_by":"gentle-ai-loopback"}]}`)
-			return
-		}
-		if request.Method != http.MethodPost || request.URL.Path != "/v1/responses" {
-			t.Errorf("Codex request = %s %s, want GET /, GET /v1/models, or POST /v1/responses", request.Method, request.URL.Path)
-			writer.WriteHeader(http.StatusNotFound)
-			return
-		}
-		responseRequests++
-		body, err := io.ReadAll(request.Body)
-		if err != nil {
-			t.Errorf("read Codex request: %v", err)
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		// The severe deterministic finding reaches the refuter inside the
-		// same compiled capture; it corroborates every claim it is asked about.
-		if refuter := codexLoopbackRefuterResponse(body); refuter != nil {
-			writeCodexResponsesLoopback(t, writer, refuter)
-			return
-		}
-		writeCodexResponsesLoopback(t, writer, response)
-	}))
-	defer server.Close()
-
-	proxy := newLoopbackDenyingProxy(t)
-	defer proxy.Close()
-
-	traceBase := filepath.Join(t.TempDir(), "codex-connect")
-	bin := t.TempDir()
-	wrapper := filepath.Join(bin, "codex")
-	if err := os.WriteFile(wrapper, []byte(`#!/bin/sh
-set -eu
-exec "$GENTLE_AI_RUNTIME_TRACE_BINARY" -ff -o "$GENTLE_AI_RUNTIME_TRACE_LOG" -e trace=connect "$GENTLE_AI_RUNTIME_TRACE_TARGET" "$@"
-`), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	environment := append(harness.environment(),
-		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"GENTLE_AI_CODEX_REVIEWER_LOOPBACK_BASE_URL="+server.URL+"/v1",
-		"GENTLE_AI_RUNTIME_TRACE_BINARY="+strace,
-		"GENTLE_AI_RUNTIME_TRACE_LOG="+traceBase,
-		"GENTLE_AI_RUNTIME_TRACE_TARGET="+binary,
-		"HTTP_PROXY="+proxy.URL,
-		"HTTPS_PROXY="+proxy.URL,
-		"ALL_PROXY="+proxy.URL,
-		"http_proxy="+proxy.URL,
-		"https_proxy="+proxy.URL,
-		"all_proxy="+proxy.URL,
-		"NO_PROXY=127.0.0.1,localhost,::1",
-		"no_proxy=127.0.0.1,localhost,::1",
-	)
-	arguments := []string{
-		"review", "capture-result", "--agent", "codex",
-		"--repository-context", binding["repository-context"], "--expected-revision", binding["expected-revision"],
-		"--lineage", binding["lineage"], "--target", binding["target"], "--lens", binding["lens"], "--order", strconv.Itoa(order),
-	}
-	stdout, stderr, err = runOrganicCommand(t, organicBinary, harness.repo.worktree, environment, arguments...)
-	if err != nil {
-		t.Fatalf("registered Codex provider route: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
-	}
-	if responseRequests != 2 {
-		t.Fatalf("registered Codex loopback made %d root, %d model, and %d Responses requests; want one reviewer and one refuter Responses request", rootRequests, modelRequests, responseRequests)
-	}
-	denied := proxy.deniedRequests()
-	if denied == 0 {
-		t.Fatal("Codex made no externally addressed request through the denying proxy; the external-refusal path was not exercised")
-	}
-	connections, err := codexTracedConnectAddresses(traceBase)
-	if err != nil {
-		t.Fatalf("Codex egress trace is unavailable: %v", err)
-	}
-	for _, address := range connections {
-		if !address.IsLoopback() {
-			t.Fatalf("Codex bypassed egress isolation with a non-loopback connect to %s", address)
-		}
-	}
-	t.Logf("Codex egress proof: %d external attempts denied by the loopback proxy; strace observed %d Internet-socket connects, all loopback: %v", denied, len(connections), connections)
-	var terminal struct {
-		organicFinalizeResult
-		StatusContinuation *organicProviderExecute `json:"status_continuation"`
-	}
-	if err := json.Unmarshal([]byte(stdout), &terminal); err != nil {
-		t.Fatalf("decode terminal Codex provider capture: %v\n%s", err, stdout)
-	}
-	if terminal.Operation != "review/capture-result" || terminal.State != organicStateCorrectionRequired || terminal.StatusContinuation == nil {
-		t.Fatalf("registered Codex provider capture did not open committed correction: %#v", terminal)
-	}
-	if terminal.StatusContinuation.Operation != "review.status" {
-		t.Fatalf("Codex committed correction continuation operation = %q, want review.status", terminal.StatusContinuation.Operation)
-	}
-	wantTokens := map[string]bool{
-		"--lineage=" + lineage: false, "--base-ref=" + baseTree: false,
-		"--committed-only=true": false, "--agent=codex": false,
-	}
-	continuationArguments := []string{"review", "status"}
-	for _, argument := range terminal.StatusContinuation.Arguments {
-		continuationArguments = append(continuationArguments, argument.Token)
-		if _, found := wantTokens[argument.Token]; found {
-			wantTokens[argument.Token] = true
-		}
-	}
-	for token, found := range wantTokens {
-		if !found {
-			t.Fatalf("Codex committed correction continuation omitted %q: %#v", token, terminal.StatusContinuation)
-		}
-	}
-	continuationPayload := harness.gentle(continuationArguments...)
-	var correction organicProviderStatusResult
-	if err := json.Unmarshal(continuationPayload, &correction); err != nil {
-		t.Fatalf("decode returned Codex correction STATUS: %v\n%s", err, continuationPayload)
-	}
-	if correction.Authority.LineageID != lineage || correction.Authority.State != organicStateCorrectionRequired ||
-		correction.Projection.BaseTree != baseTree || correction.NextTransition == nil ||
-		correction.NextTransition.ReasonCode != "correction_plan_required" {
-		t.Fatalf("returned Codex committed correction STATUS = %#v", correction)
-	}
-}
-
-// codexTracedConnectAddresses parses one trace per child process. strace -ff
-// avoids interleaving unfinished connect calls from Codex's concurrent workers.
-// Every Internet-socket connection is returned, including failed attempts, so
-// a direct external bypass is rejected before it can be mistaken for isolation.
-func codexTracedConnectAddresses(traceBase string) ([]netip.Addr, error) {
-	paths, err := filepath.Glob(traceBase + ".*")
-	if err != nil {
-		return nil, fmt.Errorf("discover strace output: %w", err)
-	}
-	if len(paths) == 0 {
-		return nil, errors.New("strace produced no child trace files")
-	}
-	sort.Strings(paths)
-	addresses := make([]netip.Addr, 0)
-	for _, path := range paths {
-		trace, err := os.ReadFile(path)
-		if err != nil {
-			return nil, fmt.Errorf("read strace output %q: %w", path, err)
-		}
-		for _, line := range strings.Split(string(trace), "\n") {
-			address, internet, err := codexTracedConnectAddress(line)
-			if err != nil {
-				return nil, fmt.Errorf("parse strace connect %q: %w", line, err)
-			}
-			if internet {
-				addresses = append(addresses, address)
-			}
-		}
-	}
-	if len(addresses) == 0 {
-		return nil, errors.New("strace observed no Internet-socket connects")
-	}
-	return addresses, nil
-}
-
-func codexTracedConnectAddress(line string) (netip.Addr, bool, error) {
-	if !strings.Contains(line, "connect(") {
-		return netip.Addr{}, false, nil
-	}
-	prefix := ""
-	switch {
-	case strings.Contains(line, "sa_family=AF_INET,"):
-		prefix = `sin_addr=inet_addr("`
-	case strings.Contains(line, "sa_family=AF_INET6,"):
-		prefix = `sin6_addr=inet_pton(AF_INET6, "`
-	default:
-		return netip.Addr{}, false, nil
-	}
-	start := strings.Index(line, prefix)
-	if start < 0 {
-		return netip.Addr{}, false, errors.New("missing numeric address")
-	}
-	remaining := line[start+len(prefix):]
-	end := strings.IndexByte(remaining, '"')
-	if end < 0 {
-		return netip.Addr{}, false, errors.New("unterminated numeric address")
-	}
-	address, err := netip.ParseAddr(remaining[:end])
-	if err != nil {
-		return netip.Addr{}, false, err
-	}
-	return address, true, nil
-}
-
-type loopbackDenyingProxy struct {
-	*httptest.Server
-	lock     sync.Mutex
-	requests int
-}
-
-func newLoopbackDenyingProxy(t *testing.T) *loopbackDenyingProxy {
-	t.Helper()
-	proxy := &loopbackDenyingProxy{}
-	proxy.Server = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if !denyingProxyTargetIsExternal(request) {
-			forwarded := request.Clone(request.Context())
-			forwarded.RequestURI = ""
-			transport := http.DefaultTransport.(*http.Transport).Clone()
-			transport.Proxy = nil
-			defer transport.CloseIdleConnections()
-			response, err := transport.RoundTrip(forwarded)
-			if err != nil {
-				http.Error(writer, fmt.Sprintf("loopback proxy forward: %v", err), http.StatusBadGateway)
-				return
-			}
-			defer response.Body.Close()
-			for name, values := range response.Header {
-				writer.Header()[name] = append([]string{}, values...)
-			}
-			writer.WriteHeader(response.StatusCode)
-			_, _ = io.Copy(writer, response.Body)
-			return
-		}
-		proxy.lock.Lock()
-		proxy.requests++
-		proxy.lock.Unlock()
-		// The proxy is process-scoped through a command's environment. Any
-		// attempted external request receives an explicit refusal instead of a
-		// route to the host network.
-		writer.WriteHeader(http.StatusForbidden)
-	}))
-	return proxy
-}
-
-func (proxy *loopbackDenyingProxy) deniedRequests() int {
-	proxy.lock.Lock()
-	defer proxy.lock.Unlock()
-	return proxy.requests
-}
-
-// loopbackDenyingProxyEnvironment routes every proxied protocol of a child
-// process through the loopback-denying proxy while loopback stays direct, so
-// an external request is refused instead of reaching the host network.
-func loopbackDenyingProxyEnvironment(proxy *loopbackDenyingProxy) []string {
-	return []string{
-		"HTTP_PROXY=" + proxy.URL,
-		"HTTPS_PROXY=" + proxy.URL,
-		"ALL_PROXY=" + proxy.URL,
-		"http_proxy=" + proxy.URL,
-		"https_proxy=" + proxy.URL,
-		"all_proxy=" + proxy.URL,
-		"NO_PROXY=127.0.0.1,localhost,::1",
-		"no_proxy=127.0.0.1,localhost,::1",
-	}
-}
-
-func denyingProxyTargetIsExternal(request *http.Request) bool {
-	host := request.URL.Hostname()
-	if host == "" {
-		host = request.Host
-		if hostname, _, err := net.SplitHostPort(host); err == nil {
-			host = hostname
-		}
-	}
-	host = strings.Trim(host, "[]")
-	if host == "" || strings.EqualFold(host, "localhost") {
-		return false
-	}
-	address, err := netip.ParseAddr(host)
-	return err != nil || !address.IsLoopback()
-}
-
-var (
-	codexLoopbackRequestHash = regexp.MustCompile(`request_hash\\*":\\*"(sha256:[0-9a-f]{64})`)
-	codexLoopbackFindingID   = regexp.MustCompile(`finding_id\\*":\\*"([A-Za-z0-9-]+)`)
-)
-
-// codexLoopbackRefuterResponse answers a provider refuter request carried in
-// a Responses body with a result that corroborates every claim, or returns
-// nil when the body is not a refuter request.
-func codexLoopbackRefuterResponse(body []byte) []byte {
-	if !bytes.Contains(body, []byte("gentle-ai.review-provider-refuter-request/v1")) {
-		return nil
-	}
-	hash := codexLoopbackRequestHash.FindSubmatch(body)
-	if hash == nil {
-		return nil
-	}
-	seen := map[string]bool{}
-	results := []map[string]any{}
-	for _, match := range codexLoopbackFindingID.FindAllSubmatch(body, -1) {
-		id := string(match[1])
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		results = append(results, map[string]any{"finding_id": id, "outcome": "corroborated", "proof_refs": []string{"loopback reproduced the claim in the frozen candidate"}})
-	}
-	payload, err := json.Marshal(map[string]any{"refuter_request_hash": string(hash[1]), "results": results})
-	if err != nil {
-		return nil
-	}
-	return payload
-}
-
-func writeCodexResponsesLoopback(t *testing.T, writer http.ResponseWriter, response []byte) {
-	t.Helper()
-	writer.Header().Set("Content-Type", "text/event-stream")
-	completed := map[string]any{
-		"id":                 "resp_local",
-		"object":             "response",
-		"created_at":         0,
-		"status":             "completed",
-		"error":              nil,
-		"incomplete_details": nil,
-		"instructions":       nil,
-		"model":              "gpt-5.6-terra",
-		"output": []any{map[string]any{
-			"id":     "msg_local",
-			"type":   "message",
-			"status": "completed",
-			"role":   "assistant",
-			"content": []any{map[string]any{
-				"type":        "output_text",
-				"text":        string(response),
-				"annotations": []any{},
-			}},
-		}},
-		"parallel_tool_calls":  false,
-		"previous_response_id": nil,
-		"store":                false,
-		"temperature":          1,
-		"text":                 map[string]any{"format": map[string]string{"type": "text"}},
-		"tool_choice":          "auto",
-		"tools":                []any{},
-		"top_p":                1,
-		"truncation":           "disabled",
-		"usage":                nil,
-		"user":                 nil,
-		"metadata":             map[string]any{},
-	}
-	created := maps.Clone(completed)
-	created["status"] = "in_progress"
-	created["output"] = []any{}
-	for _, event := range []struct {
-		name string
-		data any
-	}{
-		{name: "response.created", data: map[string]any{"type": "response.created", "response": created}},
-		{name: "response.output_item.added", data: map[string]any{"type": "response.output_item.added", "output_index": 0, "item": map[string]any{"id": "msg_local", "type": "message", "status": "in_progress", "role": "assistant", "content": []any{}}}},
-		{name: "response.content_part.added", data: map[string]any{"type": "response.content_part.added", "item_id": "msg_local", "output_index": 0, "content_index": 0, "part": map[string]any{"type": "output_text", "text": "", "annotations": []any{}}}},
-		{name: "response.output_text.delta", data: map[string]any{"type": "response.output_text.delta", "item_id": "msg_local", "output_index": 0, "content_index": 0, "delta": string(response)}},
-		{name: "response.output_text.done", data: map[string]any{"type": "response.output_text.done", "item_id": "msg_local", "output_index": 0, "content_index": 0, "text": string(response)}},
-		{name: "response.content_part.done", data: map[string]any{"type": "response.content_part.done", "item_id": "msg_local", "output_index": 0, "content_index": 0, "part": completed["output"].([]any)[0].(map[string]any)["content"].([]any)[0]}},
-		{name: "response.output_item.done", data: map[string]any{"type": "response.output_item.done", "output_index": 0, "item": completed["output"].([]any)[0]}},
-		{name: "response.completed", data: map[string]any{"type": "response.completed", "response": completed}},
-	} {
-		encoded, err := json.Marshal(event.data)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := fmt.Fprintf(writer, "event: %s\ndata: %s\n\n", event.name, encoded); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func TestOpenCodeRuntimeIsPinnedForTheLiveProviderTransport(t *testing.T) {
-	if testing.Short() || strings.TrimSpace(os.Getenv("GENTLE_AI_OPENCODE_RUNTIME_E2E")) != "1" {
-		t.Skip("set GENTLE_AI_OPENCODE_RUNTIME_E2E=1 to verify the pinned ordinary OpenCode runtime")
-	}
-	if runtime.GOOS != "linux" {
-		t.Fatal("OpenCode egress isolation requires Linux")
-	}
-	strace, err := exec.LookPath("strace")
-	if err != nil {
-		t.Fatalf("OpenCode egress isolation unavailable: strace is required: %v", err)
-	}
-	binary, err := exec.LookPath("opencode")
-	if err != nil {
-		t.Fatal(err)
-	}
-	version, err := exec.Command(binary, "--version").Output()
-	if err != nil || strings.TrimSpace(string(version)) != pinnedOpenCodeVersion {
-		t.Fatalf("OpenCode version = %q, want %q (error %v)", strings.TrimSpace(string(version)), pinnedOpenCodeVersion, err)
-	}
-
-	host := newOrganicHarness(t)
-	target := filepath.Join(t.TempDir(), "opencode-review-target")
-	if _, err := organicGitOutput(t.Context(), host.repo.worktree, "worktree", "add", "--quiet", "-b", "opencode-runtime-target", target, "HEAD"); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = organicGitOutput(context.Background(), host.repo.worktree, "worktree", "remove", "--force", target)
-	})
-	harness := &organicHarness{t: t, repo: organicRepository{worktree: target}, home: host.home}
-	harness.writeFiles(map[string]string{"internal/provider/candidate.go": "package provider\n\nfunc Value() int { return 1 }\n"})
-	const lineage = "opencode-current-session-poison"
-	_ = organicProviderStart(t, harness, lineage, "opencode")
-	binding := organicProviderBinding(t, organicProviderStatus(t, harness, lineage, "opencode"))
-	order, err := strconv.Atoi(binding["order"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	boundTask, err := json.Marshal(map[string]any{
-		"lineage": binding["lineage"], "target": binding["target"], "lens": binding["lens"], "order": order,
-		"revision": binding["expected-revision"], "repository_context": binding["repository-context"], "subject_hash": binding["subject-hash"],
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	const poison = "OPENCODE_CURRENT_SESSION_POISON_MUST_NOT_REACH_REVIEWER"
-	const reviewerSystemMarker = "GENTLE_AI_OPENCODE_REVIEWER_SYSTEM_MARKER"
-	hostPrompt := "GENTLE_AI_REVIEW_BINDING " + string(boundTask) + "\n" + poison
-	reviewerRaw, err := json.Marshal(map[string]any{
-		"subject_hash": binding["subject-hash"], "inspection": map[string]any{"status": "completed", "paths": []string{"internal/provider/candidate.go"}},
-		"lens": binding["lens"], "findings": []any{}, "evidence": []string{"loopback inspected the frozen candidate"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var lock sync.Mutex
-	var titleAnswered, taskIssued, canonicalPromptSeen bool
-	var providerRequests int
-	var handlerFailure string
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method == http.MethodGet && request.URL.Path == "/" {
-			writer.WriteHeader(http.StatusNoContent)
-			return
-		}
-		if request.Method != http.MethodPost || request.URL.Path != "/v1/chat/completions" {
-			lock.Lock()
-			handlerFailure = fmt.Sprintf("OpenCode request = %s %s, want GET / or POST /v1/chat/completions", request.Method, request.URL.Path)
-			lock.Unlock()
-			writer.WriteHeader(http.StatusNotFound)
-			return
-		}
-		payload, err := io.ReadAll(request.Body)
-		if err != nil {
-			lock.Lock()
-			handlerFailure = fmt.Sprintf("read OpenCode request: %v", err)
-			lock.Unlock()
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-
-		reviewBinding, bound, bindingErr := organicOpenCodeReviewBindingFromProvider(payload)
-		if strings.Contains(string(payload), poison) {
-			lock.Lock()
-			handlerFailure = "OpenCode passed the poisoned host Task prompt to the reviewer"
-			lock.Unlock()
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if bytes.Contains(payload, []byte(reviewerSystemMarker)) {
-			lock.Lock()
-			handlerFailure = "OpenCode passed the configured reviewer system prompt to the provider"
-			lock.Unlock()
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if bindingErr != nil {
-			lock.Lock()
-			handlerFailure = fmt.Sprintf("OpenCode reviewer binding is invalid: %v", bindingErr)
-			lock.Unlock()
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if bound {
-			if err := reviewBinding.matches(binding); err != nil {
-				lock.Lock()
-				handlerFailure = fmt.Sprintf("OpenCode reviewer binding does not match the Go collect input: %v", err)
-				lock.Unlock()
-				writer.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			if !strings.Contains(reviewBinding.message, "GENTLE_AI_REVIEW_CONTEXT_END") {
-				lock.Lock()
-				handlerFailure = "OpenCode reviewer request omitted the Go-materialized canonical prompt"
-				lock.Unlock()
-				writer.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			lock.Lock()
-			canonicalPromptSeen = true
-			providerRequests++
-			lock.Unlock()
-			writeOpenCodeChatText(writer, string(reviewerRaw))
-			return
-		}
-
-		lock.Lock()
-		defer lock.Unlock()
-		if !titleAnswered {
-			titleAnswered = true
-			writeOpenCodeChatText(writer, "review transport")
-			return
-		}
-		if !taskIssued {
-			taskIssued = true
-			writeOpenCodeChatTask(writer, map[string]string{
-				"description": "run the Go-bound reviewer", "subagent_type": "review-reliability", "prompt": hostPrompt,
-			})
-			return
-		}
-		if !canonicalPromptSeen {
-			handlerFailure = "OpenCode reviewer request omitted its Go-materialized binding"
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		writeOpenCodeChatText(writer, "review task complete")
-	}))
-	defer server.Close()
-	proxy := newLoopbackDenyingProxy(t)
-	defer proxy.Close()
-	proxyURL, err := url.Parse(proxy.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	probe := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}}
-	response, err := probe.Get("http://opencode-egress-proof.invalid/")
-	if err != nil {
-		t.Fatalf("loopback denying proxy probe: %v", err)
-	}
-	if response.StatusCode != http.StatusForbidden {
-		_ = response.Body.Close()
-		t.Fatalf("loopback denying proxy probe status = %d, want %d", response.StatusCode, http.StatusForbidden)
-	}
-	_ = response.Body.Close()
-	if proxy.deniedRequests() != 1 {
-		t.Fatal("loopback denying proxy did not refuse the external egress probe")
-	}
-
-	pluginSource, err := assets.Read("opencode/plugins/opencode-review-transport.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	configDirectory := t.TempDir()
-	pluginDirectory := filepath.Join(configDirectory, "plugins")
-	if err := os.MkdirAll(pluginDirectory, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(pluginDirectory, "opencode-review-transport.ts"), []byte(pluginSource), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	config, err := json.Marshal(map[string]any{
-		"autoupdate":  false,
-		"share":       "disabled",
-		"snapshot":    false,
-		"model":       "loopback/loopback",
-		"small_model": "loopback/loopback",
-		"provider": map[string]any{"loopback": map[string]any{
-			"npm": "@ai-sdk/openai-compatible", "name": "Gentle AI loopback",
-			"options": map[string]any{"baseURL": server.URL + "/v1", "apiKey": "loopback-key"},
-			"models":  map[string]any{"loopback": map[string]any{"name": "Loopback", "limit": map[string]int{"context": 32000, "output": 2048}}},
-		}},
-		"agent": map[string]any{"review-reliability": map[string]any{
-			"mode": "subagent", "hidden": true, "description": "test reviewer", "prompt": reviewerSystemMarker,
-			"tools": map[string]bool{"read": false, "write": false, "edit": false, "bash": false, "task": false},
-		}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	context, cancel := context.WithTimeout(t.Context(), organicAgentTimeout)
-	defer cancel()
-	traceBase := filepath.Join(t.TempDir(), "opencode-connect")
-	command := openCodeTraceCommand(context, strace, binary, traceBase, "run", "--format", "json", "--dir", host.repo.worktree, "--model", "loopback/loopback", "start the Go-bound reviewer task")
-	command.Dir = host.repo.worktree
-	command.Env = append(harness.environment(),
-		"OPENCODE_CONFIG_DIR="+configDirectory,
-		"OPENCODE_CONFIG_CONTENT="+string(config),
-		"PATH="+filepath.Dir(binary)+string(os.PathListSeparator)+filepath.Dir(organicBinary)+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"HTTP_PROXY="+proxy.URL,
-		"HTTPS_PROXY="+proxy.URL,
-		"ALL_PROXY="+proxy.URL,
-		"http_proxy="+proxy.URL,
-		"https_proxy="+proxy.URL,
-		"all_proxy="+proxy.URL,
-		"NO_PROXY=127.0.0.1,localhost,::1",
-		"no_proxy=127.0.0.1,localhost,::1",
-	)
-	output, runErr := command.CombinedOutput()
-	lock.Lock()
-	failed, issued, seen, calls := handlerFailure, taskIssued, canonicalPromptSeen, providerRequests
-	lock.Unlock()
-	if failed != "" {
-		t.Fatalf("ordinary OpenCode provider session: %v\n%s\n%s", runErr, failed, output)
-	}
-	if runErr != nil {
-		t.Fatalf("ordinary OpenCode provider session: %v\n%s", runErr, output)
-	}
-	if !issued || !seen || calls == 0 {
-		t.Fatalf("ordinary OpenCode transport task=%t canonical=%t provider_requests=%d\n%s", issued, seen, calls, output)
-	}
-	connections, err := codexTracedConnectAddresses(traceBase)
-	if err != nil {
-		t.Fatalf("OpenCode egress trace is unavailable: %v", err)
-	}
-	for _, address := range connections {
-		if !address.IsLoopback() {
-			t.Fatalf("OpenCode bypassed egress isolation with a non-loopback connect to %s", address)
-		}
-	}
-	t.Logf("OpenCode egress proof: %d external attempts denied by the loopback proxy; strace observed %d Internet-socket connects, all loopback: %v", proxy.deniedRequests(), len(connections), connections)
-	acknowledgement := organicApprovedAcknowledgementStatus(t, harness, lineage)
-	harness.assertReviewAcknowledgedAndBurned(lineage, organicFinalizeResult{
-		LineageID: lineage, State: organicStateApproved, Acknowledgement: acknowledgement,
-	})
-	if status := organicProviderStatus(t, host, lineage, "opencode"); status.Authority.LineageID != "" {
-		t.Fatalf("A-hosted OpenCode transport retained B authority: %#v", status.Authority)
-	}
-}
-
-// TestOpenCodeRuntimeRunsFourBoundReviewersConcurrently exercises the real
-// OpenCode scheduler through the current Go-owned transport. The one driver
-// response emits every fresh high-risk collect input as a foreground task, and
-// the reviewer requests wait at a barrier. A sequential scheduler cannot reach
-// the barrier, and completion order is intentionally decoupled from Go admission
-// and election.
-func TestOpenCodeRuntimeRunsFourBoundReviewersConcurrently(t *testing.T) {
-	if testing.Short() || strings.TrimSpace(os.Getenv("GENTLE_AI_OPENCODE_RUNTIME_E2E")) != "1" {
-		t.Skip("set GENTLE_AI_OPENCODE_RUNTIME_E2E=1 to verify grouped foreground OpenCode 4R scheduling")
-	}
-	binary, err := exec.LookPath("opencode")
-	if err != nil {
-		t.Fatal(err)
-	}
-	version, err := exec.Command(binary, "--version").Output()
-	if err != nil || strings.TrimSpace(string(version)) != pinnedOpenCodeVersion {
-		t.Fatalf("OpenCode version = %q, want %q (error %v)", strings.TrimSpace(string(version)), pinnedOpenCodeVersion, err)
-	}
-
-	harness := newOrganicHarness(t)
-	harness.writeFiles(map[string]string{"internal/auth/session.go": "package auth\n\nfunc Session() bool { return true }\n"})
-	const lineage = "opencode-four-r-foreground-group"
-	initial := organicProviderStatus(t, harness, lineage, "opencode")
-	if initial.NextTransition == nil || initial.NextTransition.Execute == nil {
-		t.Fatalf("OpenCode 4R START transition = %#v", initial.NextTransition)
-	}
-	start := initial.NextTransition.Execute
-	stdout, stderr, err := harness.gentleAllowFailure(
-		"review", "start", "--cwd", harness.repo.worktree,
-		"--contract", "gentle-ai.review-integration/v2", "--target", start.argument("target"), "--projection", start.argument("projection"),
-		"--lineage", lineage, "--agent", "opencode", "--consent", "granted",
-	)
-	if err != nil {
-		t.Fatalf("OpenCode 4R START: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
-	}
-	var started organicStartResult
-	if err := json.Unmarshal([]byte(stdout), &started); err != nil {
-		t.Fatalf("decode OpenCode 4R START: %v\n%s", err, stdout)
-	}
-	wantLenses := []string{"review-risk", "review-resilience", "review-readability", "review-reliability"}
-	if started.RiskLevel != organicRiskHigh || len(started.SelectedLenses) != len(wantLenses) {
-		t.Fatalf("OpenCode 4R selection = risk %q lenses %v, want high %v", started.RiskLevel, started.SelectedLenses, wantLenses)
-	}
-	for index, lens := range wantLenses {
-		if started.SelectedLenses[index] != lens {
-			t.Fatalf("OpenCode 4R selected lens[%d] = %q, want %q", index, started.SelectedLenses[index], lens)
-		}
-	}
-	bindings := organicProviderBindings(t, organicProviderStatus(t, harness, lineage, "opencode"))
-	if len(bindings) != len(wantLenses) {
-		t.Fatalf("OpenCode 4R collect bindings = %d, want %d", len(bindings), len(wantLenses))
-	}
-
-	taskArguments := make([]map[string]string, 0, len(bindings))
-	results := make(map[string]string, len(bindings))
-	expectedBindings := make(map[string]map[string]string, len(bindings))
-	for index, binding := range bindings {
-		if binding["lens"] != wantLenses[index] || binding["order"] != strconv.Itoa(index) {
-			t.Fatalf("OpenCode 4R binding[%d] = %#v, want %s at order %d", index, binding, wantLenses[index], index)
-		}
-		order, err := strconv.Atoi(binding["order"])
-		if err != nil {
-			t.Fatal(err)
-		}
-		payload, err := json.Marshal(map[string]any{
-			"lineage": binding["lineage"], "target": binding["target"], "lens": binding["lens"], "order": order,
-			"revision": binding["expected-revision"], "repository_context": binding["repository-context"], "subject_hash": binding["subject-hash"],
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		result, err := json.Marshal(map[string]any{
-			"subject_hash": binding["subject-hash"], "inspection": map[string]any{"status": "completed", "paths": []string{"internal/auth/session.go"}},
-			"lens": binding["lens"], "findings": []any{}, "evidence": []string{"loopback inspected the frozen candidate"},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		taskArguments = append(taskArguments, map[string]string{
-			"description": "run the Go-bound reviewer", "subagent_type": binding["lens"],
-			"prompt": "GENTLE_AI_REVIEW_BINDING " + string(payload),
-		})
-		results[binding["lens"]] = string(result)
-		expectedBindings[binding["lens"]] = binding
-	}
-
-	var lock sync.Mutex
-	arrivals := make(map[string]int, len(wantLenses))
-	releases := make(map[string]chan struct{}, len(wantLenses))
-	for _, lens := range wantLenses {
-		releases[lens] = make(chan struct{})
-	}
-	allArrived := make(chan struct{})
-	arrived, inFlight, maxInFlight, settled := 0, 0, 0, 0
-	var titleAnswered, tasksIssued bool
-	var handlerFailure string
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method == http.MethodGet && request.URL.Path == "/" {
-			writer.WriteHeader(http.StatusNoContent)
-			return
-		}
-		if request.Method != http.MethodPost || request.URL.Path != "/v1/chat/completions" {
-			lock.Lock()
-			handlerFailure = fmt.Sprintf("OpenCode request = %s %s, want GET / or POST /v1/chat/completions", request.Method, request.URL.Path)
-			lock.Unlock()
-			writer.WriteHeader(http.StatusNotFound)
-			return
-		}
-		payload, err := io.ReadAll(request.Body)
-		if err != nil {
-			lock.Lock()
-			handlerFailure = fmt.Sprintf("read OpenCode 4R request: %v", err)
-			lock.Unlock()
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		reviewBinding, bound, bindingErr := organicOpenCodeReviewBindingFromProvider(payload)
-		if bytes.Contains(payload, []byte("GENTLE_AI_OPENCODE_FOUR_R_REVIEWER")) {
-			lock.Lock()
-			handlerFailure = "OpenCode passed the configured 4R reviewer system prompt to the provider"
-			lock.Unlock()
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if bindingErr != nil {
-			lock.Lock()
-			handlerFailure = fmt.Sprintf("OpenCode 4R reviewer binding is invalid: %v", bindingErr)
-			lock.Unlock()
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if bound {
-			expected, ok := expectedBindings[reviewBinding.lens]
-			if !ok {
-				lock.Lock()
-				handlerFailure = fmt.Sprintf("OpenCode 4R reviewer binding has an unknown lens %q", reviewBinding.lens)
-				lock.Unlock()
-				writer.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			if err := reviewBinding.matches(expected); err != nil {
-				lock.Lock()
-				handlerFailure = fmt.Sprintf("OpenCode 4R reviewer binding does not match the Go collect input: %v", err)
-				lock.Unlock()
-				writer.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			lens := reviewBinding.lens
-			lock.Lock()
-			arrivals[lens]++
-			arrived++
-			inFlight++
-			if inFlight > maxInFlight {
-				maxInFlight = inFlight
-			}
-			if arrived == len(wantLenses) {
-				close(allArrived)
-			}
-			wait := releases[lens]
-			lock.Unlock()
-			select {
-			case <-wait:
-			case <-request.Context().Done():
-				writer.WriteHeader(http.StatusGatewayTimeout)
-				return
-			}
-			lock.Lock()
-			inFlight--
-			settled++
-			lock.Unlock()
-			writeOpenCodeChatText(writer, results[lens])
-			return
-		}
-
-		lock.Lock()
-		defer lock.Unlock()
-		if !titleAnswered {
-			titleAnswered = true
-			writeOpenCodeChatText(writer, "review transport")
-			return
-		}
-		if !tasksIssued {
-			for _, arguments := range taskArguments {
-				if _, hasBackground := arguments["background"]; hasBackground {
-					handlerFailure = "OpenCode 4R task unexpectedly sets background"
-					writer.WriteHeader(http.StatusBadRequest)
-					return
-				}
-			}
-			tasksIssued = true
-			writeOpenCodeChatTasks(writer, taskArguments)
-			return
-		}
-		if settled != len(wantLenses) || inFlight != 0 {
-			handlerFailure = "OpenCode sent an unbound request before the foreground reviewer group settled; a reviewer binding is missing"
-			writer.WriteHeader(http.StatusConflict)
-			return
-		}
-		writeOpenCodeChatText(writer, "review task group complete")
-	}))
-	defer server.Close()
-	proxy := newLoopbackDenyingProxy(t)
-	defer proxy.Close()
-
-	configDirectory := t.TempDir()
-	pluginDirectory := filepath.Join(configDirectory, "plugins")
-	if err := os.MkdirAll(pluginDirectory, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	pluginSource, err := assets.Read("opencode/plugins/opencode-review-transport.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(pluginDirectory, "opencode-review-transport.ts"), []byte(pluginSource), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	reviewers := make(map[string]any, len(wantLenses))
-	for _, lens := range wantLenses {
-		reviewers[lens] = map[string]any{
-			"mode": "subagent", "hidden": true, "description": "test reviewer", "prompt": "GENTLE_AI_OPENCODE_FOUR_R_REVIEWER " + lens,
-			"tools": map[string]bool{"read": false, "write": false, "edit": false, "bash": false, "task": false},
-		}
-	}
-	config, err := json.Marshal(map[string]any{
-		"autoupdate": false, "share": "disabled", "snapshot": false, "model": "loopback/loopback", "small_model": "loopback/loopback",
-		"provider": map[string]any{"loopback": map[string]any{
-			"npm": "@ai-sdk/openai-compatible", "name": "Gentle AI 4R loopback",
-			"options": map[string]any{"baseURL": server.URL + "/v1", "apiKey": "loopback-key"},
-			"models":  map[string]any{"loopback": map[string]any{"name": "Loopback", "limit": map[string]int{"context": 32000, "output": 2048}}},
-		}},
-		"agent": reviewers,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), organicAgentTimeout)
-	defer cancel()
-	command := organicCommandContext(ctx, binary, "run", "--format", "json", "--dir", harness.repo.worktree, "--model", "loopback/loopback", "start the grouped Go-bound reviewer tasks")
-	command.Dir = harness.repo.worktree
-	command.Env = append(harness.environment(),
-		"OPENCODE_CONFIG_DIR="+configDirectory,
-		"OPENCODE_CONFIG_CONTENT="+string(config),
-		"PATH="+filepath.Dir(organicBinary)+string(os.PathListSeparator)+os.Getenv("PATH"),
-		// OpenCode startup bootstraps @opencode-ai/plugin into every config
-		// directory through npm Arborist and refreshes models.dev before it
-		// issues the first model request. Against the fresh HOME, that egress can
-		// outlast the barrier, so the loopback proxy refuses it and the models.dev
-		// refresh is switched off. The transport plugin's import of
-		// @opencode-ai/plugin is type-only, so the refused install costs nothing.
-		"OPENCODE_DISABLE_MODELS_FETCH=1",
-	)
-	command.Env = append(command.Env, loopbackDenyingProxyEnvironment(proxy)...)
-	type runResult struct {
-		output []byte
-		err    error
-	}
-	run := make(chan runResult, 1)
-	go func() {
-		output, err := command.CombinedOutput()
-		run <- runResult{output: output, err: err}
-	}()
-
-	// barrierState reads the reviewer-group counters under the lock so every
-	// failure before the barrier carries the same diagnostics.
-	barrierState := func() string {
-		lock.Lock()
-		defer lock.Unlock()
-		return fmt.Sprintf("tasksIssued=%t arrived=%d/%d arrivals=%v maxInFlight=%d settled=%d handlerFailure=%q deniedEgress=%d",
-			tasksIssued, arrived, len(wantLenses), arrivals, maxInFlight, settled, handlerFailure, proxy.deniedRequests())
-	}
-	select {
-	case <-allArrived:
-	case result := <-run:
-		t.Fatalf("OpenCode ended before every foreground reviewer reached the barrier: %v\n%s\n%s", result.err, barrierState(), result.output)
-	case <-time.After(30 * time.Second):
-		// Zero arrivals at the deadline say only that the session had not
-		// reached the provider yet; they do not show 4R scheduling serialized.
-		// Cancel the subprocess so its output can be collected with the state.
-		cancel()
-		result := <-run
-		t.Fatalf("OpenCode did not reach the four-reviewer barrier within 30s; the stall may sit anywhere before it (startup, plugin bootstrap, transport, or scheduling): process=%v\n%s\n%s", result.err, barrierState(), result.output)
-	}
-	lock.Lock()
-	if maxInFlight != len(wantLenses) {
-		lock.Unlock()
-		t.Fatalf("maximum simultaneous OpenCode 4R reviewer requests = %d, want %d; arrivals=%v", maxInFlight, len(wantLenses), arrivals)
-	}
-	for _, lens := range wantLenses {
-		if arrivals[lens] != 1 {
-			lock.Unlock()
-			t.Fatalf("OpenCode 4R arrivals for %s = %d, want exactly one; arrivals=%v", lens, arrivals[lens], arrivals)
-		}
-	}
-	for _, lens := range wantLenses {
-		close(releases[lens])
-	}
-	lock.Unlock()
-
-	result := <-run
-	lock.Lock()
-	failed, issued, completed := handlerFailure, tasksIssued, settled
-	lock.Unlock()
-	if failed != "" || result.err != nil {
-		t.Fatalf("grouped OpenCode 4R runtime failure=%q err=%v\n%s", failed, result.err, result.output)
-	}
-	if !issued || completed != len(wantLenses) {
-		t.Fatalf("grouped OpenCode 4R task state issued=%t completed=%d, want true/%d\n%s", issued, completed, len(wantLenses), result.output)
-	}
-	acknowledgement := organicApprovedAcknowledgementStatus(t, harness, lineage)
-	harness.assertReviewAcknowledgedAndBurned(lineage, organicFinalizeResult{
-		LineageID: lineage, State: organicStateApproved, Acknowledgement: acknowledgement,
-	})
-}
-
-func writeOpenCodeChatTask(writer http.ResponseWriter, arguments map[string]string) {
-	encodedArguments, _ := json.Marshal(arguments)
-	writeOpenCodeChatChunk(writer, map[string]any{
-		"role": "assistant", "tool_calls": []map[string]any{{
-			"index": 0, "id": "call_review", "type": "function", "function": map[string]string{"name": "task", "arguments": ""},
-		}},
-	}, nil)
-	writeOpenCodeChatChunk(writer, map[string]any{"tool_calls": []map[string]any{{
-		"index": 0, "function": map[string]string{"arguments": string(encodedArguments)},
-	}}}, nil)
-	writeOpenCodeChatChunk(writer, map[string]any{}, "tool_calls")
-	_, _ = fmt.Fprint(writer, "data: [DONE]\n\n")
-}
-
-func writeOpenCodeChatTasks(writer http.ResponseWriter, arguments []map[string]string) {
-	toolCalls := make([]map[string]any, 0, len(arguments))
-	argumentDeltas := make([]map[string]any, 0, len(arguments))
-	for index, argument := range arguments {
-		encoded, _ := json.Marshal(argument)
-		toolCalls = append(toolCalls, map[string]any{
-			"index": index, "id": fmt.Sprintf("call_review_%d", index), "type": "function", "function": map[string]string{"name": "task", "arguments": ""},
-		})
-		argumentDeltas = append(argumentDeltas, map[string]any{
-			"index": index, "function": map[string]string{"arguments": string(encoded)},
-		})
-	}
-	writeOpenCodeChatChunk(writer, map[string]any{"role": "assistant", "tool_calls": toolCalls}, nil)
-	writeOpenCodeChatChunk(writer, map[string]any{"tool_calls": argumentDeltas}, nil)
-	writeOpenCodeChatChunk(writer, map[string]any{}, "tool_calls")
-	_, _ = fmt.Fprint(writer, "data: [DONE]\n\n")
-}
-
-func writeOpenCodeChatText(writer http.ResponseWriter, text string) {
-	writeOpenCodeChatChunk(writer, map[string]any{"role": "assistant", "content": text}, nil)
-	writeOpenCodeChatChunk(writer, map[string]any{}, "stop")
-	_, _ = fmt.Fprint(writer, "data: [DONE]\n\n")
-}
-
-func writeOpenCodeChatChunk(writer http.ResponseWriter, delta map[string]any, finishReason any) {
-	writer.Header().Set("Content-Type", "text/event-stream")
-	encoded, _ := json.Marshal(map[string]any{
-		"id": "chatcmpl-loopback", "object": "chat.completion.chunk", "created": 0, "model": "loopback",
-		"choices": []map[string]any{{"index": 0, "delta": delta, "finish_reason": finishReason}},
-	})
-	_, _ = fmt.Fprintf(writer, "data: %s\n\n", encoded)
-}
-
-const organicReviewBindingPrefix = "GENTLE_AI_REVIEW_BINDING "
-
-type organicOpenCodeReviewBinding struct {
-	lineage           string
-	target            string
-	lens              string
-	order             int
-	revision          string
-	repositoryContext string
-	subjectHash       string
-	message           string
-}
-
-// organicOpenCodeReviewBindingFromProvider reads only OpenAI message content
-// strings. It deliberately does not inspect arbitrary serialized request bytes:
-// ambient system text can mention every lens without identifying the child that
-// OpenCode actually started.
-func organicOpenCodeReviewBindingFromProvider(payload []byte) (organicOpenCodeReviewBinding, bool, error) {
-	var request struct {
-		Messages []struct {
-			Content json.RawMessage `json:"content"`
-		} `json:"messages"`
-	}
-	if err := json.Unmarshal(payload, &request); err != nil {
-		return organicOpenCodeReviewBinding{}, false, fmt.Errorf("decode OpenCode provider request: %w", err)
-	}
-	bindings := make([]organicOpenCodeReviewBinding, 0, 1)
-	for _, providerMessage := range request.Messages {
-		var message string
-		if err := json.Unmarshal(providerMessage.Content, &message); err != nil {
-			continue
-		}
-		for _, line := range strings.Split(message, "\n") {
-			if !strings.HasPrefix(line, organicReviewBindingPrefix) {
-				continue
-			}
-			var decoded struct {
-				Lineage           string `json:"lineage"`
-				Target            string `json:"target"`
-				Lens              string `json:"lens"`
-				Order             int    `json:"order"`
-				Revision          string `json:"revision"`
-				RepositoryContext string `json:"repository_context"`
-				SubjectHash       string `json:"subject_hash"`
-			}
-			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, organicReviewBindingPrefix)), &decoded); err != nil {
-				return organicOpenCodeReviewBinding{}, false, fmt.Errorf("decode Go-materialized review binding: %w", err)
-			}
-			binding := organicOpenCodeReviewBinding{
-				lineage: decoded.Lineage, target: decoded.Target, lens: decoded.Lens, order: decoded.Order,
-				revision: decoded.Revision, repositoryContext: decoded.RepositoryContext, subjectHash: decoded.SubjectHash, message: message,
-			}
-			if binding.lens == "" || binding.order < 0 || binding.subjectHash == "" {
-				return organicOpenCodeReviewBinding{}, false, errors.New("Go-materialized review binding omits a valid lens, order, or subject hash")
-			}
-			bindings = append(bindings, binding)
-		}
-	}
-	switch len(bindings) {
-	case 0:
-		return organicOpenCodeReviewBinding{}, false, nil
-	case 1:
-		return bindings[0], true, nil
-	default:
-		return organicOpenCodeReviewBinding{}, false, fmt.Errorf("provider request contains %d Go-materialized review bindings", len(bindings))
-	}
-}
-
-func (binding organicOpenCodeReviewBinding) matches(expected map[string]string) error {
-	for _, field := range []struct {
-		name string
-		got  string
-		want string
-	}{
-		{name: "lineage", got: binding.lineage, want: expected["lineage"]},
-		{name: "target", got: binding.target, want: expected["target"]},
-		{name: "lens", got: binding.lens, want: expected["lens"]},
-		{name: "order", got: strconv.Itoa(binding.order), want: expected["order"]},
-		{name: "revision", got: binding.revision, want: expected["expected-revision"]},
-		{name: "repository_context", got: binding.repositoryContext, want: expected["repository-context"]},
-		{name: "subject_hash", got: binding.subjectHash, want: expected["subject-hash"]},
-	} {
-		if field.got != field.want {
-			return fmt.Errorf("%s = %q, want %q", field.name, field.got, field.want)
-		}
-	}
-	return nil
-}
-
-func TestOrganicOpenCodeReviewBindingFromProvider(t *testing.T) {
-	const ambient = "review-risk review-resilience review-readability review-reliability"
-	binding := map[string]any{
-		"lineage": "lineage", "target": "target", "lens": "review-reliability", "order": 3,
-		"revision": "revision", "repository_context": "context", "subject_hash": "subject",
-	}
-	encoded, err := json.Marshal(binding)
-	if err != nil {
-		t.Fatal(err)
-	}
-	payload := func(messages ...string) []byte {
-		t.Helper()
-		request, err := json.Marshal(map[string]any{"messages": func() []map[string]string {
-			values := make([]map[string]string, 0, len(messages))
-			for _, message := range messages {
-				values = append(values, map[string]string{"content": message})
-			}
-			return values
-		}()})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return request
-	}
-	for _, test := range []struct {
-		name      string
-		messages  []string
-		wantFound bool
-		wantError string
-	}{
-		{name: "ambient lenses are not a binding", messages: []string{ambient}},
-		{name: "one Go materialized binding", messages: []string{ambient, organicReviewBindingPrefix + string(encoded)}, wantFound: true},
-		{name: "ambiguous bindings", messages: []string{organicReviewBindingPrefix + string(encoded), organicReviewBindingPrefix + string(encoded)}, wantError: "contains 2"},
-		{name: "malformed binding", messages: []string{organicReviewBindingPrefix + "not-json"}, wantError: "decode Go-materialized review binding"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			got, found, err := organicOpenCodeReviewBindingFromProvider(payload(test.messages...))
-			if test.wantError != "" {
-				if err == nil || !strings.Contains(err.Error(), test.wantError) {
-					t.Fatalf("binding error = %v, want %q", err, test.wantError)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if found != test.wantFound {
-				t.Fatalf("binding found = %t, want %t", found, test.wantFound)
-			}
-			if found && (got.lens != "review-reliability" || got.order != 3 || got.subjectHash != "subject") {
-				t.Fatalf("binding = %#v, want the exact Go materialized lens, order, and subject", got)
-			}
-		})
-	}
-}
-
 func TestNativeProviderCaptureResultCLIUsesCompiledAdapters(t *testing.T) {
 	for _, test := range []struct {
 		name   string
@@ -1523,7 +317,6 @@ func TestNativeProviderCaptureResultCLIUsesCompiledAdapters(t *testing.T) {
 		binary string
 	}{
 		{name: "Claude", agent: "claude-code", binary: "claude"},
-		{name: "Codex", agent: "codex", binary: "codex"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			harness := newOrganicHarness(t)
@@ -1559,7 +352,7 @@ func TestNativeProviderCaptureResultCLIUsesCompiledAdapters(t *testing.T) {
 }
 
 func TestNativeProviderCaptureFailureReoffersTheSameBinding(t *testing.T) {
-	for _, test := range []struct{ agent, binary string }{{"claude-code", "claude"}, {"codex", "codex"}} {
+	for _, test := range []struct{ agent, binary string }{{"claude-code", "claude"}} {
 		t.Run(test.agent, func(t *testing.T) {
 			harness := newOrganicHarness(t)
 			harness.writeFiles(map[string]string{"internal/provider/failure.go": "package provider\n\nfunc Failure() int { return 1 }\n"})
@@ -1708,7 +501,6 @@ func TestOrganicProviderCaptureFakeWindowsDispatch(t *testing.T) {
 	}{
 		{name: "Unix Claude", goos: "linux", binary: "claude", wantExecutable: "claude", wantPathPrefix: "PATH=/fake-bin:"},
 		{name: "Windows Claude", goos: "windows", binary: "claude", wantExecutable: "claude.exe", wantPathPrefix: "PATH=/fake-bin;", wantPathExt: "PATHEXT=.EXE"},
-		{name: "Windows Codex", goos: "windows", binary: "codex", wantExecutable: "codex.exe", wantPathPrefix: "PATH=/fake-bin;", wantPathExt: "PATHEXT=.EXE"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := organicProviderCaptureFakeExecutableName(test.binary, test.goos); got != test.wantExecutable {
@@ -1834,10 +626,6 @@ func (fake organicProviderCaptureFake) assertInvoked(t *testing.T) {
 		if invocation.OutputLastMessage != "" {
 			t.Fatalf("Claude fake received --output-last-message=%q", invocation.OutputLastMessage)
 		}
-	case "codex":
-		if invocation.OutputLastMessage == "" {
-			t.Fatalf("Codex fake did not receive --output-last-message: %q", invocation.Arguments)
-		}
 	default:
 		t.Fatalf("unsupported provider capture fake agent %q", fake.agent)
 	}
@@ -1875,11 +663,6 @@ func runOrganicProviderCaptureFake(agent string) int {
 	switch agent {
 	case "claude-code":
 		_, err = fmt.Fprint(os.Stdout, invocation.Payload)
-	case "codex":
-		if invocation.OutputLastMessage == "" {
-			return 1
-		}
-		err = os.WriteFile(invocation.OutputLastMessage, []byte(invocation.Payload), 0o600)
 	default:
 		return 1
 	}
@@ -1891,9 +674,8 @@ func runOrganicProviderCaptureFake(agent string) int {
 
 // organicRoutingGuidanceRequiredFragments pins the ODD routes, applicable
 // test-first policy, and independent review guidance every configured agent
-// must receive, shared between this file's Cursor
-// case and organic_runtime_real_agent_detection_test.go's Claude Code /
-// OpenCode cases (see that file for why they're split).
+// must receive, shared with organic_runtime_real_agent_detection_test.go's
+// Claude Code case (see that file for why it is split).
 var organicRoutingGuidanceRequiredFragments = []string{
 	"Organic Driven Development",
 	"Direct inline",
@@ -1905,68 +687,11 @@ var organicRoutingGuidanceRequiredFragments = []string{
 }
 
 // organicRoutingGuidanceRDDFragments pins the receipt-driven development
-// switch. Only RDD-capable runtimes (Claude Code, Codex, OpenCode) receive
+// switch. Only RDD-capable runtimes (Claude Code) receive
 // it; every other runtime is ODD-only and must not.
 var organicRoutingGuidanceRDDFragments = []string{
 	"gentle-ai review mode enable|disable|status",
 	"disabled/unmanaged",
-}
-
-// TestOrganicConfiguredAgentReceivesRoutingGuidanceCursor proves the
-// markdown-rules delivery strategy for Cursor. Cursor's Detect is
-// config-dir-only (~/.cursor, no PATH lookup — see
-// internal/agents/cursor/adapter.go), so this case needs no real agent
-// binary and runs unconditionally in the ordinary unit sweep.
-//
-// Claude Code and OpenCode's equivalent cases used to live in this same
-// table-driven test, but their detection follows the inherited PATH to a
-// real installed binary — install refuses instead of installing a missing
-// runtime now (agentInstallStep in internal/cli/run.go) — so running them
-// here depended on those binaries happening to be on the machine running
-// `go test ./...`, which is true on developer machines but not on every CI
-// runner. They now live in
-// organic_runtime_real_agent_detection_test.go, gated behind the
-// real_agent_e2e build tag so they run only in the organic-runtime-e2e CI
-// job, which installs both runtimes first.
-func TestOrganicConfiguredAgentReceivesRoutingGuidanceCursor(t *testing.T) {
-	t.Parallel()
-	workspace := t.TempDir()
-	home := t.TempDir()
-	if _, err := organicGitOutput(context.Background(), workspace, "init", "--quiet", "--initial-branch=main", "."); err != nil {
-		t.Fatal(err)
-	}
-	// Cursor's Detect looks for ~/.cursor, which this fake isolated HOME
-	// never has. Simulate Cursor as already installed so gentle-ai does not
-	// correctly refuse an undetected agent here — this test targets
-	// routing-guidance delivery, not agent install behavior.
-	if err := os.MkdirAll(filepath.Join(home, ".cursor"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	const path = ".cursor/rules/gentle-ai.mdc"
-	output, stderr, err := runOrganicCommand(
-		t, organicBinary, workspace, organicEnvironment(home),
-		"install", "--agent", "cursor", "--scope", "workspace", "--components", "permissions",
-	)
-	if err != nil {
-		t.Fatalf("install cursor: %v\nstdout:\n%s\nstderr:\n%s", err, output, stderr)
-	}
-	rendered, readErr := os.ReadFile(filepath.Join(workspace, filepath.FromSlash(path)))
-	if readErr != nil {
-		t.Fatalf("configured agent cursor received no routing guidance at %s: %v", path, readErr)
-	}
-	for _, fragment := range organicRoutingGuidanceRequiredFragments {
-		if !bytes.Contains(rendered, []byte(fragment)) {
-			t.Fatalf("routing guidance for cursor omits %q:\n%s", fragment, rendered)
-		}
-	}
-	for _, fragment := range organicRoutingGuidanceRDDFragments {
-		if bytes.Contains(rendered, []byte(fragment)) {
-			t.Fatalf("ODD-only runtime cursor received RDD guidance %q:\n%s", fragment, rendered)
-		}
-	}
-	if bytes.Contains(rendered, []byte("SDD")) {
-		t.Fatalf("routing guidance for cursor still names retired SDD:\n%s", rendered)
-	}
 }
 
 // TestOrganicReviewTierIsSelectedByEvidenceNotSize pins the proportional tier.
@@ -2224,58 +949,6 @@ func TestOrganicBoundedCorrectionAllowsExactlyOne(t *testing.T) {
 // TestOrganicRuntimeCurrentReviewHardening consolidates the remaining current
 // lifecycle hardening journeys on the v2 negotiated STATUS and last-event routes.
 func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
-	installPolicyTestOpenCodeVersion(t)
-	t.Run("issue-1699-capture-admission", func(t *testing.T) {
-		for _, test := range []struct {
-			name string
-			id   string
-		}{
-			{name: "whitespace-wrapped-id", id: " \tR3-001\n "},
-			{name: "omitted-id"},
-		} {
-			t.Run(test.name, func(t *testing.T) {
-				harness := newOrganicHarness(t)
-				const path = "internal/feature/candidate.go"
-				lineage := "organic-current-capture-admission-" + test.name
-				harness.writeFiles(map[string]string{path: organicLimitSource("broken")})
-				started := organicProviderStart(t, harness, lineage, "opencode")
-				if len(started.SelectedLenses) != 1 || started.SelectedLenses[0] != "review-reliability" {
-					t.Fatalf("capture admission selected lenses = %v, want [review-reliability]", started.SelectedLenses)
-				}
-
-				_, stderr, err := harness.captureReviewerResult(lineage, started, 0, organicReviewerResult{
-					Lens: started.SelectedLenses[0],
-					Findings: []organicFinding{{
-						ID:                test.id,
-						Location:          path + ":5",
-						Severity:          "CRITICAL",
-						Claim:             "the candidate returns the wrong terminal value",
-						ProofRefs:         []string{"a differential test passes on base and fails on the candidate"},
-						EvidenceClass:     "deterministic",
-						CausalDisposition: "introduced",
-					}},
-					Evidence: []string{"the focused differential test failed on the candidate"},
-				})
-				if err != nil {
-					t.Fatalf("capture canonicalized candidate-causal finding: %v\nstderr:\n%s", err, stderr)
-				}
-				// The refuter batch names the canonical finding ID, so it
-				// closes only when admission and canonicalization agree (L20).
-				stdout := harness.corroborateRefuter(lineage)
-				var terminal struct {
-					Operation string `json:"operation"`
-					State     string `json:"state"`
-				}
-				if err := json.Unmarshal([]byte(stdout), &terminal); err != nil {
-					t.Fatalf("decode terminal capture: %v\n%s", err, stdout)
-				}
-				if terminal.Operation != "review.capture-refuter" || terminal.State != organicStateCorrectionRequired {
-					t.Fatalf("capture terminal = %#v, want correction_required", terminal)
-				}
-			})
-		}
-	})
-
 	t.Run("issue-1666-and-1807-policy-preflight", func(t *testing.T) {
 		for _, test := range []struct {
 			name      string
@@ -2288,7 +961,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 				harness := newOrganicHarness(t)
 				lineage := "organic-current-policy-preflight-" + test.name
 				harness.writeFiles(map[string]string{"tracked.txt": "policy preflight candidate\n"})
-				status := organicProviderStatus(t, harness, lineage, "opencode")
+				status := organicProviderStatus(t, harness, lineage, "claude-code")
 				if status.NextTransition == nil || status.NextTransition.Execute == nil {
 					t.Fatalf("provider START transition = %#v", status.NextTransition)
 				}
@@ -2301,7 +974,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 				stdout, stderr, err := harness.gentleAllowFailure(
 					"review", "start", "--cwd", harness.repo.worktree,
 					"--contract", "gentle-ai.review-integration/v2", "--target", start.argument("target"), "--projection", start.argument("projection"),
-					"--lineage", lineage, "--agent", "opencode", "--consent", "granted", "--policy", policy,
+					"--lineage", lineage, "--agent", "claude-code", "--consent", "granted", "--policy", policy,
 				)
 				if err == nil {
 					t.Fatalf("START with unusable policy succeeded\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
@@ -2370,7 +1043,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 		harness.git("add", "--", "candidate.txt")
 
 		const lineage = "organic-current-unborn"
-		status := organicProviderStatus(t, harness, "", "opencode")
+		status := organicProviderStatus(t, harness, "", "claude-code")
 		if status.TargetIdentity == "" || status.NextTransition == nil || status.NextTransition.Execute == nil {
 			t.Fatalf("selector-free unborn STATUS = %#v, want target identity and START transition", status)
 		}
@@ -2378,7 +1051,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 		stdout, stderr, err := harness.gentleAllowFailure(
 			"review", "start", "--cwd", harness.repo.worktree,
 			"--contract", "gentle-ai.review-integration/v2", "--target", start.argument("target"), "--projection", start.argument("projection"),
-			"--lineage", lineage, "--agent", "opencode", "--consent", "granted",
+			"--lineage", lineage, "--agent", "claude-code", "--consent", "granted",
 		)
 		if err != nil {
 			t.Fatalf("unborn START: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
@@ -2392,139 +1065,6 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 		}
 	})
 
-	t.Run("issue-1813-store-quarantine", func(t *testing.T) {
-		harness := newOrganicHarness(t)
-		const (
-			lineage = "organic-current-store-quarantine"
-			path    = "internal/feature/quarantine.go"
-		)
-		harness.writeFiles(map[string]string{path: organicLimitSource("broken")})
-		started := organicProviderStart(t, harness, lineage, "opencode")
-		if len(started.SelectedLenses) != 1 {
-			t.Fatalf("quarantine fixture selected lenses = %v, want one", started.SelectedLenses)
-		}
-		_, stderr, err := harness.captureReviewerResult(lineage, started, 0, organicReviewerResult{
-			Lens: started.SelectedLenses[0],
-			Findings: []organicFinding{{
-				Location:          path + ":5",
-				Severity:          "CRITICAL",
-				Claim:             "the candidate returns the wrong terminal value",
-				ProofRefs:         []string{"a differential test passes on base and fails on the candidate"},
-				EvidenceClass:     "deterministic",
-				CausalDisposition: "introduced",
-			}},
-			Evidence: []string{"the focused differential test failed on the candidate"},
-		})
-		if err != nil {
-			t.Fatalf("capture correction-required result: %v\nstderr:\n%s", err, stderr)
-		}
-		// The severe finding reaches the refuter (L20); its capture opens the
-		// correction this journey quarantines.
-		stdout := harness.corroborateRefuter(lineage)
-		var required struct {
-			Operation string `json:"operation"`
-			State     string `json:"state"`
-		}
-		if err := json.Unmarshal([]byte(stdout), &required); err != nil {
-			t.Fatalf("decode correction-required capture: %v\n%s", err, stdout)
-		}
-		if required.Operation != "review.capture-refuter" || required.State != organicStateCorrectionRequired {
-			t.Fatalf("quarantine capture = %#v, want correction_required", required)
-		}
-
-		waiting := harnessCorrectionStatus(t, harness, lineage)
-		if waiting.NextTransition == nil || waiting.NextTransition.Kind != "collect" ||
-			waiting.NextTransition.ReasonCode != "correction_plan_required" || waiting.NextTransition.Collect == nil ||
-			len(waiting.NextTransition.Collect.Inputs) != 1 {
-			t.Fatalf("quarantine correction STATUS = %#v", waiting)
-		}
-		input := waiting.NextTransition.Collect.Inputs[0]
-		if input.CaptureOperation != "review.capture-correction-plan" {
-			t.Fatalf("quarantine plan capture operation = %q", input.CaptureOperation)
-		}
-		planArguments := []string{"review", "capture-correction-plan"}
-		hasRepositoryContext := false
-		for _, argument := range input.Arguments {
-			if argument.Name == "repository-context" && argument.Value != "" {
-				hasRepositoryContext = true
-			}
-			planArguments = append(planArguments, "--"+argument.Name, argument.Value)
-		}
-		if !hasRepositoryContext {
-			planArguments = append(planArguments, "--cwd", harness.repo.worktree)
-		}
-		planArguments = append(planArguments, "--correction-lines", "1")
-		planPayload := harness.gentle(planArguments...)
-		var planned struct {
-			Operation string `json:"operation"`
-			State     string `json:"state"`
-		}
-		if err := json.Unmarshal(planPayload, &planned); err != nil {
-			t.Fatalf("decode correction plan: %v\n%s", err, planPayload)
-		}
-		if planned.Operation != "review.capture-correction-plan" || planned.State != organicStateCorrectionRequired {
-			t.Fatalf("quarantine correction plan = %#v", planned)
-		}
-
-		statePath := filepath.Join(harness.commonDir(), "gentle-ai", "review-transactions", "v2", lineage, "review-state.json")
-		payload, err := os.ReadFile(statePath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		corrupted := strings.Replace(string(payload), `"state": "correction_required",`, `"state": "invalidated",`, 1)
-		if corrupted == string(payload) {
-			t.Fatal("quarantine fixture did not contain correction_required state")
-		}
-		if err := os.WriteFile(statePath, []byte(corrupted), 0o644); err != nil {
-			t.Fatal(err)
-		}
-
-		inventoryPayload := harness.gentle("review", "status", "--cwd", harness.repo.worktree)
-		var inventory struct {
-			Complete      bool `json:"complete"`
-			Authoritative bool `json:"authoritative"`
-			Entries       []struct {
-				LineageID string `json:"lineage_id"`
-			} `json:"entries"`
-			Diagnostics []struct {
-				Path    string `json:"path"`
-				Problem string `json:"problem"`
-			} `json:"diagnostics"`
-		}
-		if err := json.Unmarshal(inventoryPayload, &inventory); err != nil {
-			t.Fatalf("decode selector-free quarantine diagnostic: %v\n%s", err, inventoryPayload)
-		}
-		if !inventory.Complete || !inventory.Authoritative {
-			t.Fatalf("selector-free quarantine inventory = %#v", inventory)
-		}
-		foundDiagnostic := false
-		for _, diagnostic := range inventory.Diagnostics {
-			if strings.Contains(diagnostic.Path, lineage) && strings.HasPrefix(diagnostic.Problem, "quarantined-semantic-lineage:") {
-				foundDiagnostic = true
-			}
-		}
-		if !foundDiagnostic {
-			t.Fatalf("selector-free quarantine diagnostic = %#v", inventory.Diagnostics)
-		}
-		for _, entry := range inventory.Entries {
-			if entry.LineageID == lineage {
-				t.Fatalf("quarantined lineage remained selectable: %#v", entry)
-			}
-		}
-
-		explicitPayload := harness.gentle(
-			"review", "status", "--cwd", harness.repo.worktree,
-			"--contract", "gentle-ai.review-integration/v2", "--agent", "opencode", "--lineage", lineage, "--next-transition",
-		)
-		var explicit organicProviderStatusResult
-		if err := json.Unmarshal(explicitPayload, &explicit); err != nil {
-			t.Fatalf("decode explicit quarantine STATUS: %v\n%s", err, explicitPayload)
-		}
-		if explicit.Applicability != "corrupted" {
-			t.Fatalf("explicit selector did not fail closed: %#v", explicit)
-		}
-	})
-
 	t.Run("selector-free-status-is-silent", func(t *testing.T) {
 		harness := newOrganicHarness(t)
 		harness.writeFiles(map[string]string{"tracked.txt": "selector-free status base\n"})
@@ -2534,7 +1074,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 
 		stdout, stderr, err := harness.gentleAllowFailure(
 			"review", "status", "--cwd", harness.repo.worktree,
-			"--contract", "gentle-ai.review-integration/v2", "--agent", "opencode", "--next-transition",
+			"--contract", "gentle-ai.review-integration/v2", "--agent", "claude-code", "--next-transition",
 		)
 		if err != nil {
 			t.Fatalf("fresh selector-free STATUS: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
@@ -2552,7 +1092,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 
 		stdout, stderr, err = harness.gentleAllowFailure(
 			"review", "status", "--cwd", harness.repo.worktree,
-			"--contract", "gentle-ai.review-integration/v2", "--agent", "opencode", "--next-transition",
+			"--contract", "gentle-ai.review-integration/v2", "--agent", "claude-code", "--next-transition",
 			"--workspace-overlay", "--projection", "staged", "--base-ref", "HEAD",
 		)
 		if err != nil {
@@ -2577,7 +1117,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 			path    = "internal/auth/session.go"
 		)
 		harness.writeFiles(map[string]string{path: "package auth\n\nfunc Session() bool { return true }\n"})
-		status := organicProviderStatus(t, harness, lineage, "opencode")
+		status := organicProviderStatus(t, harness, lineage, "claude-code")
 		if status.NextTransition == nil || status.NextTransition.Execute == nil {
 			t.Fatalf("high-risk START transition = %#v", status.NextTransition)
 		}
@@ -2585,7 +1125,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 		stdout, stderr, err := harness.gentleAllowFailure(
 			"review", "start", "--cwd", harness.repo.worktree,
 			"--contract", "gentle-ai.review-integration/v2", "--target", start.argument("target"), "--projection", start.argument("projection"),
-			"--lineage", lineage, "--agent", "opencode", "--consent", "granted",
+			"--lineage", lineage, "--agent", "claude-code", "--consent", "granted",
 		)
 		if err != nil {
 			t.Fatalf("high-risk START: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
@@ -2630,7 +1170,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 				t.Fatalf("occupied-slot continuation advertised %q: %q", forbidden, conflictStderr)
 			}
 		}
-		continued := organicProviderStatus(t, harness, lineage, "opencode")
+		continued := organicProviderStatus(t, harness, lineage, "claude-code")
 		if continued.NextTransition == nil || continued.NextTransition.Kind != "collect" || continued.NextTransition.ReasonCode != "reviewer_results_required" {
 			t.Fatalf("occupied-slot STATUS continuation = %#v", continued.NextTransition)
 		}
@@ -3315,60 +1855,6 @@ func (harness *organicHarness) captureReviewerResult(lineage string, started org
 	result.Inspection = &organicInspection{Status: "completed", Paths: paths}
 	input := harness.writeJSON(fmt.Sprintf("reviewer-%d.json", order), result)
 	return harness.gentleAllowFailure(append(binding, "--input", input)...)
-}
-
-// corroborateRefuter submits the one refuter batch a severe candidate-caused
-// finding requires once every lens is captured (L20: deterministic findings
-// reach the refuter too). It follows only public routes: the provider STATUS
-// issues the refuter binding, `capture-refuter --materialize` prints the exact
-// request, and the host relay submits a batch corroborating every issued
-// claim. It returns the raw terminal closure the refuter capture prints.
-func (harness *organicHarness) corroborateRefuter(lineage string) string {
-	harness.t.Helper()
-	status := organicProviderStatus(harness.t, harness, lineage, "codex")
-	if status.NextTransition == nil || status.NextTransition.ReasonCode != "provider_refuter_required" ||
-		status.NextTransition.Collect == nil || len(status.NextTransition.Collect.Inputs) != 1 {
-		harness.t.Fatalf("refuter STATUS = %#v, want one provider_refuter_required input", status.NextTransition)
-	}
-	binding := []string{"review", "capture-refuter", "--cwd", harness.repo.worktree, "--agent", "pi"}
-	arguments := map[string]string{}
-	for _, argument := range status.NextTransition.Collect.Inputs[0].Arguments {
-		arguments[argument.Name] = argument.Value
-	}
-	for _, name := range []string{"repository-context", "lineage", "target", "expected-revision"} {
-		if arguments[name] == "" {
-			harness.t.Fatalf("refuter binding lacks %q: %#v", name, status.NextTransition)
-		}
-		binding = append(binding, "--"+name, arguments[name])
-	}
-	prompt := harness.gentle(append(binding, "--materialize")...)
-	_, input, found := bytes.Cut(prompt, []byte("\n\nInput:\n"))
-	if found {
-		input, _, found = bytes.Cut(input, []byte("\n\nOutput schema:\n"))
-	}
-	var request struct {
-		RequestHash string `json:"request_hash"`
-		Claims      []struct {
-			FindingID string `json:"finding_id"`
-		} `json:"claims"`
-	}
-	if !found || json.Unmarshal(input, &request) != nil || request.RequestHash == "" || len(request.Claims) == 0 {
-		harness.t.Fatalf("materialized refuter request carries no claims:\n%s", prompt)
-	}
-	type outcome struct {
-		FindingID string   `json:"finding_id"`
-		Outcome   string   `json:"outcome"`
-		ProofRefs []string `json:"proof_refs"`
-	}
-	results := make([]outcome, 0, len(request.Claims))
-	for _, claim := range request.Claims {
-		results = append(results, outcome{FindingID: claim.FindingID, Outcome: "corroborated", ProofRefs: []string{"independent reproduction of " + claim.FindingID}})
-	}
-	result := harness.writeJSON("refuter.json", struct {
-		RequestHash string    `json:"refuter_request_hash"`
-		Results     []outcome `json:"results"`
-	}{request.RequestHash, results})
-	return string(harness.gentle(append(binding, "--input", result)...))
 }
 
 // captureReviewerResultOrFail is captureReviewerResult for the callers that
@@ -4129,168 +2615,11 @@ func equalOrganicStrings(left, right []string) bool {
 // Pinned real-agent journeys
 // ---------------------------------------------------------------------------
 
-// TestRealAgentOrganicJourneys runs the same organic journeys through a real
-// configured agent. The agent runtime, its sub-agent mechanism, its tool calls,
-// the gentle-ai binary, and the repository are all real; only the model is a
-// fixture, because a scripted model is what makes an agent journey repeatable.
-func TestRealAgentOrganicJourneys(t *testing.T) {
-	if os.Getenv(realAgentE2EEnvironment) != "1" {
-		t.Skip("set GENTLE_AI_REAL_AGENT_E2E=1 to run the pinned real-agent journeys")
-	}
-	requireOrganicExecutableVersion(t, "opencode", pinnedOpenCodeVersion)
-	sharedConfig := prepareOpenCodeConfig(t)
-	sharedCache := t.TempDir()
-
-	tests := []struct {
-		name         string
-		outcome      string
-		role         string
-		marker       string
-		path         string
-		delegated    bool
-		actorPrompt  string
-		wantSubagent bool
-	}{
-		{
-			name:    "direct inline implementation",
-			outcome: "Apply one already-understood mechanical documentation change and deliver it.",
-			role:    organicActorRoleDirect,
-			marker:  organicDirectActorMarker,
-			path:    "docs/real-direct.md",
-		},
-		{
-			name:      "delegated direct implementation",
-			outcome:   "Understand the documentation set, implement the bounded outcome, and deliver it.",
-			role:      organicActorRoleDelegated,
-			marker:    organicDelegatedActorMarker,
-			path:      "docs/real-delegated.md",
-			delegated: true,
-			actorPrompt: "Act as the delegated-direct implementation worker. Implement the exact " +
-				"admitted documentation scope, explicitly commit it, and return exactly " +
-				organicDelegatedActorMarker + ". Never propose or create SDD state.",
-			wantSubagent: true,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			harness := newOrganicHarness(t)
-			body := organicLines("real agent line", 10)
-			lineage := "organic-real-" + test.role
-
-			script := []openCodeTurn{
-				{tool: "bash", arguments: map[string]any{"command": organicActorToolCommand(t)}},
-				{tool: "bash", arguments: map[string]any{"command": organicReviewToolCommand(t,
-					"review", "start", "--cwd", harness.repo.worktree, "--base-ref", "origin/main", "--lineage", lineage,
-				)}},
-				{tool: "bash", arguments: map[string]any{"command": organicReviewToolCommand(t,
-					"review", "finalize", "--cwd", harness.repo.worktree, "--lineage", lineage,
-				)}},
-				{tool: "bash", arguments: map[string]any{"command": organicReviewToolCommand(t,
-					"review", "validate", "--cwd", harness.repo.worktree, "--gate", "pre-push",
-				)}},
-			}
-			if test.delegated {
-				// The implementation step becomes a real sub-agent, and only the
-				// sub-agent may commit the candidate.
-				script[0] = openCodeTurn{tool: "task", arguments: map[string]any{
-					"description":   "Run the delegated organic actor",
-					"prompt":        test.actorPrompt,
-					"subagent_type": "general",
-				}}
-			}
-
-			model := newOpenCodeFixtureServer(t, script, test.actorPrompt)
-			defer model.Close()
-
-			home := t.TempDir()
-			environment := append(harness.environment(),
-				"XDG_CONFIG_HOME="+sharedConfig,
-				"XDG_CACHE_HOME="+sharedCache,
-				"OPENCODE_CONFIG_DIR="+filepath.Join(sharedConfig, "opencode"),
-				"OPENCODE_TEST_HOME="+filepath.Join(home, "opencode"),
-				"OPENCODE_CONFIG_CONTENT="+organicOpenCodeConfig(t, model.URL),
-				"OPENCODE_AUTH_CONTENT={}",
-				"OPENCODE_DISABLE_PROJECT_CONFIG=1",
-				"OPENCODE_DISABLE_AUTOUPDATE=1",
-				"OPENCODE_DISABLE_AUTOCOMPACT=1",
-				"OPENCODE_DISABLE_CLAUDE_CODE=1",
-				"OPENCODE_DISABLE_DEFAULT_PLUGINS=1",
-				"OPENCODE_DISABLE_EXTERNAL_SKILLS=1",
-				"OPENCODE_DISABLE_LSP_DOWNLOAD=1",
-				"OPENCODE_DISABLE_MODELS_FETCH=1",
-				"OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER=1",
-				"OPENCODE_FAST_BOOT=1",
-				"OPENCODE_PURE=1",
-				organicActorRoleEnvironment+"="+test.role,
-				organicActorRepoEnvironment+"="+harness.repo.worktree,
-				organicActorPathEnvironment+"="+test.path,
-				organicActorBodyEnvironment+"="+body,
-				organicActorMessageEnvironment+"=docs: implement the real-agent outcome",
-				organicActorBinaryEnvironment+"="+organicBinary,
-				"GENTLE_AI_ORGANIC_ACTOR_EXECUTABLE="+os.Args[0],
-				"GENTLE_AI_ORGANIC_BINARY="+organicBinary,
-			)
-
-			ctx, cancel := context.WithTimeout(context.Background(), organicAgentTimeout)
-			defer cancel()
-			command := organicCommandContext(ctx, "opencode", "run", "--pure",
-				"--format", "json", "--agent", "organic", "--model", "fixture/fixture",
-				"--dir", harness.repo.worktree, test.outcome,
-			)
-			command.Dir = harness.repo.worktree
-			command.Env = environment
-			var stdout, stderr bytes.Buffer
-			command.Stdout = &stdout
-			command.Stderr = &stderr
-			if err := command.Run(); err != nil {
-				t.Fatalf("opencode run: %v\nstdout:\n%s\nstderr:\n%s", err, stdout.String(), stderr.String())
-			}
-			model.assertComplete(t, test.wantSubagent)
-
-			transcript := stdout.String()
-			if !strings.Contains(transcript, test.marker) {
-				t.Fatalf("the real agent never reported %q:\n%s", test.marker, transcript)
-			}
-			if harness.git("rev-parse", "HEAD") == harness.repo.baseRevision {
-				t.Fatal("the real agent never created a candidate commit")
-			}
-			gate := harness.gate("pre-push")
-			harness.assertInvalidatedUnmanagedGate(gate)
-			// A real sub-agent must not escalate its own route either.
-			harness.assertNoSDDArtifacts()
-		})
-	}
-}
-
-func TestOpenCodeFixtureRecognizesDelegatedDirectActor(t *testing.T) {
-	fixture := &openCodeFixtureServer{actorPrompt: "Act as the delegated-direct implementation worker."}
-	for _, test := range []struct {
-		name  string
-		input openAIRequest
-		want  bool
-	}{
-		{name: "delegated user prompt", input: openAIRequest{Messages: []openAIMessage{{Role: "user", Content: fixture.actorPrompt}}}, want: true},
-		{name: "orchestrator mention", input: openAIRequest{Messages: []openAIMessage{{Role: "assistant", Content: fixture.actorPrompt}}}},
-		{name: "unrelated user prompt", input: openAIRequest{Messages: []openAIMessage{{Role: "user", Content: "Implement directly."}}}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			if got := fixture.isSubagent(test.input); got != test.want {
-				t.Fatalf("delegated actor recognized = %t, want %t", got, test.want)
-			}
-		})
-	}
-}
-
 // organicActorToolCommand runs the compiled actor process from the agent's own
 // bash tool, so the implementation step is a real child process of a real agent.
 func organicActorToolCommand(t *testing.T) string {
 	t.Helper()
 	return organicToolCommand(t, "GENTLE_AI_ORGANIC_ACTOR_EXECUTABLE")
-}
-
-func organicReviewToolCommand(t *testing.T, arguments ...string) string {
-	t.Helper()
-	return organicToolCommand(t, "GENTLE_AI_ORGANIC_BINARY", arguments...)
 }
 
 // organicToolCommand turns one fixture-authored argv into the string the
@@ -4349,19 +2678,6 @@ type openCodeFixtureServer struct {
 	mainCalls          int
 	subagentStarts     int
 	failure            string
-}
-
-func newOpenCodeFixtureServer(t *testing.T, script []openCodeTurn, actorPrompt string) *openCodeFixtureServer {
-	t.Helper()
-	fixture := &openCodeFixtureServer{
-		script:      script,
-		actorPrompt: actorPrompt,
-		// Precomputed with the test handle: the HTTP handler that serves the
-		// delegated worker turn has no *testing.T of its own.
-		actorCommand: organicActorToolCommand(t),
-	}
-	fixture.Server = httptest.NewServer(http.HandlerFunc(fixture.serveHTTP))
-	return fixture
 }
 
 type openAIRequest struct {
@@ -4514,78 +2830,6 @@ func (fixture *openCodeFixtureServer) assertComplete(t *testing.T, wantSubagent 
 	}
 }
 
-func organicOpenCodeConfig(t *testing.T, serverURL string) string {
-	t.Helper()
-	config := map[string]any{
-		"provider": map[string]any{
-			"fixture": map[string]any{
-				"npm":     "@ai-sdk/openai-compatible",
-				"name":    "Organic E2E Fixture",
-				"options": map[string]any{"baseURL": serverURL + "/v1", "apiKey": "fixture"},
-				"models":  map[string]any{"fixture": map[string]any{"name": "Fixture"}},
-			},
-		},
-		"agent": map[string]any{
-			"organic": map[string]any{
-				"description": "Organic runtime E2E",
-				"mode":        "primary",
-				"model":       "fixture/fixture",
-				"permission":  map[string]any{"bash": "allow", "task": "allow", "edit": "deny"},
-			},
-		},
-		"plugin":     []any{},
-		"compaction": map[string]any{"auto": false},
-	}
-	encoded, err := json.Marshal(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(encoded)
-}
-
-func prepareOpenCodeConfig(t *testing.T) string {
-	t.Helper()
-	requireOrganicExecutable(t, "npm")
-	root := t.TempDir()
-	config := filepath.Join(root, "opencode")
-	if err := os.MkdirAll(config, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	manifest := []byte(`{"private":true,"dependencies":{"@opencode-ai/plugin":"` + pinnedOpenCodeVersion + `"}}` + "\n")
-	if err := os.WriteFile(filepath.Join(config, "package.json"), manifest, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), organicSetupTimeout)
-	defer cancel()
-	command := organicCommandContext(ctx, "npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", "--package-lock=false", "--prefix", config)
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("prepare the pinned OpenCode plugin: %v\n%s", err, output)
-	}
-	return root
-}
-
-func requireOrganicExecutable(t *testing.T, name string) {
-	t.Helper()
-	if _, err := exec.LookPath(name); err != nil {
-		t.Fatalf("required executable %s: %v", name, err)
-	}
-}
-
-func requireOrganicExecutableVersion(t *testing.T, name, expected string) {
-	t.Helper()
-	requireOrganicExecutable(t, name)
-	ctx, cancel := context.WithTimeout(context.Background(), organicLocalTimeout)
-	defer cancel()
-	command := organicCommandContext(ctx, name, "--version")
-	output, err := command.CombinedOutput()
-	if err != nil {
-		t.Fatalf("%s --version: %v\n%s", name, err, output)
-	}
-	if strings.TrimSpace(string(output)) != expected {
-		t.Fatalf("%s version = %q, want %q", name, strings.TrimSpace(string(output)), expected)
-	}
-}
-
 func messageText(content any) string {
 	switch value := content.(type) {
 	case string:
@@ -4601,35 +2845,4 @@ func messageText(content any) string {
 		encoded, _ := json.Marshal(value)
 		return string(encoded)
 	}
-}
-
-// Trace the real host once; -ff covers descendants, including relay version
-// probes. A PATH wrapper would recursively invoke strace in an already traced
-// child. The real OpenCode remains on PATH for the production capability check.
-func openCodeTraceCommand(ctx context.Context, tracer, binary, traceBase string, args ...string) *exec.Cmd {
-	return exec.CommandContext(ctx, tracer, append([]string{"-ff", "-o", traceBase, "-e", "trace=connect", binary}, args...)...)
-}
-
-// These policy journeys supply version evidence only; they do not exercise a
-// model runtime. Keep this fixture scoped away from the real-host tests.
-func installPolicyTestOpenCodeVersion(t *testing.T) {
-	t.Helper()
-	dir := t.TempDir()
-	source := filepath.Join(dir, "version.go")
-	body := `package main
-import ("fmt"; "os")
-func main(){if len(os.Args)!=2 || os.Args[1]!="--version" {os.Exit(2)};fmt.Println("1.18.30")}
-`
-	if err := os.WriteFile(source, []byte(body), 0600); err != nil {
-		t.Fatal(err)
-	}
-	binary := filepath.Join(dir, "opencode")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
-	}
-	command := exec.CommandContext(t.Context(), "go", "build", "-o", binary, source)
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("build version-only fixture: %v: %s", err, output)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }

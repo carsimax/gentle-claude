@@ -5,11 +5,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"reflect"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 func TestDetect(t *testing.T) {
@@ -187,54 +185,5 @@ func TestMCPConfigPath(t *testing.T) {
 	want := filepath.Join("/home/user", ".config", "kilo", "opencode.json")
 	if got := a.MCPConfigPath("/home/user", "test-server"); got != want {
 		t.Fatalf("MCPConfigPath() = %q, want %q", got, want)
-	}
-}
-
-func TestInstallCommand(t *testing.T) {
-	a := NewAdapter()
-
-	tests := []struct {
-		name    string
-		profile system.PlatformProfile
-		want    [][]string
-	}{
-		{
-			name:    "darwin resolves npm install without sudo",
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
-			want:    [][]string{{"npm", "install", "-g", "--ignore-scripts", "@kilocode/cli@latest"}},
-		},
-		{
-			name:    "ubuntu resolves npm install with sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroUbuntu, PackageManager: "apt"},
-			want:    [][]string{{"sudo", "npm", "install", "-g", "--ignore-scripts", "@kilocode/cli@latest"}},
-		},
-		{
-			name:    "arch resolves npm install with sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroArch, PackageManager: "pacman"},
-			want:    [][]string{{"sudo", "npm", "install", "-g", "--ignore-scripts", "@kilocode/cli@latest"}},
-		},
-		{
-			name:    "fedora resolves npm install with sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroFedora, PackageManager: "dnf"},
-			want:    [][]string{{"sudo", "npm", "install", "-g", "--ignore-scripts", "@kilocode/cli@latest"}},
-		},
-		{
-			name:    "linux with writable npm skips sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroFedora, PackageManager: "dnf", NpmWritable: true},
-			want:    [][]string{{"npm", "install", "-g", "--ignore-scripts", "@kilocode/cli@latest"}},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			command, err := a.InstallCommand(tt.profile)
-			if err != nil {
-				t.Fatalf("InstallCommand() unexpected error = %v", err)
-			}
-
-			if !reflect.DeepEqual(command, tt.want) {
-				t.Fatalf("InstallCommand() = %v, want %v", command, tt.want)
-			}
-		})
 	}
 }

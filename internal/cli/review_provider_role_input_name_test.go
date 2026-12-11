@@ -25,7 +25,8 @@ func TestProviderRoleCollectInputNamesObeyPublishedPattern(t *testing.T) {
 		RepositoryContext: "rctx1_" + strings.Repeat("c", 64),
 	}
 
-	transition := reviewProviderRoleTransition("provider_refuter_required", binding, reviewerprovider.RoleTargetedValidator, model.AgentOpenCode, nil)
+	transition := reviewProviderRoleTransition("provider_refuter_required", binding, reviewerprovider.RoleTargetedValidator, model.AgentClaudeCode,
+		&reviewtransaction.TargetedValidationRequest{RequestHash: "sha256:" + strings.Repeat("d", 64)})
 	if transition.Kind != "collect" || transition.Collect == nil || len(transition.Collect.Inputs) != 1 {
 		t.Fatalf("targeted-validator transition = %#v", transition)
 	}
@@ -37,17 +38,8 @@ func TestProviderRoleCollectInputNamesObeyPublishedPattern(t *testing.T) {
 		t.Fatalf("targeted-validator collect input name = %q, want provider_targeted_validator", input.Name)
 	}
 
-	refuter := reviewProviderRoleTransition("provider_refuter_required", binding, reviewerprovider.RoleRefuter, model.AgentOpenCode, nil)
+	refuter := reviewProviderRoleTransition("provider_refuter_required", binding, reviewerprovider.RoleRefuter, model.AgentClaudeCode, nil)
 	if refuter.Collect == nil || len(refuter.Collect.Inputs) != 1 || refuter.Collect.Inputs[0].Name != "provider_refuter" {
 		t.Fatalf("refuter transition = %#v", refuter)
-	}
-
-	validation := &reviewtransaction.TargetedValidationRequest{RequestHash: "sha256:" + strings.Repeat("d", 64)}
-	relay, err := reviewProviderRoleMaterializeSubmissionInput(binding, reviewerprovider.RoleTargetedValidator, model.AgentPi, validation)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !pattern.MatchString(relay.Name) || relay.Name != "provider_targeted_validator" {
-		t.Fatalf("host-relay targeted-validator input name = %q, want provider_targeted_validator", relay.Name)
 	}
 }

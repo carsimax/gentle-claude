@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -63,9 +65,9 @@ func corroborateRefuterClaimsForTest(t *testing.T, repo, lineage string) reviewL
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	if err := RunReview([]string{
+	if err := runReviewRawAsClaude(t, []string{
 		"capture-refuter", "--cwd", root, "--lineage", lineage, "--target", record.State.InitialSnapshot.Identity,
-		"--expected-revision", record.State.CapturePhaseRevision, "--agent", "pi", "--input", writeReviewCLIRawInput(t, raw),
+		"--expected-revision", record.State.CapturePhaseRevision, "--agent", "claude-code", "--input", writeReviewCLIRawInput(t, raw),
 	}, &output); err != nil {
 		t.Fatalf("capture corroborating refuter: %v\n%s", err, output.String())
 	}
@@ -179,4 +181,63 @@ func prepareReviewFacadeCompactAtomicStart(
 	assessment reviewtransaction.RiskAssessment, changedLines int, lenses []string, runtimeAgent model.AgentID,
 ) (reviewtransaction.CompactAtomicStartRequest, error) {
 	return prepareReviewFacadeCompactAtomicStartFor(ctx, root, explicitLineage, policySource, target, snapshot, assessment, changedLines, lenses, "", runtimeAgent)
+}
+
+// runReviewRawAsClaude drives a capture verb through the compiled Claude route
+// for tests that hold reviewer or role result bytes in a file: the bytes the
+// caller names with --input are returned by a stub Claude adapter, so Go runs
+// its real materialization and admission on them. The verb is args[0].
+func runReviewRawAsClaude(t *testing.T, args []string, stdout io.Writer) error {
+	t.Helper()
+	return runReviewVerbRawAsClaude(t, args[0], args[1:], stdout)
+}
+
+// runReviewVerbRawAsClaude is runReviewRawAsClaude for a call that names its
+// verb separately (capture-result, capture-refuter, or capture-validation).
+func runReviewVerbRawAsClaude(t *testing.T, verb string, args []string, stdout io.Writer) error {
+	t.Helper()
+	var raw []byte
+	found := false
+	rest := make([]string, 0, len(args)+2)
+	for index := 0; index < len(args); index++ {
+		if args[index] == "--input" && index+1 < len(args) {
+			data, err := os.ReadFile(args[index+1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, found = data, true
+			index++
+			continue
+		}
+		rest = append(rest, args[index])
+	}
+	if !found {
+		t.Fatalf("runReviewVerbRawAsClaude: no --input in %v", args)
+	}
+	if verb != "capture-result" {
+		rest = append(rest, "--execute=true")
+	}
+	previous := reviewProviderAdapterFor
+	reviewProviderAdapterFor = func(_ reviewerprovider.Contract, agent model.AgentID) (reviewerprovider.Adapter, error) {
+		if agent != model.AgentClaudeCode {
+			return nil, errors.New("unexpected runtime")
+		}
+		return providerTestAdapter{raw: raw}, nil
+	}
+	defer func() { reviewProviderAdapterFor = previous }()
+	return RunReview(append([]string{verb}, rest...), stdout)
+}
+
+// rawCaptureArgsFromInput renders a STATUS collect input's compiled execute
+// vector as capture arguments that submit the raw result file through the stub
+// Claude adapter of runReviewVerbRawAsClaude.
+func rawCaptureArgsFromInput(repo string, input ReviewTransitionInput, resultFile string) []string {
+	args := []string{"--cwd", repo}
+	for _, argument := range input.Arguments {
+		if argument.Name == "execute" {
+			continue
+		}
+		args = append(args, reviewTransitionArgumentToken(argument))
+	}
+	return append(args, "--input", resultFile)
 }
