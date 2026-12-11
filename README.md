@@ -58,20 +58,6 @@ https://github.com/user-attachments/assets/6d2bc422-a4dd-4ecf-a04b-fcd3bea7fea9
 
 <br/>
 
-<!--
-  HERO SLOT — the only animation on this page. Features is all still: four
-  diagrams for the concepts, two captures as proof the thing runs. Motion is
-  spent once, here, right after the pitch lands.
-
-  Uncomment when docs/assets/features/hero-pi.gif exists. It is a real-time capture
-  of the complete Pi startup: banner, extensions, skills and startup output, never
-  trimmed. A stripped startup does not look like the real thing.
-
-<img width="100%" src="docs/assets/features/hero-pi.gif" alt="Gentle-AI starting up inside Pi" />
-
-<br/>
--->
-
 <sub><strong>If Gentle-AI made your agent worth trusting, a star helps other people find it.</strong></sub>
 
 <!--
@@ -92,27 +78,11 @@ https://github.com/user-attachments/assets/6d2bc422-a4dd-4ecf-a04b-fcd3bea7fea9
 
 <br/>
 
-<sub><strong>WORKS WITH THE AGENT YOU ALREADY HAVE</strong></sub>
+<sub><strong>BUILT FOR CLAUDE CODE</strong></sub>
 
-<strong><a href="docs/agents.md#pi">Pi</a></strong> ·
-<strong><a href="docs/agents.md#opencode">OpenCode</a></strong> ·
-<strong><a href="docs/agents.md#claude-code">Claude Code</a></strong> ·
-<strong><a href="docs/agents.md#codex">Codex</a></strong> ·
-<strong><a href="docs/agents.md#cursor">Cursor</a></strong> ·
-<strong><a href="docs/agents.md#vs-code-copilot">VS Code Copilot</a></strong> ·
-<strong><a href="docs/agents.md#gemini-cli">Gemini CLI</a></strong> ·
-<strong><a href="docs/agents.md#kilo-code">Kilo Code</a></strong><br/>
-<strong><a href="docs/agents.md#kimi-code">Kimi Code</a></strong> ·
-<strong><a href="docs/agents.md#kiro-ide">Kiro IDE</a></strong> ·
-<strong><a href="docs/agents.md#qwen-code">Qwen Code</a></strong> ·
-<strong><a href="docs/agents.md#hermes">Hermes</a></strong> ·
-<strong><a href="docs/agents.md#antigravity">Antigravity</a></strong> ·
-<strong><a href="docs/agents.md#windsurf">Windsurf</a></strong> ·
-<strong><a href="docs/agents.md#openclaw">OpenClaw</a></strong> ·
-<strong><a href="docs/agents.md#trae">Trae</a></strong> ·
-<strong><a href="docs/agents.md#conductor">Conductor</a></strong>
+<strong><a href="docs/agents.md#claude-code">Claude Code</a></strong>
 
-<sub>17 integrations · native configuration · <a href="docs/agents.md">compare capabilities →</a></sub>
+<sub>1 integration · native configuration · <a href="docs/agents.md">details →</a></sub>
 
 </div>
 
@@ -184,21 +154,6 @@ https://github.com/user-attachments/assets/ccd96c9e-e0fd-4504-ad94-0302398f13a9
 
 ---
 
-### Measured — What proportional routing changed
-
-The routing rules above came from benchmarks, not intuition. These are Gentle Shell runs on a local benchmark with hidden acceptance suites; each cell is a single run (n=1), and cost is API-equivalent.
-
-| Scenario | Before | After |
-| :--- | :--- | :--- |
-| 3-line bug in one function | 335 s · 56 turns · $0.339 | **77 s · 10 turns · $0.105** — inline, no subagents |
-| Bug rooted in shared logic | 479 s · $0.361 | **276 s · $0.207** — one explorer |
-| Data migration (high risk) | 559 s · $0.403 · needed a feedback round | 539 s · $0.555 · **accepted on the first round** — one independent verifier |
-| 73-line spec, 26 hidden checks | Paraphrased handoffs: 13 failing, still 23/26 after two feedback rounds | Spec passed by reference ([gentle-shell#1718](https://github.com/Gentleman-Programming/gentle-shell/pull/1718)) |
-
-Against the same model in Codex CLI, with blind review of every solution, Gentle Shell was accepted on the first round in every cell and ranked higher on the medium (3 of 3 runs) and large tasks; it was close on the small one. The large task still took about three times longer (17.5–17.9 min vs 6.1 min) — that gap is open work. Sources: [gentle-shell#1723](https://github.com/Gentleman-Programming/gentle-shell/pull/1723), [#1794](https://github.com/Gentleman-Programming/gentle-shell/pull/1794), [#1713](https://github.com/Gentleman-Programming/gentle-shell/issues/1713).
-
----
-
 ### Test-first by default — Prove each requested rule
 
 ODD applies test-first development by default when a relevant runnable test and a clear expected outcome exist: capture a failing behavior test before implementation, make it pass, then refactor while tests stay green. Each requested rule gets one RED test, each touched existing command or option gets one test proving its previous behavior still holds, and nothing else is padded in. Without a meaningful runnable test, the agent explains the exception and runs applicable functional checks anyway.
@@ -231,11 +186,11 @@ A model that guesses the next step guesses differently tomorrow, and differently
 
 ---
 
-### 17 agents — Keep the agent you already use
+### Claude Code — native configuration
 
-<img width="100%" src="docs/assets/features/agents.png" alt="The installer configuring multiple agents" />
+<img width="100%" src="docs/assets/features/agents.png" alt="The installer configuring Claude Code" />
 
-Gentle-AI brings its shared workflow to Pi, OpenCode, Claude Code, Codex, and thirteen more agents. Each integration uses that agent's native capabilities, so available features such as delegation and RDD review can differ.
+Gentle-AI configures Claude Code with its shared workflow, using Claude Code's native capabilities such as subagent delegation and RDD review.
 
 **[Docs →](docs/agents.md)**
 
@@ -291,7 +246,7 @@ curl -fsSL https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/mai
 ```
 
 ```bash
-gentle-ai          # pick your agents, components and persona
+gentle-ai          # pick your components and persona
 gentle-ai doctor   # verify — read-only, changes nothing
 ```
 
@@ -311,7 +266,7 @@ Then use your agent normally. Your configs are snapshotted before every write, a
 | :--- | :--- |
 | **[Intended Usage](docs/intended-usage.md)** | The mental model. If you read one page, read this one. |
 | **[Quickstart](docs/quickstart.md)** · **[Usage](docs/usage.md)** | Install, prerequisites, every CLI command and flag |
-| **[Agents](docs/agents.md)** | Feature matrix and per-agent notes for all 17 |
+| **[Agents](docs/agents.md)** | Claude Code integration notes |
 | **[ODD](docs/usage.md#organic-driven-development-odd)** · **[Routing](docs/trigger-rules.md)** | Everyday direct and delegated work |
 | **[Review](docs/review-integration.md)** · **[Architecture](docs/architecture/organic-rdd.md)** | The RDD contract, lifecycle and threat model |
 | **[Engram](docs/engram.md)** · **[Components](docs/components.md)** | Memory commands, skills, presets and personas |

@@ -68,7 +68,7 @@ Use this page before reviewing or making a change. It turns the codebase map int
 - [ ] Update [Skill Registry](../skill-registry.md) when user-visible flags or output change.
 - [ ] Regenerate `.atl/skill-registry.md` only when the indexed skills intentionally change.
 
-### Community tool or OpenCode plugin behavior
+### Community tool behavior
 
 - [ ] Use `internal/components/communitytool/` for external tool install orchestration plus managed guidance/config/MCP reconciliation.
 - [ ] Keep external runtime ownership explicit in docs.

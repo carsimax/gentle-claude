@@ -38,7 +38,6 @@ internal/
   skillregistry/           .atl skill registry refresh/list support
   agents/                  Agent adapters (config strategy per agent)
     <agent>/               One adapter per supported agent; see agents.md
-  opencode/                OpenCode model/config parsing utilities
   state/                   Installation state tracking
   update/                  Self-update + upgrade logic
     upgrade/               Tool upgrade execution and reporting
