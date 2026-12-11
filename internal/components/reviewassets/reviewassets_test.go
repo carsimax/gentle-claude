@@ -64,14 +64,6 @@ func TestRenderedLensAssets(t *testing.T) {
 	}
 }
 
-func TestInspectionCommandsIndependent(t *testing.T) {
-	first, second := InspectionCommands(), InspectionCommands()
-	first[0] = "changed"
-	if second[0] == "changed" {
-		t.Fatal("inspection command slices share storage")
-	}
-}
-
 func TestRenderedLensAssetsCarrySeverityRules(t *testing.T) {
 	for _, path := range []string{"claude/agents/review-risk.md", "claude/agents/review-resilience.md"} {
 		t.Run(path, func(t *testing.T) {

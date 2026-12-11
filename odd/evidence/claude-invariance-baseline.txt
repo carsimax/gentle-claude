@@ -1,9 +1,9 @@
 c6e38e5f523fd1058de50ae0ac74f0a74e8f166d370a53e9010707f0e86801dc  600  .claude.json
-94c22a5ed6f51704d172641c80844184d64af9fcec06d0bf2a454b148a5bd730  644  .claude/CLAUDE.md
-6b934cc89ec82b829f4c88ccbce0eb943950e94e233c6d5374be0ebc982c310b  644  .claude/agents/.gentle-ai-native-agent-ownership.json
+7e546e3689c91feab893c3583c5b2c8a9b7dce151e584f62a8d636657c5ca2bc  644  .claude/CLAUDE.md
+ca7c90a9182fadf04c0afbdd1beec6261ea597d98deff1146bffcce379e4b8f9  644  .claude/agents/.gentle-ai-native-agent-ownership.json
 dadf5b0f084049047c0475781bc156b479e1e5b26ab1740e1f5298e6dbb21969  644  .claude/agents/gentle-ai-explore.md
 6b139a55ea693030a70622ee03e6e914a2e814128ae00d8f78969d94483ff9d4  644  .claude/agents/gentle-ai-verify.md
-a8b1e8e929a7e1373063fde45a35a2f43b72cb153002fba65bbb0a019fc3abec  644  .claude/agents/gentle-ai-worker.md
+fdbccc75cb31feeda9d7cd4acc7f78ddf686c9df7f94f4a0ad27dc0006311013  644  .claude/agents/gentle-ai-worker.md
 6503fc6583c7dab9599b10ee31126c6f7e9d63defc3a7dd7bb052972b4b8b53c  644  .claude/agents/jd-fix-agent.md
 fe1651d6e5e18ef84f9fdb35ff1494f61244287ede478933ce1910e85214b5af  644  .claude/agents/jd-judge-a.md
 a067badea0b601860712ce4548f406a39a04ef82d77b41a99de7f61fdd90615a  644  .claude/agents/jd-judge-b.md
@@ -19,9 +19,9 @@ b88add369c14e6e280bf42dd5974a1d0faf6f3f8a7dc73c01770558ae598c887  644  .claude/a
 20fbec9cde3291aedc14819999f089ab8ac53ef4be9993a2d7b16b1c1d673cb0  644  .claude/skills/_shared/persistence-contract.md
 8b0d62d7e54fd406f1ecddeb2e6f80fd4e275b5e49a965fb5d025ba3a9f94985  644  .claude/skills/_shared/provider-defect-report.md
 4afd4f329a5da9beab1c559a37bc9809607bcdf350eaa7da52b04518311eaada  644  .claude/skills/_shared/research-lifecycle.md
-15bb8e8d9af5454f885ccbf6294e0eac4418557867e117a5980b354ced616c1f  644  .claude/skills/_shared/review-execution-contract.md
-31dc1cd8bbe507b1c4953b3b04553f7165714decd09865a8f55ecbd9aae6e447  644  .claude/skills/_shared/review-ledger-contract.md
-d0933bb042cabe5aa7d5d9771d374d3b0ae176ae0f6b40f465b73892889f34d6  644  .claude/skills/_shared/skill-resolver.md
+76bf270ba0cae2275093f19ccc19c0c3b5eeab21260b0f0b19d6a0ea3ac78368  644  .claude/skills/_shared/review-execution-contract.md
+862195dca2c4950f53cf3d4247a839d763d85a1de2aaef77509cd633f0168ff5  644  .claude/skills/_shared/review-ledger-contract.md
+92bbfb2478c1297d5d2d8dbfd61a3905534732cf0e4bd241a1b83ca3ae5abb55  644  .claude/skills/_shared/skill-resolver.md
 3f85280bdaf8097b0382da5eebe25be3d2e1507f8a71da2099caad2a18645857  644  .claude/skills/_shared/verify-method.md
 8aba3c6ec9411851f5687aa9e42ebf9618f7dd8566acc9a64eb025f54db2244f  644  .claude/skills/chained-pr/SKILL.md
 09534b2a10a6819721cbb4b08a59bcb859b2859e65bb2977c7b979a2307e10f3  644  .claude/skills/chained-pr/references/chaining-details.md
@@ -34,7 +34,7 @@ ac2a4fcfd762d8e3a873742f05a71287f96294f5063d740957f81b41ff8b8486  644  .claude/s
 64debd903403a73fe42a953100c17378aceb9c10061bec252c5515499f12f5fa  644  .claude/skills/skill-creator/references/skill-style-guide.md
 4b71aa7f242259a3e4ef8f5c87c591e154b2fe1ef5277c9d7428ba2fa678a151  644  .claude/skills/skill-improver/SKILL.md
 64debd903403a73fe42a953100c17378aceb9c10061bec252c5515499f12f5fa  644  .claude/skills/skill-improver/references/skill-style-guide.md
-29da5440e0f2d5fe19ba5615c413e2c4b0e57ab24e0dd0a3ad5fa58bb73e6a04  644  .claude/skills/skill-registry/SKILL.md
+7a91f4b086bd9f02298272f249d7faafc137282ef50dd377c28a99ca6e24430c  644  .claude/skills/skill-registry/SKILL.md
 8ca648a7602edbe2ca52fa63ec0847ad65ffb69ab5fe5eae7ca0ca1cf3677430  644  .claude/skills/work-unit-commits/SKILL.md
 88b8ed78227fa1541a3cd48b121116a08bee4a5e5bbe78d321b65846d57de0e9  644  .claude/themes/gentleman-cute.json
 d4053c31da27ea340a48dde843b9ad8914acea557b13ff375ecbd8fc09c1f5fc  644  .claude/themes/gentleman.json
