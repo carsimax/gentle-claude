@@ -328,92 +328,10 @@ func TestResolveAgentInstall(t *testing.T) {
 			want:    CommandSequence{{"npm", "install", "-g", "--ignore-scripts", "@anthropic-ai/claude-code@latest"}},
 		},
 		{
-			name:    "opencode on darwin uses V2 npm package",
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "opencode on ubuntu system npm uses sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroUbuntu, PackageManager: "apt"},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"sudo", "npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "opencode on ubuntu nvm skips sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroUbuntu, PackageManager: "apt", NpmWritable: true},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "opencode on arch system npm uses sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroArch, PackageManager: "pacman"},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"sudo", "npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "opencode on fedora system npm uses sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroFedora, PackageManager: "dnf"},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"sudo", "npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "opencode on fedora nvm skips sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroFedora, PackageManager: "dnf", NpmWritable: true},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			// Issue #2499: the probe (#2493) accepts any Linux package manager
-			// on PATH; the resolver must not re-enumerate a subset of that list.
-			name:    "opencode on alpine system npm uses sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: "alpine", PackageManager: "apk", Supported: true},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"sudo", "npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "opencode on opensuse nvm skips sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: "opensuse-leap", PackageManager: "zypper", Supported: true, NpmWritable: true},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			// A Linux profile the probe rejected (no manager on PATH) must keep
-			// erroring: the default arm is gated on a non-empty PackageManager.
-			name:    "opencode on linux without package manager returns error",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: "unknown", PackageManager: ""},
-			agent:   model.AgentOpenCode,
-			wantErr: true,
-		},
-		{
 			name:    "claude-code on windows uses npm without sudo",
 			profile: system.PlatformProfile{OS: "windows", PackageManager: "winget", NpmWritable: true},
 			agent:   model.AgentClaudeCode,
 			want:    CommandSequence{{"npm", "install", "-g", "--ignore-scripts", "@anthropic-ai/claude-code@latest"}},
-		},
-		{
-			name:    "opencode on windows uses npm without sudo",
-			profile: system.PlatformProfile{OS: "windows", PackageManager: "winget"},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "kimi on windows uses uv to strictly enforce secure package installation",
-			profile: system.PlatformProfile{OS: "windows", PackageManager: "winget", Supported: true},
-			agent:   model.AgentKimi,
-			want:    CommandSequence{{"uv", "tool", "install", "--python", "3.13", "kimi-cli"}},
-		},
-		{
-			name:    "kimi on unix uses uv to strictly enforce secure package installation",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroUbuntu, PackageManager: "apt", Supported: true},
-			agent:   model.AgentKimi,
-			want:    CommandSequence{{"uv", "tool", "install", "--python", "3.13", "kimi-cli"}},
-		},
-		{
-			name:    "kimi on unsupported profile returns error",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroUbuntu, PackageManager: "apt", Supported: false},
-			agent:   model.AgentKimi,
-			wantErr: true,
 		},
 
 		{
@@ -452,82 +370,6 @@ func TestValidateAgentInstallPreflight(t *testing.T) {
 		errContains string
 	}{
 		{
-			name:    "kimi on unsupported platform returns unsupported error before uv lookup",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: "unknown", PackageManager: "", Supported: false},
-			agent:   model.AgentKimi,
-			lookPath: func(file string) (string, error) {
-				return "", fmt.Errorf("should not be called")
-			},
-			wantErr:     true,
-			errContains: "not supported on this platform",
-		},
-		{
-			name:    "kimi missing uv returns actionable remediation",
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true},
-			agent:   model.AgentKimi,
-			lookPath: func(file string) (string, error) {
-				if file == "uv" {
-					return "", fmt.Errorf("not found")
-				}
-				return "/usr/bin/" + file, nil
-			},
-			wantErr:     true,
-			errContains: "brew install uv",
-		},
-		{
-			name:    "kimi with uv present passes preflight",
-			profile: system.PlatformProfile{OS: "linux", PackageManager: "apt", Supported: true},
-			agent:   model.AgentKimi,
-			lookPath: func(file string) (string, error) {
-				if file == "uv" {
-					return "/usr/bin/uv", nil
-				}
-				return "", fmt.Errorf("not found")
-			},
-			wantErr: false,
-		},
-		{
-			name:    "pi missing binary returns actionable remediation",
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true},
-			agent:   model.AgentPi,
-			lookPath: func(file string) (string, error) {
-				if file == "pi" {
-					return "", fmt.Errorf("not found")
-				}
-				return "/usr/bin/" + file, nil
-			},
-			wantErr:     true,
-			errContains: "Pi requires the `pi` executable",
-		},
-		{
-			// Pi requires both `pi` and npm: InstallCommand always runs engramInitCommand()
-			// which executes `pnpm dlx` or `npm exec` (both need Node.js/npm).
-			name:    "pi with binary and npm present passes preflight",
-			profile: system.PlatformProfile{OS: "linux", PackageManager: "apt", Supported: true},
-			agent:   model.AgentPi,
-			lookPath: func(file string) (string, error) {
-				if file == "pi" || file == "npm" {
-					return "/usr/bin/" + file, nil
-				}
-				return "", fmt.Errorf("not found")
-			},
-			wantErr: false,
-		},
-		{
-			// Pi npm gate: pi present but npm absent must fail with Node.js remediation.
-			name:    "pi missing npm returns actionable remediation",
-			profile: system.PlatformProfile{OS: "windows", PackageManager: "winget", Supported: true},
-			agent:   model.AgentPi,
-			lookPath: func(file string) (string, error) {
-				if file == "pi" {
-					return "/usr/local/bin/pi", nil
-				}
-				return "", fmt.Errorf("not found")
-			},
-			wantErr:     true,
-			errContains: "Node.js",
-		},
-		{
 			// ClaudeCode does not require uv (that is Kimi-specific), but it does
 			// require npm. This case verifies that npm being present is sufficient
 			// for the preflight to pass — uv absence is irrelevant.
@@ -556,17 +398,6 @@ func TestValidateAgentInstallPreflight(t *testing.T) {
 			errContains: "winget install OpenJS.NodeJS.LTS",
 		},
 		{
-			// OpenCode also uses npm on Windows.
-			name:    "opencode missing npm returns actionable remediation",
-			profile: system.PlatformProfile{OS: "windows", PackageManager: "winget", Supported: true},
-			agent:   model.AgentOpenCode,
-			lookPath: func(file string) (string, error) {
-				return "", fmt.Errorf("not found")
-			},
-			wantErr:     true,
-			errContains: "npm",
-		},
-		{
 			name:    "silverblue missing npm returns actionable remediation and degraded path",
 			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroFedora, PackageManager: "rpm-ostree", Supported: true},
 			agent:   model.AgentClaudeCode,
@@ -576,31 +407,16 @@ func TestValidateAgentInstallPreflight(t *testing.T) {
 			wantErr:     true,
 			errContains: "rpm-ostree install -y nodejs npm && systemctl reboot",
 		},
-		{
-			name:    "silverblue missing uv returns actionable remediation and degraded path",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroFedora, PackageManager: "rpm-ostree", Supported: true},
-			agent:   model.AgentKimi,
-			lookPath: func(file string) (string, error) {
-				return "", fmt.Errorf("not found")
-			},
-			wantErr:     true,
-			errContains: "rpm-ostree install -y uv && systemctl reboot",
-		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var calls int
 			lookPath := tt.lookPath
 			if lookPath == nil {
 				lookPath = func(string) (string, error) { return "", fmt.Errorf("not found") }
 			}
-			wrappedLookPath := func(file string) (string, error) {
-				calls++
-				return lookPath(file)
-			}
 			origLookPath := cmdLookPath
-			cmdLookPath = wrappedLookPath
+			cmdLookPath = lookPath
 			t.Cleanup(func() { cmdLookPath = origLookPath })
 
 			err := ValidateAgentInstallPreflight(tt.profile, tt.agent)
@@ -610,13 +426,6 @@ func TestValidateAgentInstallPreflight(t *testing.T) {
 
 			if tt.wantErr && !strings.Contains(err.Error(), tt.errContains) {
 				t.Fatalf("ValidateAgentInstallPreflight() error = %q, want to contain %q", err.Error(), tt.errContains)
-			}
-			if tt.name == "kimi on unsupported platform returns unsupported error before uv lookup" && strings.Contains(strings.ToLower(err.Error()), "install uv") {
-				t.Fatalf("ValidateAgentInstallPreflight() unsupported-platform error leaked uv remediation: %q", err.Error())
-			}
-
-			if tt.name == "kimi on unsupported platform returns unsupported error before uv lookup" && calls != 0 {
-				t.Fatalf("ValidateAgentInstallPreflight() called uv lookup %d times on unsupported platform, want 0", calls)
 			}
 		})
 	}
@@ -697,35 +506,5 @@ func TestResolveComponentInstall(t *testing.T) {
 func TestPowerShellSingleQuotedValue(t *testing.T) {
 	if got, want := system.PowerShellSingleQuoted(`C:\Users\O'Brien\Temp`), `C:\Users\O''Brien\Temp`; got != want {
 		t.Fatalf("PowerShellSingleQuoted() = %q, want %q", got, want)
-	}
-}
-
-func TestUVInstallHint(t *testing.T) {
-	tests := []struct {
-		pm   string
-		want string
-	}{
-		{
-			pm:   "rpm-ostree",
-			want: "rpm-ostree install -y --apply-live uv (or see https://docs.astral.sh/uv/getting-started/installation/)",
-		},
-		{
-			pm:   "brew",
-			want: "brew install uv",
-		},
-		{
-			pm:   "unknown-pm",
-			want: "https://docs.astral.sh/uv/getting-started/installation/",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.pm, func(t *testing.T) {
-			profile := system.PlatformProfile{OS: "linux", PackageManager: tt.pm}
-			got := uvInstallHint(profile)
-			if got != tt.want {
-				t.Fatalf("uvInstallHint(%q) = %q, want %q", tt.pm, got, tt.want)
-			}
-		})
 	}
 }

@@ -33,6 +33,7 @@ type OpenCodeObservation struct {
 // Identifiers are deliberately dropped. This pure function offers no
 // exactly-once claim and does not require caller identity retention.
 // No hooks, transcript retrieval, installation, network, or telemetry send occurs.
+// TODO(claude-only C3 wave 3): remove after consumers (used only by telemetryruntime.SendOpenCode).
 func NormalizeOpenCode(input io.Reader) (*OpenCodeObservation, error) {
 	data, err := io.ReadAll(io.LimitReader(input, OpenCodeMaxBytes+1))
 	if err != nil || len(data) > OpenCodeMaxBytes {

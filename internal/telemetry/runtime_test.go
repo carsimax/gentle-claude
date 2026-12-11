@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -22,10 +21,15 @@ func tokenReported(sum string) string {
 }
 
 func TestRuntimeAgentClassesMatchPackagedAgents(t *testing.T) {
-	want := append([]string{"orchestrator", "worker", "explore", "verify", "unknown"}, opencode.ConfigurableAgentPhases()...)
-	// Pi packages exactly these additional agents outside the configurable OpenCode phases.
-	piOnlyPackagedAgents := []string{"sdd-status", "sdd-sync"}
-	want = append(want, piOnlyPackagedAgents...)
+	// The agent class enum is a published telemetry contract: it is pinned
+	// literally so it no longer depends on any runtime package.
+	want := []string{
+		"orchestrator", "worker", "explore", "verify", "unknown",
+		"sdd-init", "sdd-explore", "sdd-research", "sdd-propose", "sdd-spec", "sdd-design", "sdd-tasks", "sdd-apply", "sdd-verify", "sdd-archive", "sdd-onboard",
+		"jd-judge-a", "jd-judge-b", "jd-fix-agent",
+		"review-risk", "review-readability", "review-reliability", "review-resilience", "review-refuter", "review-validator",
+		"sdd-status", "sdd-sync",
+	}
 	goClasses := strings.Split(runtimeAgentClasses, "|")
 
 	data, err := os.ReadFile("../../contracts/telemetry/runtime/v1/schemas/aggregate.schema.json")
@@ -52,7 +56,7 @@ func TestRuntimeAgentClassesMatchPackagedAgents(t *testing.T) {
 	for source, got := range map[string][]string{"Go": goClasses, "JSON Schema": schemaClasses} {
 		slices.Sort(got)
 		if !slices.Equal(got, want) {
-			t.Errorf("%s runtime agent classes = %v, want fixed classes plus OpenCode and Pi packaged agents %v", source, got, want)
+			t.Errorf("%s runtime agent classes = %v, want the pinned contract classes %v", source, got, want)
 		}
 	}
 }

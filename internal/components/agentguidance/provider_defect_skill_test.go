@@ -11,7 +11,6 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
@@ -45,11 +44,8 @@ var providerDefectStub = []string{
 func providerDefectCarriers(t *testing.T) []model.AgentID {
 	t.Helper()
 	var carriers []model.AgentID
-	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentPi || agent.ID == model.AgentConductor {
-			continue
-		}
-		for _, capability := range []string{"", "small"} {
+	for _, agent := range claudeAgents() {
+		for _, capability := range []string{""} {
 			rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor, capability)
 			if err != nil {
 				t.Fatalf("RenderOrchestratorWithSource(%q, %q) error = %v", agent.ID, capability, err)
@@ -83,8 +79,8 @@ func TestRenderedOrchestratorsKeepOnlyTheProviderDefectStub(t *testing.T) {
 	// The handoff belongs to the review lifecycle: exactly the non-Pi runtimes
 	// with receipt-driven development carry it.
 	var want []model.AgentID
-	for _, agent := range catalog.AllAgents() {
-		if agent.ID != model.AgentPi && model.SupportsReceiptDrivenDevelopment(agent.ID) {
+	for _, agent := range claudeAgents() {
+		if model.SupportsReceiptDrivenDevelopment(agent.ID) {
 			want = append(want, agent.ID)
 		}
 	}

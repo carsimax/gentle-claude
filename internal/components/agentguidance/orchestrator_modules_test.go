@@ -49,7 +49,7 @@ func TestBuildOrchestratorModulesReconstructsPublicRender(t *testing.T) {
 	if got != public {
 		t.Fatalf("reconstructed core and modules differ from the public render (%d vs %d bytes)", len(got), len(public))
 	}
-	annotated, err := renderOrchestrator(model.AgentClaudeCode, fakeModuleContract, "", true)
+	annotated, err := renderOrchestrator(model.AgentClaudeCode, fakeModuleContract, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +270,7 @@ func TestBuildOrchestratorModulesRejectsUnsupportedBindings(t *testing.T) {
 		dir   string
 		want  error
 	}{
-		{"pi runtime", model.AgentPi, testModuleDir, errOrchestratorModulesUnsupported},
+		{"non-Claude runtime", model.AgentID("other-runtime"), testModuleDir, errOrchestratorModulesUnsupported},
 		{"empty binding", model.AgentClaudeCode, "", errInvalidOrchestratorModuleDir},
 		{"blank binding", model.AgentClaudeCode, "   ", errInvalidOrchestratorModuleDir},
 		{"project-relative binding", model.AgentClaudeCode, ".claude/gentle-ai/orchestrator", errInvalidOrchestratorModuleDir},
@@ -293,12 +293,6 @@ func TestBuildOrchestratorModulesRejectsUnsupportedBindings(t *testing.T) {
 				t.Fatal("rejected binding returned a partial bundle")
 			}
 		})
-	}
-
-	// The public renderer of an unsupported runtime is unchanged and unmarked.
-	codex, err := RenderOrchestratorWithSource(model.AgentCodex, fakeModuleContract, "")
-	if err != nil || strings.Contains(codex, orchestratorFragmentMarkerToken) || !strings.Contains(codex, testModuleContract) {
-		t.Fatalf("public Codex render changed: err=%v", err)
 	}
 }
 
@@ -382,23 +376,4 @@ func (b orchestratorModuleBundle) reconstruct() (string, error) {
 	}
 	out.WriteString(b.core[cursor:])
 	return out.String(), nil
-}
-
-// gentle-ai#5682 follow-up: the ODD gate summarizes the high-risk list, and a
-// literal reader must not find a broader item 1 there than in the routing list.
-func TestOrchestratorODDGateKeepsItemOneRebuildCondition(t *testing.T) {
-	shared, err := assets.Read(sharedOrchestratorSectionsAsset)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gate := sharedOrchestratorSection(shared, "Delegated Verification Gate (MANDATORY)"+oddOnlySectionSuffix)
-	if gate == "" {
-		t.Fatal("ODD-only Delegated Verification Gate section is missing")
-	}
-	if want := "changing or deleting existing stored data that cannot be rebuilt"; !strings.Contains(gate, want) {
-		t.Fatalf("ODD gate high-risk summary is missing %q", want)
-	}
-	if old := "changing or deleting existing stored data or other irreversible effects"; strings.Contains(gate, old) {
-		t.Fatalf("ODD gate keeps the broader summary %q", old)
-	}
 }

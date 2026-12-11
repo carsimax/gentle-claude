@@ -66,6 +66,7 @@ func allowed(home string, getenv func(string) string) bool {
 // failure is discarded without exposing source content or error details.
 // Like SendRuntime, context bounds HTTP, not arbitrary caller-owned input; the
 // CLI supplies bytes already read under its bounded stdin deadline.
+// TODO(claude-only C3 wave 3): remove after consumers (cli/telemetry_runtime.go).
 func SendOpenCode(ctx context.Context, home string, getenv func(string) string, input io.Reader, client *http.Client) string {
 	decision, err := sendOpenCode(ctx, home, getenv, input, client)
 	if err != nil {

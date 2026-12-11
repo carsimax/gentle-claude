@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -147,7 +146,7 @@ func TestRenderRoutingTrackedPendingRuleKeepsEveryLegalPendingState(t *testing.T
 		{"no abandonment and no fake final delivery", []string{"never abandon runnable work", "present an unverified outcome as final"}},
 	}
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -172,7 +171,7 @@ func TestRenderRoutingTrackedPendingRuleKeepsEveryLegalPendingState(t *testing.T
 func TestRenderRoutingContinuesAuthorizedWork(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -197,11 +196,6 @@ func TestRenderRoutingContinuesAuthorizedWork(t *testing.T) {
 			if !strings.Contains(rendered, "Hedged wording is not a stop") {
 				t.Errorf("RenderRouting(%q) lost the hedged-wording rule", agent.ID)
 			}
-			// PRESERVE: an unavailable verifier is still reported unavailable on
-			// the runtime that names it, never retried into ceremony.
-			if agent.ID == model.AgentPi && !strings.Contains(rendered, failedCheckRule+"; an unavailable verifier or subagent is reported as unavailable, never retried") {
-				t.Errorf("RenderRouting(%q) does not distinguish failed checks from unavailable capabilities", agent.ID)
-			}
 		})
 	}
 }
@@ -221,11 +215,7 @@ const nativeCheckingClosePointer = "Continuity and missing proof follow the ODD 
 func TestInstalledNativeCheckingContinuesAuthorizedWork(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentPi || agent.ID == model.AgentConductor {
-			// Pi's prompt is owned by Gentle Shell; Conductor is catalog-only.
-			continue
-		}
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 

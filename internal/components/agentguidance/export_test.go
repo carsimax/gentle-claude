@@ -16,18 +16,10 @@ func SetReviewContractSource(source ReviewContractSource) {
 	reviewContractSource = source
 }
 
-// RenderOrchestrator composes the orchestrator instructions one runtime
-// installs: its asset with the shared ODD sections expanded, the native review
-// execution contract bound to the runtime identity where the runtime receives
-// receipt-driven development, and no template tokens.
-//
-// A runtime outside model.SupportsReceiptDrivenDevelopment receives ODD only:
-// the provider defect handoff (which exists to settle the review consent
-// envelope) and the review lifecycle are removed, and the verification and
-// checking contracts take their ODD-only form. A render that would still carry
-// review wording fails closed.
-//
-// Pi is rejected: its prompt is owned by the Gentle Shell package.
+// RenderOrchestrator composes the Claude Code orchestrator instructions: its
+// asset with the shared ODD sections expanded, the native review execution
+// contract bound to the runtime identity, and no template tokens. Any other
+// runtime is rejected.
 //
 // It renders with the package-level review contract source; production callers
 // use RenderOrchestratorWithSource or RoutingOptions.ReviewContract instead.

@@ -37,10 +37,7 @@ func TestInjectWritesSupportFiles(t *testing.T) {
 		agent        model.AgentID
 		wantCommands []string
 	}{
-		{agent: model.AgentOpenCode, wantCommands: []string{"skill-creator.md"}},
-		{agent: model.AgentQwenCode, wantCommands: []string{"skill-creator.md"}},
 		{agent: model.AgentClaudeCode},
-		{agent: model.AgentCodex},
 	} {
 		t.Run(string(tt.agent), func(t *testing.T) {
 			home := t.TempDir()

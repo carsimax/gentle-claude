@@ -73,36 +73,6 @@ func TestNewEngine_ClaudeCode_ReturnsClaudeEngine(t *testing.T) {
 	}
 }
 
-func TestNewEngine_OpenCode_ReturnsOpenCodeEngine(t *testing.T) {
-	engine := NewEngine(model.AgentOpenCode)
-	if engine == nil {
-		t.Fatal("expected non-nil engine for opencode")
-	}
-	if engine.Agent() != model.AgentOpenCode {
-		t.Errorf("Agent() = %q, want %q", engine.Agent(), model.AgentOpenCode)
-	}
-}
-
-func TestNewEngine_GeminiCLI_ReturnsGeminiEngine(t *testing.T) {
-	engine := NewEngine(model.AgentGeminiCLI)
-	if engine == nil {
-		t.Fatal("expected non-nil engine for gemini-cli")
-	}
-	if engine.Agent() != model.AgentGeminiCLI {
-		t.Errorf("Agent() = %q, want %q", engine.Agent(), model.AgentGeminiCLI)
-	}
-}
-
-func TestNewEngine_Codex_ReturnsCodexEngine(t *testing.T) {
-	engine := NewEngine(model.AgentCodex)
-	if engine == nil {
-		t.Fatal("expected non-nil engine for codex")
-	}
-	if engine.Agent() != model.AgentCodex {
-		t.Errorf("Agent() = %q, want %q", engine.Agent(), model.AgentCodex)
-	}
-}
-
 func TestNewEngine_Unknown_ReturnsNil(t *testing.T) {
 	engine := NewEngine(model.AgentID("unknown-agent"))
 	if engine != nil {
@@ -129,34 +99,10 @@ func TestClaudeEngine_AgentID(t *testing.T) {
 	}
 }
 
-func TestOpenCodeEngine_AgentID(t *testing.T) {
-	e := &OpenCodeEngine{}
-	if e.Agent() != model.AgentOpenCode {
-		t.Errorf("OpenCodeEngine.Agent() = %q, want %q", e.Agent(), model.AgentOpenCode)
-	}
-}
-
-func TestGeminiEngine_AgentID(t *testing.T) {
-	e := &GeminiEngine{}
-	if e.Agent() != model.AgentGeminiCLI {
-		t.Errorf("GeminiEngine.Agent() = %q, want %q", e.Agent(), model.AgentGeminiCLI)
-	}
-}
-
-func TestCodexEngine_AgentID(t *testing.T) {
-	e := &CodexEngine{}
-	if e.Agent() != model.AgentCodex {
-		t.Errorf("CodexEngine.Agent() = %q, want %q", e.Agent(), model.AgentCodex)
-	}
-}
-
 // TestAllSupportedEngines verifies that all supported engine IDs produce non-nil engines.
 func TestAllSupportedEngines(t *testing.T) {
 	supported := []model.AgentID{
 		model.AgentClaudeCode,
-		model.AgentOpenCode,
-		model.AgentGeminiCLI,
-		model.AgentCodex,
 	}
 	for _, id := range supported {
 		t.Run(string(id), func(t *testing.T) {

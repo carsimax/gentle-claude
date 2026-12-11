@@ -8,8 +8,12 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
 )
+
+// openCodeManagedAgent is the managed OpenCode orchestrator agent key.
+//
+// TODO(claude-only C3 wave 3): remove this file after consumers.
+const openCodeManagedAgent = "gentle-orchestrator"
 
 const (
 	backgroundStart = "<!-- gentle-ai:opencode-background-subagents -->"
@@ -34,7 +38,7 @@ func ApplyOpenCodeBackgroundPolicy(settingsPath string, enabled bool) (Result, e
 	if !ok {
 		return Result{}, nil
 	}
-	managed, ok := agents[opencodedefault.ManagedAgent].(map[string]any)
+	managed, ok := agents[openCodeManagedAgent].(map[string]any)
 	if !ok {
 		return Result{}, nil
 	}
@@ -74,6 +78,6 @@ func ApplyOpenCodeBackgroundPolicy(settingsPath string, enabled bool) (Result, e
 func mustBackgroundOverlay(managed map[string]any) []byte {
 	// Only the prompt is changed; all other user-owned settings remain intact.
 	prompt := managed["prompt"].(string)
-	overlay, _ := json.Marshal(map[string]any{"agent": map[string]any{opencodedefault.ManagedAgent: map[string]any{"prompt": prompt}}})
+	overlay, _ := json.Marshal(map[string]any{"agent": map[string]any{openCodeManagedAgent: map[string]any{"prompt": prompt}}})
 	return overlay
 }

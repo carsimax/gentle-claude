@@ -23,6 +23,8 @@ func ClaudeGlobalModulePaths(homeDir string) ([]string, error) {
 	return globalModulePaths(homeDir, model.AgentClaudeCode)
 }
 
+// TODO(claude-only C3 wave 3): remove after consumers.
+//
 // CodexGlobalModulePaths reports every file RetireCodexGlobalModules may
 // change. It returns nil when no module ledger exists.
 func CodexGlobalModulePaths(homeDir string) ([]string, error) {
@@ -54,6 +56,9 @@ func RetireClaudeGlobalModules(homeDir string, contract ReviewContractSource) (R
 	return retireGlobalModules(homeDir, model.AgentClaudeCode, contract)
 }
 
+// TODO(claude-only C3 wave 3): remove after consumers. Codex can no longer be
+// rendered, so this fails when a Codex module ledger is present.
+//
 // RetireCodexGlobalModules replaces the user-global Codex module core with the
 // monolithic orchestrator and retires only ledger-owned modules.
 func RetireCodexGlobalModules(homeDir string, contract ReviewContractSource) (Result, error) {

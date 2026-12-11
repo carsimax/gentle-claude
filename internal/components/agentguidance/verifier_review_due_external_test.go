@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -16,7 +15,7 @@ import (
 
 // S1-S2: public renderer checks across the entire supported runtime catalog.
 func TestVerifierReviewDueContract(t *testing.T) {
-	for _, a := range catalog.AllAgents() {
+	for _, a := range claudeAgents() {
 		t.Run(string(a.ID), func(t *testing.T) {
 			text, err := agentguidance.RenderRouting(a.ID)
 			if err != nil {
@@ -61,17 +60,14 @@ func TestVerifierReviewDueContract(t *testing.T) {
 // dump is optional scratch-only differential evidence, not a fixed-commit test.
 func TestVerifierReviewDueCarriers(t *testing.T) {
 	snapshots := map[string]string{}
-	for _, a := range catalog.AllAgents() {
+	for _, a := range claudeAgents() {
 		t.Run(string(a.ID), func(t *testing.T) {
 			route, err := agentguidance.RenderRouting(a.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			snapshots["routing/"+string(a.ID)] = route
-			for _, capability := range []string{"capable", "small"} {
-				if a.ID == model.AgentPi {
-					continue
-				}
+			for _, capability := range []string{"capable"} {
 				body, err := agentguidance.RenderOrchestratorWithSource(a.ID, reviewassets.ReviewExecutionContractFor, capability)
 				if err != nil {
 					t.Fatal(err)
@@ -118,12 +114,6 @@ func TestVerifierReviewDueCarriers(t *testing.T) {
 						variant = "modules"
 					}
 					snapshots["installed/"+string(a.ID)+"/"+variant+"/"+rel] = strings.ReplaceAll(body, root, "<ROOT>")
-				}
-				if a.ID == model.AgentConductor {
-					if len(result.Files) != 0 {
-						t.Fatal("catalog-only runtime wrote guidance")
-					}
-					continue
 				}
 				if !strings.Contains(carrier, route) {
 					t.Fatal("actual carrier does not contain exact public routing output")

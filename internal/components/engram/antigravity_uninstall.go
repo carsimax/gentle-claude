@@ -10,6 +10,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
+// TODO(claude-only C3 wave 3): remove after consumers (internal/cli, internal/components/uninstall).
 // AntigravityPluginDir is the plugin-owned Engram registration directory for
 // one Antigravity config home. agy 1.4 loads plugins only from the shared
 // ~/.gemini/config root (#5930), so it never depends on the desktop/CLI variant.
@@ -17,18 +18,21 @@ func AntigravityPluginDir(homeDir string) string {
 	return filepath.Join(homeDir, ".gemini", "config", "plugins", "gentle-ai-engram")
 }
 
+// TODO(claude-only C3 wave 3): remove after consumers.
 // AntigravityLegacyPluginDir is where gentle-ai wrote the Engram plugin before
 // agy 1.4 (#5930).
 func AntigravityLegacyPluginDir(homeDir string) string {
 	return filepath.Join(homeDir, ".gemini", "antigravity-cli", "plugins", "gentle-ai-engram")
 }
 
+// TODO(claude-only C3 wave 3): remove after consumers.
 // AntigravityPluginAssetPaths returns the Engram plugin assets install writes
 // for one Antigravity config home, in install order.
 func AntigravityPluginAssetPaths(homeDir string) []string {
 	return antigravityPluginAssetPathsIn(AntigravityPluginDir(homeDir))
 }
 
+// TODO(claude-only C3 wave 3): remove after consumers.
 // AntigravityLegacyPluginAssetPaths returns the Engram plugin assets older
 // gentle-ai versions wrote under AntigravityLegacyPluginDir. Install migrates
 // them away and uninstall removes any that remain.
@@ -44,31 +48,7 @@ func antigravityPluginAssetPathsIn(dir string) []string {
 	}
 }
 
-// removeLegacyAntigravityPlugin retires the managed plugin assets an older
-// gentle-ai wrote under AntigravityLegacyPluginDir (#5930). Only byte-identical
-// managed assets are removed and the directory only when it is left empty;
-// edited assets and unrelated plugins are never touched. It returns the
-// removed asset paths.
-func removeLegacyAntigravityPlugin(homeDir string) ([]string, error) {
-	var removed []string
-	for _, path := range AntigravityLegacyPluginAssetPaths(homeDir) {
-		ok, err := RemoveManagedAntigravityPluginAsset(path)
-		if err != nil {
-			return removed, err
-		}
-		if ok {
-			removed = append(removed, path)
-		}
-	}
-	dir := AntigravityLegacyPluginDir(homeDir)
-	if entries, err := os.ReadDir(dir); err == nil && len(entries) == 0 {
-		if err := os.Remove(dir); err != nil && !os.IsNotExist(err) {
-			return removed, fmt.Errorf("remove empty legacy Antigravity Engram plugin dir %q: %w", dir, err)
-		}
-	}
-	return removed, nil
-}
-
+// TODO(claude-only C3 wave 3): remove after consumers.
 // RemoveManagedAntigravityPluginAsset removes path only when it is a regular
 // file byte-identical to the asset install writes there (#779). The MCP
 // config embeds the resolved engram command, so it is managed when re-rendering

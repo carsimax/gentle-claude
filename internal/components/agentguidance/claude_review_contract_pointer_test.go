@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -63,35 +62,6 @@ func TestClaudeOrchestratorPointsToReviewContractFile(t *testing.T) {
 		if strings.Contains(rendered, moved) {
 			t.Errorf("Claude orchestrator still carries lifecycle text %q", moved)
 		}
-	}
-}
-
-// Every other review runtime keeps the full contract inline, byte for byte.
-func TestNonClaudeOrchestratorsKeepInlineReviewContract(t *testing.T) {
-	t.Parallel()
-
-	for _, runtime := range catalog.AllAgents() {
-		agent := runtime.ID
-		if agent == model.AgentClaudeCode || agent == model.AgentConductor || agent == model.AgentPi || !model.SupportsReceiptDrivenDevelopment(agent) {
-			continue
-		}
-		t.Run(string(agent), func(t *testing.T) {
-			t.Parallel()
-			contract, err := reviewassets.ReviewExecutionContractFor(agent)
-			if err != nil {
-				t.Fatal(err)
-			}
-			rendered, err := agentguidance.RenderOrchestrator(agent)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := strings.Count(rendered, strings.TrimSpace(contract)); got != 1 {
-				t.Errorf("%s orchestrator carries its review contract %d times, want 1", agent, got)
-			}
-			if strings.Contains(rendered, claudeReviewContractFile) {
-				t.Errorf("%s orchestrator points at the Claude-only contract file", agent)
-			}
-		})
 	}
 }
 

@@ -54,6 +54,7 @@ type managedManifest struct {
 
 // ManagedPaths accepts the adapter's resolved config directory, including XDG.
 // The manifest lives outside plugins; no user JSON or exporter is modified.
+// TODO(claude-only C3 wave 3): remove after consumers (cli/run.go, cli/sync.go, uninstall; OpenCode plugin only).
 func ManagedPaths(configDir string) []string {
 	return []string{filepath.Join(configDir, "plugins", "telemetry-runtime.ts"), filepath.Join(configDir, ".gentle-ai-telemetry-runtime.json")}
 }
@@ -222,6 +223,7 @@ func manifestObject(raw []byte, keys ...string) (map[string]json.RawMessage, err
 
 // CheckManaged refuses unsafe/conflicting targets before a lifecycle snapshot.
 // Reconcile and removal also recheck at execution time.
+// TODO(claude-only C3 wave 3): remove after consumers (cli/run.go, uninstall; OpenCode plugin only).
 func CheckManaged(configDir string) error {
 	_, err := inspect(configDir)
 	return err
@@ -229,6 +231,7 @@ func CheckManaged(configDir string) error {
 
 // Reconcile installs or refreshes only this managed asset. Permission is checked
 // by the plugin at runtime, never by installation: disabled installs stay inert.
+// TODO(claude-only C3 wave 3): remove after consumers (cli tests, uninstall tests; OpenCode plugin only).
 func Reconcile(configDir string) ([]string, error) {
 	changed, _, err := ReconcileForMajorWithRollback(configDir, opencode.RuntimeV1)
 	return changed, err
@@ -269,6 +272,7 @@ func (f *guardedFile) restore() error {
 // ReconcileForMajorWithRollback retains per-file journals for the selected runtime.
 // The caller must exclude this pair from unconditional snapshot restoration, even
 // if reconcile fails or never runs. Safe members restore despite other conflicts.
+// TODO(claude-only C3 wave 3): remove after consumers (cli/run.go; takes opencode.RuntimeMajor).
 func ReconcileForMajorWithRollback(configDir string, major opencode.RuntimeMajor) (changed []string, rollback func() error, err error) {
 	assetDir, err := major.PluginAssetDirectory()
 	if err != nil {
@@ -351,6 +355,7 @@ func ReconcileForMajorWithRollback(configDir string, major opencode.RuntimeMajor
 
 // RemoveManaged validates the pair immediately before transactional removal.
 // Drift is an explicit conflict, not permission to remove a user-modified asset.
+// TODO(claude-only C3 wave 3): remove after consumers (uninstall; OpenCode plugin only).
 func RemoveManaged(configDir string) (removed []string, err error) {
 	if _, err = inspect(configDir); err != nil {
 		return nil, err

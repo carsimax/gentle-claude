@@ -172,18 +172,3 @@ func TestSuperYoloAndYoloMatchBaseInjectionByteForByte(t *testing.T) {
 		})
 	}
 }
-
-func TestChuckNorrisLeavesOtherAgentsUnchanged(t *testing.T) {
-	baseHome, modeHome := t.TempDir(), t.TempDir()
-	if _, err := Inject(baseHome, geminiAdapter()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := InjectWithMode(modeHome, geminiAdapter(), model.ClaudePermissionChuckNorris, ""); err != nil {
-		t.Fatal(err)
-	}
-	want, _ := os.ReadFile(TargetPath(baseHome, geminiAdapter()))
-	got, _ := os.ReadFile(TargetPath(modeHome, geminiAdapter()))
-	if len(want) == 0 || !bytes.Equal(got, want) {
-		t.Fatalf("gemini output changed: %s vs %s", got, want)
-	}
-}

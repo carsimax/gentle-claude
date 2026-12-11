@@ -48,12 +48,6 @@ func (profileResolver) ResolveAgentInstall(profile system.PlatformProfile, agent
 	switch agent {
 	case model.AgentClaudeCode:
 		return resolveClaudeCodeInstall(profile), nil
-	case model.AgentOpenCode:
-		return resolveOpenCodeInstall(profile)
-	case model.AgentKilocode:
-		return resolveKilocodeInstall(profile), nil
-	case model.AgentKimi:
-		return resolveKimiInstall(profile)
 	default:
 		return nil, fmt.Errorf("install command is not supported for agent %q", agent)
 	}
@@ -79,47 +73,11 @@ func resolveClaudeCodeInstall(profile system.PlatformProfile) CommandSequence {
 	return CommandSequence{{"npm", "install", "-g", "--ignore-scripts", pkg}}
 }
 
-// resolveKilocodeInstall returns the npm install command sequence gentle-ai
-// shows for Kilocode — display text only, never executed by gentle-ai. On
-// Linux with system npm, sudo is required. With nvm/fnm/volta, it is not.
-// On Windows and macOS, sudo is never needed.
-func resolveKilocodeInstall(profile system.PlatformProfile) CommandSequence {
-	const pkg = "@kilocode/cli@latest"
-	if profile.OS == "linux" && !profile.NpmWritable {
-		return CommandSequence{{"sudo", "npm", "install", "-g", "--ignore-scripts", pkg}}
-	}
-	return CommandSequence{{"npm", "install", "-g", "--ignore-scripts", pkg}}
-}
-
-// resolveKimiInstall returns the official Kimi install command sequence.
-// To avoid the security risks of pipe-to-shell patterns (curl | bash),
-// we execute the underlying command that the scripts alias: `uv tool install`.
-func resolveKimiInstall(profile system.PlatformProfile) (CommandSequence, error) {
-	// Kimi CLI is a python-based tool. We use Astral's `uv` as our deterministic
-	// prerequisite manager to ensure secure and isolated installs.
-	if !profile.Supported {
-		return nil, fmt.Errorf("Kimi is not supported on this platform (%s/%s)", profile.OS, profile.LinuxDistro)
-	}
-
-	// We explicitly request python 3.13 as strictly defined by Kimi upstream.
-	return CommandSequence{{"uv", "tool", "install", "--python", "3.13", "kimi-cli"}}, nil
-}
-
 // npmBasedAgents is the set of agents whose auto-install runs npm commands.
 // When any of these agents is selected, npm (and therefore Node.js) must be
 // present before the pipeline reaches the agent install step.
-//
-// AgentPi is included because InstallCommand always runs engramInitCommand(),
-// which executes either `pnpm dlx` or `npm exec` (both require Node.js). The
-// npm-presence check is a sound proxy for Node.js availability.
 var npmBasedAgents = map[model.AgentID]struct{}{
 	model.AgentClaudeCode: {},
-	model.AgentOpenCode:   {},
-	model.AgentKilocode:   {},
-	model.AgentGeminiCLI:  {},
-	model.AgentCodex:      {},
-	model.AgentQwenCode:   {},
-	model.AgentPi:         {},
 }
 
 // ValidateAgentInstallPreflight validates agent-specific prerequisites that must
@@ -130,21 +88,6 @@ func ValidateAgentInstallPreflight(profile system.PlatformProfile, agent model.A
 			return err
 		}
 	}
-	switch agent {
-	case model.AgentKimi:
-		return validateKimiInstallPreflight(profile)
-	case model.AgentPi:
-		return validatePiInstallPreflight()
-	default:
-		return nil
-	}
-}
-
-func validatePiInstallPreflight() error {
-	if _, err := cmdLookPath("pi"); err != nil {
-		return fmt.Errorf("Pi requires the `pi` executable in PATH before installing Gentle AI Pi packages")
-	}
-
 	return nil
 }
 
@@ -167,46 +110,6 @@ func validateNpmInstallPreflight(profile system.PlatformProfile) error {
 		return fmt.Errorf("%s", msg)
 	}
 	return nil
-}
-
-func validateKimiInstallPreflight(profile system.PlatformProfile) error {
-	if !profile.Supported {
-		return fmt.Errorf("Kimi is not supported on this platform (%s/%s)", profile.OS, profile.LinuxDistro)
-	}
-
-	if _, err := cmdLookPath("uv"); err != nil {
-		msg := fmt.Sprintf(
-			"Kimi requires Astral uv, but `uv` was not found in PATH.\n"+
-				"Install uv and retry:\n"+
-				"  %s",
-			uvInstallHint(profile),
-		)
-		if profile.PackageManager == "rpm-ostree" {
-			msg += "\nIf a pending deployment prevents --apply-live, stage without it and reboot:\n  rpm-ostree install -y uv && systemctl reboot"
-		}
-		return fmt.Errorf("%s", msg)
-	}
-
-	return nil
-}
-
-func uvInstallHint(profile system.PlatformProfile) string {
-	switch profile.PackageManager {
-	case "brew":
-		return "brew install uv"
-	case "apt":
-		return "sudo apt-get install -y uv (or see https://docs.astral.sh/uv/getting-started/installation/)"
-	case "pacman":
-		return "sudo pacman -S --noconfirm uv"
-	case "dnf":
-		return "sudo dnf install -y uv"
-	case "rpm-ostree":
-		return "rpm-ostree install -y --apply-live uv (or see https://docs.astral.sh/uv/getting-started/installation/)"
-	case "winget":
-		return "winget install --id astral-sh.uv -e --accept-source-agreements --accept-package-agreements"
-	default:
-		return "https://docs.astral.sh/uv/getting-started/installation/"
-	}
 }
 
 func (profileResolver) ResolveComponentInstall(profile system.PlatformProfile, component model.ComponentID) (CommandSequence, error) {
@@ -242,39 +145,6 @@ func (profileResolver) ResolveDependencyInstall(profile system.PlatformProfile, 
 			profile.PackageManager,
 			profile.OS,
 			profile.LinuxDistro,
-		)
-	}
-}
-
-// resolveOpenCodeInstall is display-only advice for new V2 installations.
-// Released @opencode/cli needs its postinstall binary setup: never add
-// --ignore-scripts. Existing V1 installations are not upgraded by this advice.
-// Source: https://opencode.ai/v2/docs/migrate-v1/
-func resolveOpenCodeInstall(profile system.PlatformProfile) (CommandSequence, error) {
-	const pkg = "@opencode/cli@latest"
-	switch profile.PackageManager {
-	case "brew":
-		return CommandSequence{
-			{"npm", "install", "-g", pkg},
-		}, nil
-	case "winget":
-		// On Windows, npm global installs do not require sudo.
-		return CommandSequence{{"npm", "install", "-g", pkg}}, nil
-	default:
-		// Any package manager the system probe accepted is enough here: the
-		// install runs through npm, never through the manager itself, so
-		// re-enumerating managers would silently narrow the probe's list
-		// (issue #2499). The gate keeps a probe-rejected Linux profile
-		// (empty PackageManager) on the unsupported arm.
-		if profile.OS == "linux" && profile.PackageManager != "" {
-			if profile.NpmWritable {
-				return CommandSequence{{"npm", "install", "-g", pkg}}, nil
-			}
-			return CommandSequence{{"sudo", "npm", "install", "-g", pkg}}, nil
-		}
-		return nil, fmt.Errorf(
-			"unsupported platform for opencode: os=%q distro=%q pm=%q",
-			profile.OS, profile.LinuxDistro, profile.PackageManager,
 		)
 	}
 }

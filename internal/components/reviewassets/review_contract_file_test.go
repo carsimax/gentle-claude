@@ -113,7 +113,7 @@ func TestRemoveReviewExecutionContractDeletesOnlyTheManagedFile(t *testing.T) {
 
 func TestReviewExecutionContractFileIsClaudeOnly(t *testing.T) {
 	home := t.TempDir()
-	for _, agent := range []model.AgentID{model.AgentOpenCode, model.AgentCodex, model.AgentKilocode} {
+	for _, agent := range []model.AgentID{model.AgentCodex} {
 		adapter, err := agents.NewAdapter(agent)
 		if err != nil {
 			t.Fatal(err)

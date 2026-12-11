@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 )
 
@@ -57,7 +56,7 @@ var decisionRoutingSpecs = []struct {
 func TestRenderRoutingRoutesDecisionsBeforeAsking(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -127,7 +126,7 @@ func decisionStepClauses(t *testing.T, rendered string) []string {
 func TestRenderRoutingPrioritizesTheRepresentableToolOverText(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -171,7 +170,7 @@ func TestRenderRoutingPrioritizesTheRepresentableToolOverText(t *testing.T) {
 func TestRenderRoutingBatchesOnlyWhenTheInterfaceSupportsIt(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -205,7 +204,7 @@ func TestRenderRoutingBatchesOnlyWhenTheInterfaceSupportsIt(t *testing.T) {
 func TestRenderRoutingScopesTheTextApprovalProhibitionToProviderConsent(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -253,7 +252,7 @@ func TestRenderRoutingGuardsEveryQuestionOnARealHumanDecision(t *testing.T) {
 	t.Parallel()
 
 	scopedBy := []string{"human decision remains", "otherwise", "only then", "only for", "never"}
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -291,7 +290,7 @@ func TestRenderRoutingGuardsEveryQuestionOnARealHumanDecision(t *testing.T) {
 func TestRenderRoutingKeepsDecisionRoutingGeneric(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		rendered, err := agentguidance.RenderRouting(agent.ID)
 		if err != nil {
 			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
@@ -316,7 +315,7 @@ func TestRenderRoutingKeepsDecisionRoutingGeneric(t *testing.T) {
 func TestRenderRoutingKeepsDecisionLimitsAndContinuity(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -391,7 +390,7 @@ func TestRenderRoutingReferenceDetailDefersEveryAskToStep3(t *testing.T) {
 		retiredAsk = "ask one focused user question only for a real unresolved product decision"
 		deferral   = "Step 3 decides whether that question is a tool ask or text."
 	)
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 

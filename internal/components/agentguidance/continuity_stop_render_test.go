@@ -4,10 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
 // harness-continuity S3/C6: missing proof forbids a completion claim, never
@@ -25,12 +23,8 @@ func TestRenderedOrchestratorNeverStopsForUnavailableProof(t *testing.T) {
 		smallModelHeading = "Orchestrator Instructions (Small Model)"
 	)
 
-	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentPi || agent.ID == model.AgentConductor {
-			// Pi's prompt is owned by Gentle Shell; Conductor is catalog-only.
-			continue
-		}
-		for _, capability := range []string{"", "small"} {
+	for _, agent := range claudeAgents() {
+		for _, capability := range []string{""} {
 			name := string(agent.ID) + "/capable"
 			if capability != "" {
 				name = string(agent.ID) + "/" + capability

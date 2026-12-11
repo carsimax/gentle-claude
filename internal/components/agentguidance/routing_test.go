@@ -7,15 +7,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"unicode"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/capabilitymanifest"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
 func TestRoutingIncludesApplicableTestFirstPolicy(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode, model.AgentKimi} {
+	for _, agent := range []model.AgentID{model.AgentClaudeCode} {
 		rendered, err := RenderRouting(agent)
 		if err != nil {
 			t.Fatal(err)
@@ -38,7 +36,7 @@ func TestRenderRoutingKeepsTestScratchOutOfTheWorktree(t *testing.T) {
 	t.Parallel()
 
 	const rule = "Keep test scratch state (temporary directories, `HOME`, `TMPDIR`, tool caches) outside the worktree in a `mktemp -d` directory; when it must live inside the worktree, use a path git excludes and remove it before finishing, so no tool cache or scratch path remains in the change. Subagents never delete scratch: they report its exact paths, and the parent removes outside scratch after use, including the paths a worker or verifier reports. Forward the applicable runner, this test discipline"
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		rendered, err := RenderRouting(agent.ID)
 		if err != nil {
 			t.Fatal(err)
@@ -66,7 +64,7 @@ func TestRenderRoutingCommitsWorkUnitsInReviewableSlices(t *testing.T) {
 
 	const rule = "Commit work units in reviewable slices of about 400 authored changed lines on the feature branch (branch first when on the default branch), with tests and docs alongside the behavior and a Conventional Commit message; a unit whose Risk line names a high-risk item gets its own commit so native review can take it alone, and the last slice closes the feature. Record the commit that holds each task in the feature document as evidence."
 	oddRule := strings.Replace(rule, "so native review can take it alone", "so verification can take it alone", 1)
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		rendered, err := RenderRouting(agent.ID)
 		if err != nil {
 			t.Fatal(err)
@@ -121,7 +119,7 @@ var retiredRemoteControlPlaneVocabulary = []string{
 // Every adapter must receive only the ODD workflow, not a selectable legacy route.
 func TestRenderRoutingOffersOnlyODD(t *testing.T) {
 	t.Parallel()
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 			rendered, err := RenderRouting(agent.ID)
@@ -141,9 +139,9 @@ func TestRenderRoutingOffersOnlyODD(t *testing.T) {
 func TestRenderRoutingSucceedsForEverySupportedAgent(t *testing.T) {
 	t.Parallel()
 
-	all := catalog.AllAgents()
-	if len(all) != supportedAgentCount {
-		t.Fatalf("catalog.AllAgents() returned %d agents, want %d", len(all), supportedAgentCount)
+	all := claudeAgents()
+	if len(all) != 1 {
+		t.Fatalf("claudeAgents() returned %d agents, want 1", len(all))
 	}
 
 	routing := capabilitymanifest.CanonicalImplementationRouting()
@@ -173,9 +171,6 @@ func TestRenderRoutingSucceedsForEverySupportedAgent(t *testing.T) {
 			// from prose invented by the renderer. Pi names its measured lookup
 			// gate instead (TestRenderRoutingNamesPiMeasuredExplorationGate).
 			lookups := fmt.Sprintf("more than approximately %d sequential lookups", routing.DelegatedDirect.ApproxSequentialLookupLimit)
-			if agent.ID == model.AgentPi {
-				lookups = "more than 3 lookups (the runtime's exploration notice fires past 3 lookups or 40,000 output bytes)"
-			}
 			for _, want := range []string{
 				fmt.Sprintf("one parallel batch (%d maximum)", routing.DirectInline.MaxEvidenceBatches),
 				fmt.Sprintf("at most %d calls", routing.DirectInline.MaxEvidenceCalls),
@@ -377,14 +372,14 @@ func TestRenderRoutingOrganicTaskContinuity(t *testing.T) {
 			"When RDD is disabled, do not start or prompt for RDD; ordinary checks remain",
 		}},
 	}
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 			rendered, err := RenderRouting(agent.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			guard := strings.Index(rendered, piStep(agent.ID, "First establish whether the requested outcome explicitly authorizes a change."))
+			guard := strings.Index(rendered, "First establish whether the requested outcome explicitly authorizes a change.")
 			organic := strings.Index(rendered, "### Organic Driven Development")
 			if guard < 0 || organic <= guard {
 				t.Fatal("ODD must follow the mutation-authorization guard")
@@ -502,7 +497,7 @@ func TestRenderRoutingClosesEachTaskWithAWorkUnitCommitAndReviewsIt(t *testing.T
 		}},
 	}
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -519,7 +514,7 @@ func TestRenderRoutingClosesEachTaskWithAWorkUnitCommitAndReviewsIt(t *testing.T
 			for _, tt := range applicable {
 				t.Run(tt.name, func(t *testing.T) {
 					for _, clause := range tt.clauses {
-						clause = piStep(agent.ID, strings.ReplaceAll(clause, "<runtime>", string(agent.ID)))
+						clause = strings.ReplaceAll(clause, "<runtime>", string(agent.ID))
 						if !strings.Contains(rendered, clause) {
 							t.Errorf("missing work-unit commit instruction %q", clause)
 						}
@@ -533,7 +528,7 @@ func TestRenderRoutingClosesEachTaskWithAWorkUnitCommitAndReviewsIt(t *testing.T
 func TestRenderRoutingAuthorizesOutcomesBeforeSelectingTopology(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -542,7 +537,7 @@ func TestRenderRoutingAuthorizesOutcomesBeforeSelectingTopology(t *testing.T) {
 				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
 			}
 
-			guard := piStep(agent.ID, "First establish whether the requested outcome explicitly authorizes a change.")
+			guard := "First establish whether the requested outcome explicitly authorizes a change."
 			guardOffset := strings.Index(rendered, guard)
 			topologyOffset := strings.Index(rendered, "**Direct inline:**")
 			if guardOffset < 0 || topologyOffset < 0 || guardOffset > topologyOffset {
@@ -556,7 +551,7 @@ func TestRenderRoutingAuthorizesOutcomesBeforeSelectingTopology(t *testing.T) {
 				"After explicit change intent is established",
 				"Every authorized change takes exactly one implementation route: direct inline or delegated direct.",
 			} {
-				if want = piStep(agent.ID, want); !strings.Contains(rendered, want) {
+				if !strings.Contains(rendered, want) {
 					t.Fatalf("RenderRouting(%q) is missing outcome-authorization clause %q:\n%s", agent.ID, want, rendered)
 				}
 			}
@@ -572,9 +567,9 @@ func TestRenderRoutingAuthorizesOutcomesBeforeSelectingTopology(t *testing.T) {
 func TestRenderRoutingMakesTheReviewKillSwitchDiscoverable(t *testing.T) {
 	t.Parallel()
 
-	all := catalog.AllAgents()
-	if len(all) != supportedAgentCount {
-		t.Fatalf("catalog.AllAgents() returned %d agents, want %d", len(all), supportedAgentCount)
+	all := claudeAgents()
+	if len(all) != 1 {
+		t.Fatalf("claudeAgents() returned %d agents, want 1", len(all))
 	}
 
 	for _, agent := range all {
@@ -649,7 +644,7 @@ func TestRenderRoutingOmitsRetiredRemoteControlPlaneVocabulary(t *testing.T) {
 			t.Parallel()
 
 			needle := strings.ToLower(forbidden)
-			for _, agent := range catalog.AllAgents() {
+			for _, agent := range claudeAgents() {
 				rendered, err := RenderRouting(agent.ID)
 				if err != nil {
 					t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
@@ -664,54 +659,10 @@ func TestRenderRoutingOmitsRetiredRemoteControlPlaneVocabulary(t *testing.T) {
 	}
 }
 
-func TestRenderRoutingIsSemanticallyEqualAcrossAgents(t *testing.T) {
-	t.Parallel()
-
-	// Routing is semantically equal across every runtime that shares an RDD
-	// capability: RDD runtimes carry the review clauses, the rest do not.
-	// Pi renders Gentle Shell's own ODD steps, so it forms its own group.
-	type routingGroup struct{ rdd, pi bool }
-	referenceAgent := map[routingGroup]model.AgentID{}
-	references := map[routingGroup][]string{}
-
-	for _, agent := range catalog.AllAgents() {
-		rendered, err := RenderRouting(agent.ID)
-		if err != nil {
-			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
-		}
-
-		// Each runtime declares its own identity on review commands; that is
-		// the one intended difference between runtimes of the same group.
-		rendered = strings.ReplaceAll(rendered, "--agent "+string(agent.ID)+" ", "--agent <runtime> ")
-		semantics := routingSemantics(rendered)
-		if len(semantics) == 0 {
-			t.Fatalf("RenderRouting(%q) carries no routing semantics", agent.ID)
-		}
-
-		group := routingGroup{rdd: model.SupportsReceiptDrivenDevelopment(agent.ID), pi: agent.ID == model.AgentPi}
-		reference := references[group]
-		if reference == nil {
-			referenceAgent[group] = agent.ID
-			references[group] = semantics
-			continue
-		}
-		if len(semantics) != len(reference) {
-			t.Fatalf("agent %q renders %d routing facts, agent %q renders %d",
-				agent.ID, len(semantics), referenceAgent[group], len(reference))
-		}
-		for i := range semantics {
-			if semantics[i] != reference[i] {
-				t.Fatalf("agent %q drifted from %q:\n got: %q\nwant: %q",
-					agent.ID, referenceAgent[group], semantics[i], reference[i])
-			}
-		}
-	}
-}
-
 func TestRenderRoutingIsDeterministic(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		first, err := RenderRouting(agent.ID)
 		if err != nil {
 			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
@@ -734,7 +685,7 @@ func TestRenderRoutingIsDeterministic(t *testing.T) {
 func TestRenderRoutingOpensWithTheODDProtocol(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -757,7 +708,6 @@ func TestRenderRoutingOpensWithTheODDProtocol(t *testing.T) {
 			}
 			previous := -1
 			for _, want := range orderedSubstrings {
-				want = piStep(agent.ID, want)
 				at := strings.Index(rendered, want)
 				if at < 0 {
 					t.Fatalf("RenderRouting(%q) is missing %q:\n%s", agent.ID, want, rendered)
@@ -775,7 +725,7 @@ func TestRenderRoutingOpensWithTheODDProtocol(t *testing.T) {
 				"Never describe this workflow only when asked about it: run it.",
 				"Resume an interrupted feature with `mem_context`",
 			} {
-				if want = piStep(agent.ID, want); !strings.Contains(rendered, want) {
+				if !strings.Contains(rendered, want) {
 					t.Fatalf("RenderRouting(%q) is missing ODD default-workflow clause %q:\n%s", agent.ID, want, rendered)
 				}
 			}
@@ -799,7 +749,7 @@ func TestRenderRoutingOpensWithTheODDProtocol(t *testing.T) {
 func TestRenderRoutingMakesDelegationMandatory(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -850,26 +800,6 @@ func TestRenderRoutingRejectsUnregisteredAgent(t *testing.T) {
 	}
 }
 
-// routingSemantics strips markdown formatting so two adapters may present the
-// same routing facts differently without the parity check reading formatting
-// as a semantic difference.
-func routingSemantics(rendered string) []string {
-	var facts []string
-	for _, line := range strings.Split(rendered, "\n") {
-		stripped := strings.Map(func(r rune) rune {
-			if unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsSpace(r) {
-				return unicode.ToLower(r)
-			}
-			return -1
-		}, line)
-		stripped = strings.Join(strings.Fields(stripped), " ")
-		if stripped != "" {
-			facts = append(facts, stripped)
-		}
-	}
-	return facts
-}
-
 // The user-facing usage guide describes the same spec-by-reference contract the
 // canonical routing renders, so it cannot drift silently (review follow-up).
 func TestUsageGuideDescribesTheSpecByReferenceFeatureDocument(t *testing.T) {
@@ -903,7 +833,7 @@ func TestUsageGuideDescribesTheSpecByReferenceFeatureDocument(t *testing.T) {
 func TestRenderRoutingSizesTasksByUnderstandingRiskAndResumability(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -1064,7 +994,7 @@ func TestRenderRoutingDelegatesForReason(t *testing.T) {
 		}, nil},
 	}
 
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -1074,7 +1004,7 @@ func TestRenderRoutingDelegatesForReason(t *testing.T) {
 			}
 			for _, spec := range specs {
 				for _, want := range spec.required {
-					if want = piStep(agent.ID, want); !strings.Contains(rendered, want) {
+					if !strings.Contains(rendered, want) {
 						t.Errorf("%s: RenderRouting(%q) is missing %q", spec.name, agent.ID, want)
 					}
 				}
@@ -1084,12 +1014,9 @@ func TestRenderRoutingDelegatesForReason(t *testing.T) {
 					}
 				}
 			}
-			// gentle-ai#6067: only Pi's rendering, mirrored by Gentle Shell, says
-			// the parallel units run in background when that mode is on.
 			const background = "launched together in one turn (in background when background mode is on);"
-			wantBackground := agent.ID == model.AgentPi
-			if got := strings.Contains(rendered, background); got != wantBackground {
-				t.Errorf("RenderRouting(%q) contains %q = %v, want %v", agent.ID, background, got, wantBackground)
+			if strings.Contains(rendered, background) {
+				t.Errorf("RenderRouting(%q) contains the Pi-only %q", agent.ID, background)
 			}
 			if strings.Count(rendered, "launched together") != strings.Count(rendered, "launched together in one turn") {
 				t.Errorf("RenderRouting(%q) says \"launched together\" without \"in one turn\"", agent.ID)
@@ -1106,7 +1033,7 @@ func TestRenderRoutingHighRiskItemOneCoversOnlyUnrebuildableData(t *testing.T) {
 
 	const itemOne = "(1) data or irreversible effects that cannot be rebuilt: migrations, changing or deleting existing stored data, persisted format changes (not saving new records, nor a dev or test database a seed or backup rebuilds);"
 	const retired = "(1) data or irreversible effects: migrations, changing or deleting existing stored data, persisted format changes (not saving new records)"
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		rendered, err := RenderRouting(agent.ID)
 		if err != nil {
 			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
@@ -1131,7 +1058,7 @@ func TestRenderRoutingKeepsSmallTasksInlineAndDifferentialChecksInScratch(t *tes
 		"Units of about 100 changed lines or less always run inline: writing them costs less than starting workers.",
 		"a copy of the base commit in a `mktemp -d` scratch directory, never committed as a test; committed tests never read git history or a fixed commit",
 	}
-	for _, agent := range catalog.AllAgents() {
+	for _, agent := range claudeAgents() {
 		rendered, err := RenderRouting(agent.ID)
 		if err != nil {
 			t.Fatal(err)
@@ -1145,61 +1072,4 @@ func TestRenderRoutingKeepsSmallTasksInlineAndDifferentialChecksInScratch(t *tes
 			t.Errorf("%s routing still suggests git stash or a HEAD copy for the differential check", agent.ID)
 		}
 	}
-}
-
-// Pi's ODD steps carry Gentle Shell's own clauses (the visible `todo`
-// projection, routing through the orchestrator's Mechanisms, phase reporting,
-// and its asset pointers). gentle-ai renders them so Gentle Shell consumes one
-// source instead of adapting the canon by hand; no other runtime receives them.
-func TestRenderRoutingGivesPiItsOwnODDSteps(t *testing.T) {
-	t.Parallel()
-
-	piClauses := []string{
-		"then create or rebuild the visible `todo` list from the reconciled feature tasks",
-		"Route each task through the orchestrator's Mechanisms",
-		"mirror the file and project the visible `todo` at each task transition",
-		"native review runs only under the user-owned RDD switch.",
-		"Phase reporting: the Gentle Shell prompt label is inferred automatically",
-		"Detail for steps 3–7: `orchestrator-delegation.md` and `orchestrator-memory.md`.",
-	}
-	// The hedged-wording rule lives in Pi's step 1 and in the canonical step 7;
-	// each runtime must carry it exactly once.
-	const hedged = "they may stop you or resume later asks for notes and separate commits"
-
-	for _, agent := range catalog.AllAgents() {
-		rendered, err := RenderRouting(agent.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, clause := range piClauses {
-			if got, want := strings.Contains(rendered, clause), agent.ID == model.AgentPi; got != want {
-				t.Errorf("%s routing contains %q = %t, want %t", agent.ID, clause, got, want)
-			}
-		}
-		if count := strings.Count(rendered, hedged); count != 1 {
-			t.Errorf("%s routing carries the hedged-wording rule %d times, want 1", agent.ID, count)
-		}
-	}
-}
-
-// piStepWording maps a canonical ODD step clause to the wording of the same
-// rule in Pi's own steps (piODDSteps), so the clause tests above hold every
-// runtime to the rule while Pi keeps Gentle Shell's phrasing.
-var piStepWording = map[string]string{
-	"1. **Authorize.** First establish whether the requested outcome explicitly authorizes a change.":                                                                          "1. **Authorize.** Investigation, explanation, review, comparison, and proposal-only requests stay read-only",
-	"First establish whether the requested outcome explicitly authorizes a change.":                                                                                            "Investigation, explanation, review, comparison, and proposal-only requests stay read-only",
-	"Investigation, explanation, review, audit, comparison, and solution-proposal or planning-only requests are read-only":                                                     "Investigation, explanation, review, comparison, and proposal-only requests stay read-only",
-	"must not write or edit files, delegate a writer, invoke apply, or create implementation artifacts":                                                                        "no writer, apply, or implementation artifacts",
-	"If change intent is ambiguous or conditional, ask one clarification and remain read-only until answered.":                                                                 "Ambiguous or conditional change intent (unclear whether a change is authorized at all) gets one clarification; stop and wait.",
-	"Size the task by the Task Size section below":                                                                                                                             "Size the task by the orchestrator's Task Size section",
-	"push, pull request creation, and merge remain the user's decisions under ordinary repository policy":                                                                      "push, pull request creation, and merge remain the user's decisions.",
-	"Explore only for a map you need to decide or route, never to read files you will read anyway before writing inline":                                                       "Do not delegate exploration of files you will read anyway to work inline; explore only for a map you need to decide or route.",
-	"Each test asserts every observable effect of the rule (output, exit code, persisted data), covers the cases the rule itself names, and goes through the public interface": "Each test asserts every observable effect of the rule it covers (exit code, exact stdout and stderr, and that rejected input leaves stored data and counters unchanged), covers the cases the rule itself names (its examples, boundaries, and errors), and checks through the public interface, never internal storage.",
-}
-
-func piStep(agent model.AgentID, clause string) string {
-	if pi, ok := piStepWording[clause]; ok && agent == model.AgentPi {
-		return pi
-	}
-	return clause
 }

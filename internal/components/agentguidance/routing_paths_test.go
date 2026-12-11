@@ -6,7 +6,6 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
@@ -21,10 +20,7 @@ import (
 func TestRoutingPathsMatchesEveryPathInjectRoutingWrites(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentConductor {
-			continue // Catalog-only: no guidance path to declare or write.
-		}
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
@@ -50,10 +46,7 @@ func TestRoutingPathsMatchesEveryPathInjectRoutingWrites(t *testing.T) {
 func TestRoutingPathsWritesNothingToDisk(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentConductor {
-			continue // Catalog-only: RoutingPaths must not touch disk for it.
-		}
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 

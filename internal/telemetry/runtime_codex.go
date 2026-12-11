@@ -168,6 +168,7 @@ func ResolveCodexAgentType(source CodexHook, transcriptHead io.Reader) (CodexHoo
 // NormalizeCodex converts one decoded hook plus a bounded transcript tail into
 // one sanitized observation. It performs no filesystem, network, persistence,
 // logging, or lifetime deduplication.
+// TODO(claude-only C3 wave 3): remove after consumers (used only by telemetryruntime.SendCodex).
 func NormalizeCodex(source CodexHook, transcript io.Reader, selected CodexAssignment) (*CodexObservation, error) {
 	data, err := io.ReadAll(io.LimitReader(transcript, CodexTranscriptMaxBytes+1))
 	if err != nil || len(data) > CodexTranscriptMaxBytes {

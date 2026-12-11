@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
@@ -31,59 +30,32 @@ func TestRenderedGuidanceHasNoRetiredWorkflowReferences(t *testing.T) {
 	codeGraph := communitytool.CodeGraphGuidanceMarkdown()
 	assertNoRetiredWorkflowReference(t, "CodeGraphGuidanceMarkdown", codeGraph)
 
-	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentConductor {
-			continue // Catalog-only: no standalone guidance target.
-		}
+	for _, agent := range claudeAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			adapter, err := agents.NewAdapter(agent.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, capability := range []string{"", "small"} {
-				options := agentguidance.RoutingOptions{
-					OrchestratorCapability: capability,
-					// Upgraded Codex installs still carry legacy carril keys.
-					CodexCarrilModelAssignments: map[string]string{"sdd-cheap": "gpt-cheap", "sdd-mid": "gpt-mid", "sdd-strong": "gpt-strong"},
-				}
+			{
+				options := agentguidance.RoutingOptions{}
 				home := t.TempDir()
 				routing, err := agentguidance.InjectRoutingWithOptions(home, agent.ID, options)
 				if err != nil {
-					t.Fatalf("InjectRoutingWithOptions(capability=%q): %v", capability, err)
+					t.Fatalf("InjectRoutingWithOptions: %v", err)
 				}
 				tdd, err := agentguidance.InjectStrictTDDWithOptions(home, agent.ID, true, options)
 				if err != nil {
-					t.Fatalf("InjectStrictTDDWithOptions(capability=%q): %v", capability, err)
+					t.Fatalf("InjectStrictTDDWithOptions: %v", err)
 				}
-				files := append(routing.Files, tdd.Files...)
-				if agent.ID == model.AgentOpenCode || agent.ID == model.AgentKilocode {
-					background := 0
-					for _, path := range routing.Files {
-						if filepath.Ext(path) != ".json" {
-							continue
-						}
-						policy, err := agentguidance.ApplyOpenCodeBackgroundPolicy(path, true)
-						if err != nil {
-							t.Fatalf("ApplyOpenCodeBackgroundPolicy(%s): %v", path, err)
-						}
-						background += len(policy.Files)
-						files = append(files, policy.Files...)
-					}
-					if agent.ID == model.AgentOpenCode && background == 0 {
-						t.Fatal("OpenCode background subagent policy was not rendered")
-					}
+				assertRenderedFilesClean(t, append(routing.Files, tdd.Files...))
+				rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor, "")
+				if err != nil {
+					t.Fatalf("RenderOrchestratorWithSource: %v", err)
 				}
-				assertRenderedFilesClean(t, files)
-				if agent.ID != model.AgentPi {
-					rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor, capability)
-					if err != nil {
-						t.Fatalf("RenderOrchestratorWithSource(capability=%q): %v", capability, err)
-					}
-					assertNoRetiredWorkflowReference(t, "orchestrator capability="+capability, rendered)
-					// Shared-section markers bind the composer only; they never ship.
-					if strings.Contains(rendered, "orchestrator-section:") {
-						t.Errorf("orchestrator capability=%q leaks a shared-section marker", capability)
-					}
+				assertNoRetiredWorkflowReference(t, "orchestrator", rendered)
+				// Shared-section markers bind the composer only; they never ship.
+				if strings.Contains(rendered, "orchestrator-section:") {
+					t.Error("orchestrator leaks a shared-section marker")
 				}
 			}
 

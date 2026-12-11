@@ -17,6 +17,8 @@ var legacyPiSystemPromptSectionIDs = []string{
 	"agent-routing", "trigger-rules", "codegraph-guidance",
 }
 
+// TODO(claude-only C3 wave 3): remove this file after consumers.
+//
 // RetirePiSystemPromptBlocks removes only complete legacy managed sections from
 // Pi's APPEND_SYSTEM.md. It refuses a direct file symlink but permits symlinked
 // parent directories, preserving regular-file mode and every unowned byte.

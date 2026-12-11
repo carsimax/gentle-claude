@@ -60,7 +60,7 @@ func TestInjectRoutingUsesReviewContractOption(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			swapPackageReviewContractSource(t, tc.fallback)
-			for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode} {
+			for _, agent := range []model.AgentID{model.AgentClaudeCode} {
 				home := t.TempDir()
 				path := routingTargetFor(t, home, agent, "")
 				options := RoutingOptions{ReviewContract: fixedReviewContract("OPTION REVIEW CONTRACT")}
@@ -91,7 +91,6 @@ func TestInjectRoutingWithoutReviewContractSourceFailsClosedAndWritesNothing(t *
 		seed  string
 	}{
 		{model.AgentClaudeCode, "# My rules\n\nKeep this.\n"},
-		{model.AgentOpenCode, "{\n  \"agent\": {\"mine\": {\"prompt\": \"keep\"}}\n}\n"},
 	} {
 		t.Run(string(tc.agent), func(t *testing.T) {
 			home := t.TempDir()
@@ -114,10 +113,5 @@ func TestInjectRoutingWithoutReviewContractSourceFailsClosedAndWritesNothing(t *
 				t.Fatalf("failed injection changed %s:\n%s", path, got)
 			}
 		})
-	}
-
-	// A runtime without receipt-driven development needs no contract source.
-	if _, err := InjectRoutingWithOptions(t.TempDir(), model.AgentGeminiCLI, RoutingOptions{}); err != nil {
-		t.Fatalf("InjectRoutingWithOptions(gemini) error = %v; an ODD-only runtime needs no contract", err)
 	}
 }

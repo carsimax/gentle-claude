@@ -42,12 +42,3 @@ func TestClaudeOrganicRoutingIgnoresModeUnlessFullDelegation(t *testing.T) {
 		t.Fatal("default routing must not mention full delegation")
 	}
 }
-
-func TestFullDelegationModeOnlyAffectsClaude(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentCodex, model.AgentOpenCode} {
-		plain, err := RenderRouting(agent)
-		if err != nil || strings.Contains(plain, "full delegation") {
-			t.Fatalf("%s routing = %v", agent, err)
-		}
-	}
-}

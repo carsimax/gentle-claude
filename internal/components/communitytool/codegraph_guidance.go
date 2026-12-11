@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
@@ -180,7 +179,7 @@ func InjectCodeGraphGuidance(homeDir string) (GuidanceInjectionResult, error) {
 	result := GuidanceInjectionResult{}
 	for _, installedAgent := range installed {
 		adapter, ok := reg.Get(installedAgent.ID)
-		if !ok || !isCodeGraphCompatibleAgent(installedAgent.ID) || !adapter.SupportsSystemPrompt() || installedAgent.ID == model.AgentPi {
+		if !ok || !isCodeGraphCompatibleAgent(installedAgent.ID) || !adapter.SupportsSystemPrompt() {
 			continue
 		}
 
@@ -264,71 +263,13 @@ func CodeGraphManagedPaths(homeDir string) []string {
 	return managed
 }
 
-func NeedsOpenCodeCodeGraphReconcile(homeDir string) bool {
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		return false
-	}
-	adapter, ok := reg.Get(model.AgentOpenCode)
-	if !ok {
-		return false
-	}
-	detected := slices.ContainsFunc(agents.DiscoverSelected(reg, homeDir), func(agent agents.InstalledAgent) bool {
-		return agent.ID == model.AgentOpenCode
-	})
-	if !detected {
-		return false
-	}
-	_, configured := hasCodeGraphToolWiring(homeDir, adapter)
-	return !configured
-}
+// TODO(claude-only C3 wave 3): remove after consumers (internal/cli/sync.go).
+// OpenCode wiring is no longer supported; reconciliation is never needed.
+func NeedsOpenCodeCodeGraphReconcile(homeDir string) bool { return false }
 
-// ReconcileOpenCodeCodeGraph delegates JSON/JSONC editing to CodeGraph's own
-// installer so comments and unrelated user configuration remain untouched.
+// TODO(claude-only C3 wave 3): remove after consumers (internal/cli/sync.go).
 func ReconcileOpenCodeCodeGraph(homeDir string, runner Runner) (GuidanceInjectionResult, error) {
-	if !NeedsOpenCodeCodeGraphReconcile(homeDir) {
-		return GuidanceInjectionResult{}, nil
-	}
-	if err := opencode.NewAdapter().NativeCodeGraphWiringError(homeDir); err != nil {
-		return GuidanceInjectionResult{}, err
-	}
-	if runner == nil {
-		return GuidanceInjectionResult{}, fmt.Errorf("OpenCode CodeGraph reconciliation runner is not configured")
-	}
-
-	paths := CodeGraphManagedPaths(homeDir)
-	before := readCodeGraphManagedFiles(paths)
-	if err := runner.Run("codegraph", "install", "--target", "opencode", "--location", "global", "--yes"); err != nil {
-		return GuidanceInjectionResult{}, fmt.Errorf("reconcile OpenCode CodeGraph MCP wiring: %w", err)
-	}
-	if NeedsOpenCodeCodeGraphReconcile(homeDir) {
-		return GuidanceInjectionResult{}, fmt.Errorf("CodeGraph installer did not create effective OpenCode MCP wiring")
-	}
-
-	result := GuidanceInjectionResult{}
-	for _, path := range paths {
-		after, err := os.ReadFile(path)
-		if err != nil && !os.IsNotExist(err) {
-			return result, fmt.Errorf("read reconciled CodeGraph file %q: %w", path, err)
-		}
-		if string(after) == before[path] {
-			continue
-		}
-		result.Changed = true
-		result.Files = append(result.Files, path)
-	}
-	return result, nil
-}
-
-func readCodeGraphManagedFiles(paths []string) map[string]string {
-	files := make(map[string]string, len(paths))
-	for _, path := range paths {
-		data, err := os.ReadFile(path)
-		if err == nil {
-			files[path] = string(data)
-		}
-	}
-	return files
+	return GuidanceInjectionResult{}, nil
 }
 
 func injectCodeGraphGuidanceForAgent(homeDir string, adapter agents.Adapter) (string, bool, error) {

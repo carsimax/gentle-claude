@@ -12,7 +12,7 @@ import (
 func TestInjectGentlemanNeutralArtifactsRoutesToNeutralContent(t *testing.T) {
 	home := t.TempDir()
 
-	result, err := Inject(home, opencodeAdapter(), model.PersonaGentlemanNeutralArtifacts)
+	result, err := Inject(home, claudeAdapter(), model.PersonaGentlemanNeutralArtifacts)
 	if err != nil {
 		t.Fatalf("Inject() error = %v", err)
 	}
@@ -20,7 +20,7 @@ func TestInjectGentlemanNeutralArtifactsRoutesToNeutralContent(t *testing.T) {
 		t.Fatalf("Inject() changed = false")
 	}
 
-	content, err := os.ReadFile(filepath.Join(home, ".config", "opencode", "AGENTS.md"))
+	content, err := os.ReadFile(filepath.Join(home, ".claude", "output-styles", "neutral.md"))
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
 	}
@@ -31,7 +31,7 @@ func TestInjectGentlemanNeutralArtifactsRoutesToNeutralContent(t *testing.T) {
 		t.Fatalf("alias should route to neutral — found gentleman tone marker 'Rioplatense'")
 	}
 
-	// Verify neutral content is present
+	// Verify neutral content is present (Claude carries it in the managed output style)
 	for _, want := range []string{
 		"Generated technical artifacts default to English",
 		"Public/contextual comments follow the target context language",
@@ -39,7 +39,7 @@ func TestInjectGentlemanNeutralArtifactsRoutesToNeutralContent(t *testing.T) {
 		"Prompts starting with or dominated by hi, hello, hey, or similar English greetings are English prompts",
 	} {
 		if !strings.Contains(text, want) {
-			t.Fatalf("installed persona missing %q; content:\n%s", want, text)
+			t.Fatalf("installed neutral output style missing %q; content:\n%s", want, text)
 		}
 	}
 }

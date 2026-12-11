@@ -18,6 +18,7 @@ const codexTranscriptHeadMaxBytes = telemetry.CodexTranscriptHeadMaxBytes
 
 // SendCodex performs one policy-gated, memory-only normalization and send.
 // It never retries, persists source data, or logs hook fields and paths.
+// TODO(claude-only C3 wave 3): remove after consumers (cli/telemetry_runtime.go).
 func SendCodex(ctx context.Context, home string, getenv func(string) string, input io.Reader, client *http.Client) string {
 	decision, err := sendCodex(ctx, home, getenv, input, client)
 	if err != nil {

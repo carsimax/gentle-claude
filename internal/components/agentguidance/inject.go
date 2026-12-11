@@ -1,8 +1,6 @@
 package agentguidance
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -11,9 +9,7 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 // RoutingSectionID is the managed marker section that owns routing guidance.
@@ -21,39 +17,16 @@ import (
 // removing optional SDD assets can never add or drop routing guidance.
 const RoutingSectionID = "agent-routing"
 
-// routingModuleFile is the include module written for adapters whose system
-// prompt is a Jinja router. It is derived from the section ID so the template
-// include and the managed marker can never drift apart.
-const routingModuleFile = RoutingSectionID + ".md"
-
 // ErrInvalidTarget rejects an unusable installation root before any write, so
 // a caller that lost its resolved home directory fails loudly instead of
 // writing guidance into an unexpected location.
 var ErrInvalidTarget = errors.New("invalid routing guidance target directory")
-
-// ErrUnreadableSettings fails closed when an adapter's settings document cannot
-// be decoded. Routing guidance is worth less than a user's configuration, so a
-// document we cannot understand is never rewritten from an empty base.
-var ErrUnreadableSettings = errors.New("unreadable agent settings document")
-
-// ErrUnloadableGuidance fails closed when guidance would be written to a place
-// the agent does not actually load. Silently installing unread guidance is the
-// exact failure this component exists to prevent.
-var ErrUnloadableGuidance = errors.New("routing guidance target is not loaded by the agent")
 
 // Result mirrors the shape returned by the SDD injector so both installers can
 // be aggregated by the same caller.
 type Result struct {
 	Changed bool
 	Files   []string
-}
-
-// templateBootstrapper is the optional adapter capability that restores a Jinja
-// router template from its embedded asset. Adapters that rewrite their entry
-// template on every install must expose it, because guidance can only survive
-// outside that template.
-type templateBootstrapper interface {
-	BootstrapTemplate(homeDir string) error
 }
 
 // RoutingOptions supplies a caller-resolved settings path for adapters whose
@@ -65,12 +38,11 @@ type templateBootstrapper interface {
 // over the package-level fallback (SetReviewContractSource); installers must
 // always set it.
 type RoutingOptions struct {
-	// OrchestratorCapability selects only generic instruction text. "small"
-	// explicitly opts into the small variant; empty or unknown uses capable.
-	// Runtime-specific assets ignore this hint. It does not configure models.
-	OrchestratorCapability      string
-	SettingsPath                string
-	ReviewContract              ReviewContractSource
+	// TODO(claude-only C3 wave 3): remove SettingsPath after consumers.
+	SettingsPath   string
+	ReviewContract ReviewContractSource
+	// TODO(claude-only C3 wave 3): remove the three Codex assignment fields
+	// after consumers; Claude never reads them.
 	CodexPhaseModelAssignments  map[string]string
 	CodexModelAssignments       map[string]model.CodexEffort
 	CodexCarrilModelAssignments map[string]string
@@ -85,9 +57,8 @@ type RoutingOptions struct {
 	// caller installing the global scope may set it; every other agent and
 	// the default keep the monolithic delivery.
 	ClaudeGlobalModules bool
-	// CodexGlobalModules selects a user-global AGENTS.md core plus on-demand
-	// modules. CLI install and sync enable it by default only for global Codex;
-	// workspace Codex guidance remains monolithic.
+	// CodexGlobalModules is ignored: Codex is no longer a supported runtime.
+	// TODO(claude-only C3 wave 3): remove after consumers.
 	CodexGlobalModules bool
 }
 
@@ -101,33 +72,18 @@ type RoutingOptions struct {
 // land the guidance in a scope the agent never loads, or inside a template its
 // own installer rewrites from an embedded asset on the next sync.
 //
-// Every non-Pi runtime also receives its orchestrator instructions as a second
+// Claude Code also receives its orchestrator instructions as a second
 // managed section placed ahead of routing (see RenderOrchestrator); a v3.7.0
 // sdd-orchestrator block is converted in place so exactly one remains.
 //
 // Only the marked sections are owned by Gentle AI: everything a user wrote
 // around them is preserved verbatim, and a second identical injection is a no-op.
 func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options RoutingOptions) (Result, error) {
-	// Conductor is detection/catalog-only: its workspaces inherit Claude Code
-	// configuration, so there is no standalone guidance target to write. Skip
-	// it cleanly instead of failing closed like an unknown delivery (see
-	// isCatalogOnlyGuidanceTarget).
-	if isCatalogOnlyGuidanceTarget(agent) {
-		return Result{}, nil
-	}
-
 	// Render before resolving the delivery so an unsupported agent is rejected
 	// without having touched the filesystem.
 	rendered, err := RenderRouting(agent)
 	if err != nil {
 		return Result{}, err
-	}
-	if agent == model.AgentCodex {
-		if err := system.ValidateCodexHome(targetDir); err != nil {
-			return Result{}, err
-		}
-		rendered += "\n\n### Codex ODD worker assignments\n\nUse the exact model and reasoning_effort for the selected worker class when calling `spawn_agent`; set `fork_turns: \"none\"` for overrides. These assignments apply to ODD delegation, not native RDD review.\n\n" +
-			model.RenderCodexODDAssignments(options.CodexPhaseModelAssignments, options.CodexModelAssignments, options.CodexCarrilModelAssignments)
 	}
 	if agent == model.AgentClaudeCode {
 		rendered += "\n\n### Claude ODD worker assignments\n\nUse the selected role’s values as native Agent `model` and `effort` for ODD, not RDD; the installed `gentle-ai-explore`, `gentle-ai-worker`, and `gentle-ai-verify` agents already carry them. Omit `effort` for `default` or when Agent lacks it (requires Claude Code 2.1.292+). General delegation fills only unassigned roles.\n\n" +
@@ -149,42 +105,32 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 
 	// The orchestrator travels with routing into the same always-loaded scope
 	// and the same write, so the two can never land in different files or be
-	// half-applied. Pi is the only runtime without one: Gentle Shell owns it.
-	// With Claude global modules that scope receives the core, which keeps
-	// every critical policy, and the modules it points at.
+	// half-applied. With Claude global modules that scope receives the core,
+	// which keeps every critical policy, and the modules it points at.
 	var orchestrator string
 	var modules []orchestratorModule
-	switch {
-	case delivery.kind == deliveryOrchestratorModules:
+	if delivery.kind == deliveryOrchestratorModules {
 		// Pointers name the absolute directory of the planned module paths.
 		bundle, err := buildOrchestratorModules(agent, options.ReviewContract, filepath.Dir(delivery.paths[1]))
 		if err != nil {
 			return Result{}, err
 		}
 		orchestrator, modules = bundle.core, bundle.modules
-	case agent != model.AgentPi:
-		orchestrator, err = RenderOrchestratorWithSource(agent, options.ReviewContract, options.OrchestratorCapability)
+	} else {
+		orchestrator, err = RenderOrchestratorWithSource(agent, options.ReviewContract, "")
 		if err != nil {
 			return Result{}, err
 		}
 	}
 	merge := func(existing string) string {
-		if orchestrator != "" {
-			existing = injectOrchestratorSection(existing, orchestrator)
-		}
+		existing = injectOrchestratorSection(existing, orchestrator)
 		return filemerge.InjectMarkdownSection(existing, RoutingSectionID, rendered)
 	}
 
-	switch delivery.kind {
-	case deliveryOrchestratorPrompt:
-		return injectOrchestratorPrompt(delivery, agent, merge)
-	case deliveryJinjaModule:
-		return injectJinjaModule(targetDir, delivery, agent, merge)
-	case deliveryOrchestratorModules:
+	if delivery.kind == deliveryOrchestratorModules {
 		return commitOrchestratorCoreAt(filepath.Dir(delivery.paths[0]), delivery.paths[0], merge, modules)
-	default:
-		return injectPromptSection(delivery, merge)
 	}
+	return injectPromptSection(delivery, merge)
 }
 
 // RoutingPathsWithOptions reports the exact filesystem paths
@@ -199,12 +145,6 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 // same delivery resolution, so the backup contract cannot drift away from what
 // the injector actually writes.
 func RoutingPathsWithOptions(targetDir string, agent model.AgentID, options RoutingOptions) ([]string, error) {
-	if isCatalogOnlyGuidanceTarget(agent) {
-		// Same catalog-only skip as InjectRoutingWithOptions: no guidance
-		// target exists, so the backup snapshot must declare no path.
-		return nil, nil
-	}
-
 	delivery, err := resolveRoutingDelivery(targetDir, agent, options)
 	if err != nil {
 		return nil, err
@@ -212,52 +152,37 @@ func RoutingPathsWithOptions(targetDir string, agent model.AgentID, options Rout
 	return delivery.paths, nil
 }
 
-// isCatalogOnlyGuidanceTarget reports whether an agent is detection and
-// catalog only, with no standalone guidance target for install/sync to write.
-// Conductor inherits Claude Code configuration for the workspaces it manages,
-// and its capability manifest claims no managed system prompt; the skip must
-// track that canonical contract (guarded by
-// TestConductorIsTheOnlyCatalogOnlyGuidanceTarget).
-func isCatalogOnlyGuidanceTarget(agent model.AgentID) bool {
-	return agent == model.AgentConductor
-}
-
-// routingDeliveryKind names the three scopes an agent actually loads guidance
-// from. Writing one markdown file for every adapter would land the guidance
-// where the agent never reads it, or inside a template its own installer
-// rewrites on the next sync.
+// routingDeliveryKind names the scopes Claude Code loads guidance from.
 type routingDeliveryKind int
 
 const (
 	deliveryPromptSection routingDeliveryKind = iota
-	deliveryJinjaModule
-	deliveryOrchestratorPrompt
 	// deliveryOrchestratorModules is a user-global core plus modules; its paths
 	// are the core, every known module name and the ledger.
 	deliveryOrchestratorModules
 )
 
 // routingDelivery is the single resolution of how and where guidance reaches
-// one agent. It is intentionally pure so the path reporter and the injector can
-// share it without the reporter gaining write side effects.
+// Claude Code. It is intentionally pure so the path reporter and the injector
+// can share it without the reporter gaining write side effects.
 type routingDelivery struct {
 	kind    routingDeliveryKind
 	adapter agents.Adapter
-	// bootstrapper is set only for deliveryJinjaModule, where the router
-	// template must be restored before the module is worth writing.
-	bootstrapper templateBootstrapper
-	paths        []string
+	paths   []string
 }
 
 // resolveRoutingDelivery selects the delivery strategy and its target paths.
 //
 // It fails closed on anything that would make the guidance unreachable, because
 // an unreachable target is exactly the failure this component exists to
-// prevent — and reporting a path the injector cannot write is the same defect
+// prevent, and reporting a path the injector cannot write is the same defect
 // seen from the backup side.
 func resolveRoutingDelivery(targetDir string, agent model.AgentID, options RoutingOptions) (routingDelivery, error) {
 	if strings.TrimSpace(targetDir) == "" {
 		return routingDelivery{}, fmt.Errorf("%w: %q", ErrInvalidTarget, targetDir)
+	}
+	if agent != model.AgentClaudeCode {
+		return routingDelivery{}, fmt.Errorf("resolve routing guidance adapter for %q: %w", agent, errUnsupportedRuntime)
 	}
 
 	adapter, err := agents.NewAdapter(agent)
@@ -265,35 +190,7 @@ func resolveRoutingDelivery(targetDir string, agent model.AgentID, options Routi
 		return routingDelivery{}, fmt.Errorf("resolve routing guidance adapter for %q: %w", agent, err)
 	}
 
-	switch {
-	case DeliversThroughOrchestratorPrompt(agent):
-		settingsPath := options.SettingsPath
-		if strings.TrimSpace(settingsPath) == "" {
-			settingsPath = adapter.SettingsPath(targetDir)
-		}
-		if strings.TrimSpace(settingsPath) == "" {
-			return routingDelivery{}, fmt.Errorf("%w: adapter %q exposes no settings path", ErrInvalidTarget, agent)
-		}
-		return routingDelivery{kind: deliveryOrchestratorPrompt, adapter: adapter, paths: []string{settingsPath}}, nil
-
-	case adapter.SystemPromptStrategy() == model.StrategyJinjaModules:
-		bootstrapper, ok := adapter.(templateBootstrapper)
-		if !ok {
-			return routingDelivery{}, fmt.Errorf("%w: adapter %q renders Jinja modules but cannot bootstrap its router template", ErrUnloadableGuidance, agent)
-		}
-		configDir := adapter.GlobalConfigDir(targetDir)
-		if strings.TrimSpace(configDir) == "" {
-			return routingDelivery{}, fmt.Errorf("%w: adapter %q exposes no global config dir", ErrInvalidTarget, agent)
-		}
-		return routingDelivery{
-			kind:         deliveryJinjaModule,
-			adapter:      adapter,
-			bootstrapper: bootstrapper,
-			paths:        []string{filepath.Join(configDir, routingModuleFile), adapter.SystemPromptFile(targetDir)},
-		}, nil
-
-	case (agent == model.AgentClaudeCode && options.ClaudeGlobalModules) ||
-		(agent == model.AgentCodex && options.CodexGlobalModules):
+	if options.ClaudeGlobalModules {
 		configDir := adapter.GlobalConfigDir(targetDir)
 		if !filepath.IsAbs(configDir) {
 			return routingDelivery{}, fmt.Errorf("%w: %s global modules need an absolute config dir, got %q", ErrInvalidTarget, agent, configDir)
@@ -303,23 +200,20 @@ func resolveRoutingDelivery(targetDir string, agent model.AgentID, options Routi
 			return routingDelivery{}, fmt.Errorf("%w: %s global module core %q is outside config dir %q", ErrInvalidTarget, agent, corePath, configDir)
 		}
 		return routingDelivery{kind: deliveryOrchestratorModules, adapter: adapter, paths: orchestratorCorePathsFor(configDir, filepath.Base(corePath))}, nil
-
-	default:
-		promptPath := adapter.SystemPromptFile(targetDir)
-		if strings.TrimSpace(promptPath) == "" {
-			return routingDelivery{}, fmt.Errorf("%w: adapter %q exposes no system prompt file", ErrInvalidTarget, agent)
-		}
-		return routingDelivery{kind: deliveryPromptSection, adapter: adapter, paths: []string{promptPath}}, nil
 	}
+
+	promptPath := adapter.SystemPromptFile(targetDir)
+	if strings.TrimSpace(promptPath) == "" {
+		return routingDelivery{}, fmt.Errorf("%w: adapter %q exposes no system prompt file", ErrInvalidTarget, agent)
+	}
+	return routingDelivery{kind: deliveryPromptSection, adapter: adapter, paths: []string{promptPath}}, nil
 }
 
 // DeliversThroughOrchestratorPrompt reports whether an agent reads its
-// always-on instructions from the managed orchestrator agent definition inside
-// its settings document rather than from a global prompt file. For these
-// adapters the global prompt file is a separate, non-always-loaded scope, so
-// guidance placed there would simply never reach the model. It is exported so
-// installers can resolve the delivery root for these agents without keeping a
-// second copy of the agent list that could drift from this dispatch.
+// always-on instructions from an OpenCode-family managed orchestrator agent
+// definition. Claude Code never does.
+//
+// TODO(claude-only C3 wave 3): remove after consumers.
 func DeliversThroughOrchestratorPrompt(agent model.AgentID) bool {
 	return agent == model.AgentOpenCode || agent == model.AgentKilocode
 }
@@ -345,164 +239,6 @@ func injectPromptSection(delivery routingDelivery, merge guidanceMerge) (Result,
 	}
 
 	return Result{Changed: writeResult.Changed, Files: []string{promptPath}}, nil
-}
-
-// injectJinjaModule delivers guidance as a standalone include module.
-//
-// A Jinja adapter's system prompt file is a router that its installer rewrites
-// verbatim from an embedded asset on every run, so anything injected into that
-// file is destroyed by the next sync. The module survives because the router
-// only references it.
-func injectJinjaModule(targetDir string, delivery routingDelivery, agent model.AgentID, merge guidanceMerge) (Result, error) {
-	hubPath := delivery.adapter.SystemPromptFile(targetDir)
-	hubBefore, err := readBytesOrEmpty(hubPath)
-	if err != nil {
-		return Result{}, err
-	}
-
-	// Bootstrap first: the module is only ever read through the router template,
-	// so the template must exist before the module is worth writing.
-	if err := delivery.bootstrapper.BootstrapTemplate(targetDir); err != nil {
-		return Result{}, fmt.Errorf("bootstrap routing guidance template for %q: %w", agent, err)
-	}
-
-	if err := requireModuleIsIncluded(delivery.adapter, agent, targetDir); err != nil {
-		return Result{}, err
-	}
-
-	modulePath := delivery.paths[0]
-	existing, err := readFileOrEmpty(modulePath)
-	if err != nil {
-		return Result{}, err
-	}
-
-	updated := merge(existing)
-
-	writeResult, err := filemerge.WriteFileAtomic(modulePath, []byte(updated), filemerge.ExistingFileMode(modulePath, 0o644))
-	if err != nil {
-		return Result{}, err
-	}
-
-	// Some Jinja-module adapters (current kimi-code) read a plain AGENTS.md hub
-	// rather than evaluating {% include %} at runtime. Refresh the hub after the
-	// module write so those adapters load the newly written module content while
-	// legacy Jinja runtimes retain their router template unchanged.
-	if err := delivery.bootstrapper.BootstrapTemplate(targetDir); err != nil {
-		return Result{}, fmt.Errorf("refresh routing guidance template for %q: %w", agent, err)
-	}
-	hubAfter, err := readBytesOrEmpty(hubPath)
-	if err != nil {
-		return Result{}, err
-	}
-
-	return Result{Changed: writeResult.Changed || !bytes.Equal(hubBefore, hubAfter), Files: delivery.paths}, nil
-}
-
-// requireModuleIsIncluded verifies the freshly bootstrapped router template
-// references the guidance module. Without the reference the module is inert, so
-// failing here is preferable to reporting a successful install of guidance no
-// agent will ever read.
-func requireModuleIsIncluded(adapter agents.Adapter, agent model.AgentID, targetDir string) error {
-	templatePath := adapter.SystemPromptFile(targetDir)
-	if strings.TrimSpace(templatePath) == "" {
-		return fmt.Errorf("%w: adapter %q exposes no router template", ErrUnloadableGuidance, agent)
-	}
-
-	template, err := readFileOrEmpty(templatePath)
-	if err != nil {
-		return err
-	}
-	if !strings.Contains(template, routingModuleFile) {
-		return fmt.Errorf("%w: router template %q does not include %q", ErrUnloadableGuidance, templatePath, routingModuleFile)
-	}
-	return nil
-}
-
-// injectOrchestratorPrompt delivers guidance inside the managed orchestrator
-// agent definition of the adapter's settings document — the always-loaded scope
-// for the OpenCode family. Every other key in that document is preserved.
-// A JSONC settings path is rewritten with the JSONC-preserving merge, so user
-// comments and trailing commas around the touched agent value survive; a
-// document the rewrite cannot safely touch (malformed, duplicate keys, escaped
-// spellings of touched keys, comments inside the touched agent value) fails
-// closed with an error and is never written.
-func injectOrchestratorPrompt(delivery routingDelivery, agent model.AgentID, merge guidanceMerge) (Result, error) {
-	settingsPath := delivery.paths[0]
-
-	raw, err := readBytesOrEmpty(settingsPath)
-	if err != nil {
-		return Result{}, err
-	}
-
-	// Decode before merging: a document we cannot parse must abort the install
-	// instead of being silently rebuilt from an empty base, which would discard
-	// the user's entire agent configuration.
-	settings, err := filemerge.UnmarshalJSONObject(raw)
-	if err != nil {
-		return Result{}, fmt.Errorf("%w %q: %w", ErrUnreadableSettings, settingsPath, err)
-	}
-
-	existingPrompt, err := managedOrchestratorPrompt(settings, settingsPath)
-	if err != nil {
-		return Result{}, err
-	}
-
-	updatedPrompt := merge(existingPrompt)
-
-	overlay, err := json.Marshal(map[string]any{
-		"agent": map[string]any{
-			opencodedefault.ManagedAgent: map[string]any{"prompt": updatedPrompt},
-		},
-	})
-	if err != nil {
-		return Result{}, fmt.Errorf("encode routing guidance overlay for %q: %w", agent, err)
-	}
-
-	merged, err := filemerge.MergeJSONObjectsForPath(settingsPath, raw, overlay)
-	if err != nil {
-		return Result{}, fmt.Errorf("merge routing guidance into %q: %w", settingsPath, err)
-	}
-
-	writeResult, err := filemerge.WriteFileAtomic(settingsPath, merged, filemerge.ExistingFileMode(settingsPath, 0o644))
-	if err != nil {
-		return Result{}, err
-	}
-
-	return Result{Changed: writeResult.Changed, Files: []string{settingsPath}}, nil
-}
-
-// managedOrchestratorPrompt reads the current prompt of the managed
-// orchestrator agent. A missing agent map, agent, or prompt is a legitimate
-// first install and yields empty content; a value of an unexpected type is not
-// something this component may overwrite, so it fails closed.
-func managedOrchestratorPrompt(settings map[string]any, settingsPath string) (string, error) {
-	agentsRaw, ok := settings["agent"]
-	if !ok || agentsRaw == nil {
-		return "", nil
-	}
-	agentsMap, ok := agentsRaw.(map[string]any)
-	if !ok {
-		return "", fmt.Errorf("%w %q: %q is not an object", ErrUnreadableSettings, settingsPath, "agent")
-	}
-
-	orchestratorRaw, ok := agentsMap[opencodedefault.ManagedAgent]
-	if !ok || orchestratorRaw == nil {
-		return "", nil
-	}
-	orchestratorMap, ok := orchestratorRaw.(map[string]any)
-	if !ok {
-		return "", fmt.Errorf("%w %q: agent %q is not an object", ErrUnreadableSettings, settingsPath, opencodedefault.ManagedAgent)
-	}
-
-	promptRaw, ok := orchestratorMap["prompt"]
-	if !ok || promptRaw == nil {
-		return "", nil
-	}
-	prompt, ok := promptRaw.(string)
-	if !ok {
-		return "", fmt.Errorf("%w %q: agent %q has a non-string prompt", ErrUnreadableSettings, settingsPath, opencodedefault.ManagedAgent)
-	}
-	return prompt, nil
 }
 
 // readFileOrEmpty treats a missing prompt file as empty content: the first

@@ -25,6 +25,7 @@ func VerifyInstalled() error {
 	return nil
 }
 
+// TODO(claude-only C3 wave 3): remove after consumers (internal/cli/run.go).
 // VerifyPiInstanceIdentity reports only a confirmed lack of instance-id, so a
 // missing core or an unrelated probe error does not change install or sync.
 func VerifyPiInstanceIdentity(ctx context.Context) error {

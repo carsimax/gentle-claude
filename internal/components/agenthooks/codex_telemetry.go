@@ -12,6 +12,7 @@ import (
 )
 
 // InstallCodexTelemetry installs runtime stop hooks independently of SDD selection.
+// TODO(claude-only C3 wave 3): remove after consumers (cli/run.go, uninstall tests).
 func InstallCodexTelemetry(homeDir string, adapter agents.Adapter) (Result, error) {
 	if adapter.Agent() != model.AgentCodex {
 		return Result{}, nil
