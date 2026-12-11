@@ -34,7 +34,7 @@ func TestDefaultRegistrySupportedAgentsMatchesFactoryAgents(t *testing.T) {
 }
 
 func TestFactoryRejectsRetiredAgents(t *testing.T) {
-	for _, id := range []model.AgentID{model.AgentOpenCode, model.AgentCodex, model.AgentPi, model.AgentID("openclaw-beta")} {
+	for _, id := range []model.AgentID{model.AgentID("opencode"), model.AgentID("codex"), model.AgentID("pi"), model.AgentID("openclaw-beta")} {
 		_, err := NewAdapter(id)
 		if err == nil {
 			t.Fatalf("NewAdapter(%q) expected unsupported agent error", id)

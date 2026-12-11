@@ -540,7 +540,7 @@ func boolPtr(b bool) *bool { return &b }
 
 func TestTuiSyncTargetAgentsOverridePersistedInstallState(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentOpenCode)}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentID("opencode"))}}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
@@ -571,7 +571,7 @@ func TestTuiSyncSelectionPreservesCustomPermissionExclusion(t *testing.T) {
 	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"opencode"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentSkills}, Skills: []model.SkillID{model.SkillCommentWriter}, Preset: model.PresetCustom}); err != nil {
 		t.Fatal(err)
 	}
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, Components: []model.ComponentID{model.ComponentPermission}, Preset: model.PresetFullGentleman}
+	selection := model.Selection{Agents: []model.AgentID{model.AgentID("opencode")}, Components: []model.ComponentID{model.ComponentPermission}, Preset: model.PresetFullGentleman}
 	loadPersistedAssignments(home, &selection)
 	if selection.HasComponent(model.ComponentPermission) || !reflect.DeepEqual(selection.Skills, []model.SkillID{model.SkillCommentWriter}) || selection.Preset != model.PresetCustom {
 		t.Fatalf("TUI sync replaced custom selection: %#v", selection)
@@ -758,7 +758,7 @@ func TestTuiSyncPreservesClaudeBalancedPreset(t *testing.T) {
 
 func TestTuiSyncClaudeModelConfigWritesSelectedAssignments(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentPi)}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentID("pi"))}}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
@@ -850,7 +850,7 @@ func TestTuiSyncModelConfigPropagatesAssignmentWriteFailure(t *testing.T) {
 
 func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentPi)}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentID("pi"))}}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
@@ -1900,7 +1900,7 @@ func TestPresetSyncClearsCodexPhaseModelAssignments(t *testing.T) {
 	// when the user picks a preset. Nil means "not provided"; empty means "clear".
 	presetCarril := model.DefaultCarrilModels()
 	overrides := &model.SyncOverrides{
-		TargetAgents:                []model.AgentID{model.AgentCodex},
+		TargetAgents:                []model.AgentID{model.AgentID("codex")},
 		CodexModelAssignments:       model.CodexModelPresetRecommended(),
 		CodexCarrilModelAssignments: presetCarril,
 		CodexPhaseModelAssignments:  map[string]string{}, // explicit clear signal
@@ -2630,7 +2630,7 @@ func TestApplyOverridesClaudeOrchestratorMode(t *testing.T) {
 
 func TestTuiSyncClaudeWorkflowModeToggleRendersAndPersists(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentPi)}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentID("pi"))}}); err != nil {
 		t.Fatal(err)
 	}
 	const marker = "Orchestrator workflow mode: full delegation"
@@ -2706,7 +2706,7 @@ func TestApplyOverridesClaudePermissionModeAppliesPermissionsComponent(t *testin
 
 func TestTuiSyncClaudePermissionModeWritesAndPersists(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentPi)}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentID("pi"))}}); err != nil {
 		t.Fatal(err)
 	}
 	run := func(mode model.ClaudePermissionMode) {

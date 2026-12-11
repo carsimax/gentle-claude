@@ -106,7 +106,7 @@ func TestEngramStepUsesCallerSuppliedBinary(t *testing.T) {
 	state := &runtimeState{}
 	step := componentApplyStep{
 		component: model.ComponentEngram, homeDir: home, workspaceDir: t.TempDir(), scope: ScopeGlobal,
-		agents: []model.AgentID{model.AgentPi}, selection: model.Selection{Components: []model.ComponentID{model.ComponentEngram}},
+		agents: []model.AgentID{model.AgentID("pi")}, selection: model.Selection{Components: []model.ComponentID{model.ComponentEngram}},
 		profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}, channel: ChannelStable, state: state,
 	}
 	if err := step.Run(); err != nil {
@@ -137,7 +137,7 @@ func TestEngramHealthChecksUseCallerSuppliedBinary(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 
 	state := &runtimeState{engramVersionResolved: true, engramVersion: "engram 1.15.3"}
-	for _, check := range engramHealthChecks(state, []model.AgentID{model.AgentPi}) {
+	for _, check := range engramHealthChecks(state, []model.AgentID{model.AgentID("pi")}) {
 		if err := check.Run(t.Context()); err != nil {
 			t.Fatalf("%s error = %v", check.ID, err)
 		}

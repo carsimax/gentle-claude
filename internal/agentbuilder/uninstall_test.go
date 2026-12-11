@@ -51,7 +51,7 @@ func TestUninstall_Success(t *testing.T) {
 
 	adapters := []agentbuilder.AdapterInfo{
 		{AgentID: model.AgentClaudeCode, SkillsDir: claudeSkills},
-		{AgentID: model.AgentOpenCode, SkillsDir: opencodeSkills},
+		{AgentID: model.AgentID("opencode"), SkillsDir: opencodeSkills},
 	}
 
 	// Install 2 agents on disk

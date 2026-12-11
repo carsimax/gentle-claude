@@ -8,14 +8,12 @@ import "os"
 // overrideEnvVars lists inherited overrides that can bypass a test's
 // temporary home during path resolution:
 //   - XDG_CONFIG_HOME (config resolution when homeDir is the OS home)
-//   - HERMES_HOME (internal/system.HermesConfigDir when homeDir is the OS home)
 //   - GENTLE_AI_HOME, GENTLE_AI_ENGRAM_BIN (isolated installs)
 //   - CLAUDE_CODE_SESSION_ID, CLAUDE_PID (review session grant identity)
 //
 // Tests may explicitly set overrides after isolation to exercise resolution.
 var overrideEnvVars = []string{
 	"XDG_CONFIG_HOME",
-	"HERMES_HOME",
 	"GENTLE_AI_HOME",
 	"GENTLE_AI_ENGRAM_BIN",
 	// Claude Code exports its session identity to child processes; the review

@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
 func TestRetireSDDOrchestratorBlockRemovesOnlyTheManagedBlock(t *testing.T) {
@@ -69,41 +67,15 @@ func TestRetireSDDOrchestratorBlockSkipsTheActivePrompt(t *testing.T) {
 // Symlinked prompt files are never rewritten; the retired text is reported.
 func TestRetiredSDDPromptTextInSymlinkIsReported(t *testing.T) {
 	dir := t.TempDir()
-	target := filepath.Join(dir, "dotfiles", "KIMI.md")
-	content := "{% include \"sdd-orchestrator.md\" ignore missing %}\n"
-	writeFixture(t, target, []byte(content))
-	hub := filepath.Join(dir, "KIMI.md")
-	if err := os.Symlink(target, hub); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
-	}
-	res, err := RetireKimiSDDInclude(dir, hub)
-	if err != nil || res.Removed {
-		t.Fatalf("result = %+v, %v", res, err)
-	}
-	if got, _ := os.ReadFile(target); string(got) != content {
-		t.Fatalf("symlink target rewritten: %q", got)
-	}
-	if actions := res.ManualActions(); len(actions) != 1 || !strings.Contains(actions[0], hub) || !strings.Contains(actions[0], "sdd-orchestrator.md") {
-		t.Fatalf("ManualActions = %v", actions)
-	}
-
 	block := filepath.Join(dir, "dotfiles", "agents.md")
 	writeFixture(t, block, []byte("<!-- gentle-ai:sdd-orchestrator -->\nx\n<!-- /gentle-ai:sdd-orchestrator -->\n"))
 	link := filepath.Join(dir, "agents.md")
 	if err := os.Symlink(block, link); err != nil {
 		t.Fatal(err)
 	}
-	res, err = RetireSDDOrchestratorBlock(dir, link, "")
+	res, err := RetireSDDOrchestratorBlock(dir, link, "")
 	if err != nil || res.Removed || len(res.ManualActions()) != 1 {
 		t.Fatalf("symlinked prompt = %+v %v, %v", res, res.ManualActions(), err)
-	}
-}
-
-func TestRetiredSDDRuntimeFilesAreEmptyForEverySupportedRuntime(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentCodex, model.AgentKimi} {
-		if got := RetiredSDDRuntimeFiles(agent, "root"); got != (SDDRuntimeFiles{}) {
-			t.Errorf("%s = %+v, want none", agent, got)
-		}
 	}
 }
 
@@ -165,44 +137,29 @@ func TestRetireSDDOrchestratorBlockPreservesAmbiguousMarkers(t *testing.T) {
 func TestRetiredSDDPromptTextBehindSymlinkedDirectoryIsReported(t *testing.T) {
 	base := t.TempDir()
 	dotfiles := filepath.Join(base, "dotfiles")
-	hubContent := "{% include \"sdd-orchestrator.md\" ignore missing %}\n"
 	blockContent := "mine\n\n<!-- gentle-ai:sdd-orchestrator -->\nx\n<!-- /gentle-ai:sdd-orchestrator -->\n"
-	writeFixture(t, filepath.Join(dotfiles, "KIMI.md"), []byte(hubContent))
 	writeFixture(t, filepath.Join(dotfiles, "agents.md"), []byte(blockContent))
-	root := filepath.Join(base, ".kimi")
+	root := filepath.Join(base, ".claude")
 	if err := os.Symlink(dotfiles, root); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
-	hub := filepath.Join(root, "KIMI.md")
 	prompt := filepath.Join(root, "agents.md")
-	if RetirablePromptFile(root, hub) || RetirablePromptFile(root, prompt) {
+	if RetirablePromptFile(root, prompt) {
 		t.Error("a prompt behind a symlinked directory is retirable")
-	}
-	res, err := RetireKimiSDDInclude(root, hub)
-	if err != nil || res.Removed {
-		t.Fatalf("hub = %+v, %v", res, err)
-	}
-	if actions := strings.Join(res.ManualActions(), "\n"); !strings.Contains(actions, root) || !strings.Contains(actions, "sdd-orchestrator.md") {
-		t.Errorf("hub ManualActions = %v", res.ManualActions())
 	}
 	block, err := RetireSDDOrchestratorBlock(root, prompt, "")
 	if err != nil || block.Removed || !strings.Contains(strings.Join(block.ManualActions(), "\n"), root) {
 		t.Fatalf("prompt = %+v %v, %v", block, block.ManualActions(), err)
 	}
-	for name, content := range map[string]string{"KIMI.md": hubContent, "agents.md": blockContent} {
+	for name, content := range map[string]string{"agents.md": blockContent} {
 		if got, _ := os.ReadFile(filepath.Join(dotfiles, name)); string(got) != content {
 			t.Errorf("%s behind the symlinked directory rewritten: %q", name, got)
 		}
 	}
 
-	// Nothing to retire behind the link: nothing to report.
-	writeFixture(t, filepath.Join(dotfiles, "KIMI.md"), []byte("mine\n"))
-	if res, err := RetireKimiSDDInclude(root, hub); err != nil || len(res.ManualActions()) != 0 {
-		t.Fatalf("clean hub behind a link = %+v %v, %v", res, res.ManualActions(), err)
-	}
 	real := filepath.Join(base, "real")
-	writeFixture(t, filepath.Join(real, "KIMI.md"), []byte(hubContent))
-	if !RetirablePromptFile(real, filepath.Join(real, "KIMI.md")) {
+	writeFixture(t, filepath.Join(real, "agents.md"), []byte(blockContent))
+	if !RetirablePromptFile(real, filepath.Join(real, "agents.md")) {
 		t.Error("a regular prompt in a real directory is not retirable")
 	}
 }
@@ -211,16 +168,13 @@ func TestRetiredSDDPromptTextBehindSymlinkedDirectoryIsReported(t *testing.T) {
 // not abort on the ENOTDIR its children report.
 func TestRetiredSDDPromptTextUnderAFileRuntimeHomeIsAbsent(t *testing.T) {
 	home := t.TempDir()
-	for _, name := range []string{".codex", ".kimi"} {
+	for _, name := range []string{".claude"} {
 		dir := filepath.Join(home, name)
 		if err := os.WriteFile(dir, []byte("not a directory\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if res, err := RetireSDDOrchestratorBlock(dir, filepath.Join(dir, "agents.md"), ""); err != nil || res.Removed {
 			t.Errorf("%s/agents.md: result %+v, error %v", name, res, err)
-		}
-		if res, err := RetireKimiSDDInclude(dir, filepath.Join(dir, "KIMI.md")); err != nil || res.Removed {
-			t.Errorf("%s/KIMI.md: result %+v, error %v", name, res, err)
 		}
 		if got, err := os.ReadFile(dir); err != nil || string(got) != "not a directory\n" {
 			t.Errorf("%s changed: %q, %v", name, got, err)

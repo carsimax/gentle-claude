@@ -10,21 +10,9 @@ func TestSupportsReceiptDrivenDevelopmentIsTheClosedRDDRuntimeSet(t *testing.T) 
 		want  bool
 	}{
 		{AgentClaudeCode, true},
-		{AgentCodex, true},
-		{AgentOpenCode, true},
-		{AgentPi, true},
-		{AgentKilocode, false},
-		{AgentGeminiCLI, false},
-		{AgentCursor, false},
-		{AgentVSCodeCopilot, false},
-		{AgentAntigravity, false},
-		{AgentWindsurf, false},
-		{AgentKimi, false},
-		{AgentQwenCode, false},
-		{AgentKiroIDE, false},
-		{AgentOpenClaw, false},
-		{AgentTrae, false},
-		{AgentHermes, false},
+		{AgentID("codex"), false},
+		{AgentID("opencode"), false},
+		{AgentID("pi"), false},
 		{AgentID("unknown-runtime"), false},
 	}
 	for _, tt := range tests {

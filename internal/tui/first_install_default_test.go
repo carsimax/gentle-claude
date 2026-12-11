@@ -16,7 +16,7 @@ func TestFirstInstallDefaultsToClaudeOnly(t *testing.T) {
 	}
 
 	detection := system.DetectionResult{
-		Configs: []system.ConfigState{{Agent: string(model.AgentOpenCode), Path: "/x", Exists: true, IsDirectory: true}},
+		Configs: []system.ConfigState{{Agent: string(model.AgentID("opencode")), Path: "/x", Exists: true, IsDirectory: true}},
 	}
 	if got := NewModel(detection, "dev").Selection.Agents; !reflect.DeepEqual(got, want) {
 		t.Fatalf("opencode-only detection: Selection.Agents = %v, want %v", got, want)

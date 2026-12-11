@@ -439,7 +439,7 @@ func TestRunInstallWindowsFailsWhenShadowedEngramPathCannotBePersistentlyRepaire
 	step := componentApplyStep{
 		component: model.ComponentEngram,
 		homeDir:   home,
-		agents:    []model.AgentID{model.AgentOpenCode},
+		agents:    []model.AgentID{model.AgentID("opencode")},
 		profile: system.PlatformProfile{
 			OS:             "windows",
 			PackageManager: "winget",
@@ -525,7 +525,7 @@ func TestRunInstallWindowsFailsWhenShadowedEngramPathIsNotInUserPath(t *testing.
 	step := componentApplyStep{
 		component: model.ComponentEngram,
 		homeDir:   home,
-		agents:    []model.AgentID{model.AgentOpenCode},
+		agents:    []model.AgentID{model.AgentID("opencode")},
 		profile: system.PlatformProfile{
 			OS:             "windows",
 			PackageManager: "winget",

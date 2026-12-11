@@ -271,7 +271,7 @@ func TestInstallPersonaOnlyRollbackRestoresOpenCodeSettingsAfterCleanup(t *testi
 	}
 
 	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentOpenCode},
+		Agents:     []model.AgentID{model.AgentID("opencode")},
 		Components: []model.ComponentID{model.ComponentPersona},
 		Persona:    model.PersonaGentleman,
 	}

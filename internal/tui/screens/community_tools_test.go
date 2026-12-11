@@ -28,7 +28,7 @@ func TestRenderCommunityToolsShowsStatusLoadingAndAgentState(t *testing.T) {
 		CLI:  communitytool.AvailabilityAvailable,
 		Agents: []communitytool.AgentStatus{
 			{Agent: model.AgentClaudeCode, Name: "Claude Code", Detected: true, Configured: true, Status: communitytool.AgentStatusConfigured, Path: "/tmp/.claude/mcp/codegraph.json"},
-			{Agent: model.AgentOpenCode, Name: "OpenCode", Detected: true, Configured: false, Status: communitytool.AgentStatusMissing, Path: "/tmp/.config/opencode"},
+			{Agent: model.AgentID("opencode"), Name: "OpenCode", Detected: true, Configured: false, Status: communitytool.AgentStatusMissing, Path: "/tmp/.config/opencode"},
 		},
 	}
 	out := RenderCommunityTools(nil, 0, []communitytool.Status{status}, false, nil)
@@ -46,7 +46,7 @@ func TestRenderCommunityToolResultShowsPartialContextOnError(t *testing.T) {
 			Tool: model.CommunityToolCodeGraph,
 			CLI:  communitytool.AvailabilityMissing,
 			Agents: []communitytool.AgentStatus{
-				{Agent: model.AgentOpenCode, Name: "OpenCode", Detected: true, Configured: false, Status: communitytool.AgentStatusMissing},
+				{Agent: model.AgentID("opencode"), Name: "OpenCode", Detected: true, Configured: false, Status: communitytool.AgentStatusMissing},
 			},
 		},
 	}
@@ -63,9 +63,9 @@ func TestCommunityToolScreensShowPendingSeparately(t *testing.T) {
 		Tool: model.CommunityToolCodeGraph,
 		CLI:  communitytool.AvailabilityAvailable,
 		Agents: []communitytool.AgentStatus{
-			{Agent: model.AgentPi, Name: "Pi", Detected: true, Status: "pending"},
+			{Agent: model.AgentID("pi"), Name: "Pi", Detected: true, Status: "pending"},
 			{Agent: model.AgentClaudeCode, Name: "Claude Code", Detected: true, Configured: true, Status: communitytool.AgentStatusConfigured},
-			{Agent: model.AgentOpenCode, Name: "OpenCode", Detected: true, Status: communitytool.AgentStatusMissing},
+			{Agent: model.AgentID("opencode"), Name: "OpenCode", Detected: true, Status: communitytool.AgentStatusMissing},
 		},
 	}
 	for name, out := range map[string]string{

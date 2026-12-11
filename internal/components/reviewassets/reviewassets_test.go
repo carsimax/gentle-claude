@@ -25,7 +25,7 @@ func TestRuntimeContracts(t *testing.T) {
 			}
 		})
 	}
-	if _, err := ReviewExecutionContractFor(model.AgentKilocode); err == nil {
+	if _, err := ReviewExecutionContractFor(model.AgentID("kilocode")); err == nil {
 		t.Fatal("unsupported runtime accepted")
 	}
 }

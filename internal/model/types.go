@@ -54,27 +54,7 @@ func ParsePiBackgroundIntent(raw string) (PiBackgroundIntent, error) {
 	return "", fmt.Errorf("invalid Pi background-subagent intent %q (valid values: auto, on, off)", raw)
 }
 
-const (
-	AgentClaudeCode    AgentID = "claude-code"
-	AgentOpenCode      AgentID = "opencode"
-	AgentKilocode      AgentID = "kilocode"
-	AgentGeminiCLI     AgentID = "gemini-cli"
-	AgentCursor        AgentID = "cursor"
-	AgentVSCodeCopilot AgentID = "vscode-copilot"
-	AgentCodex         AgentID = "codex"
-	AgentAntigravity   AgentID = "antigravity"
-	AgentWindsurf      AgentID = "windsurf"
-	AgentKimi          AgentID = "kimi"
-	AgentQwenCode      AgentID = "qwen-code"
-	AgentKiroIDE       AgentID = "kiro-ide"
-	AgentOpenClaw      AgentID = "openclaw"
-	AgentPi            AgentID = "pi"
-	AgentTrae          AgentID = "trae-ide"
-	AgentHermes        AgentID = "hermes"
-	AgentConductor     AgentID = "conductor"
-)
-
-const AgentGitHubCopilotCLI AgentID = "github-copilot-cli"
+const AgentClaudeCode AgentID = "claude-code"
 
 // SupportTier indicates how fully an agent supports the Gentleman AI ecosystem.
 // All current agents receive the full SDD orchestrator, skill files, MCP config,

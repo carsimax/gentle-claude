@@ -129,9 +129,9 @@ func TestRenderReviewSummarizesPersonaConversationAndArtifacts(t *testing.T) {
 // Claude Code configuration and no Conductor-specific files are written.
 func TestRenderReviewShowsConductorNote(t *testing.T) {
 	payload := planner.ReviewPayload{
-		Agents: []model.AgentID{model.AgentConductor},
+		Agents: []model.AgentID{model.AgentID("conductor")},
 		AgentNotes: []planner.AgentNote{
-			{Agent: model.AgentConductor, Note: "Conductor workspaces inherit Claude Code configuration; Gentle AI writes no Conductor-specific files."},
+			{Agent: model.AgentID("conductor"), Note: "Conductor workspaces inherit Claude Code configuration; Gentle AI writes no Conductor-specific files."},
 		},
 	}
 

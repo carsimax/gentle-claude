@@ -35,8 +35,8 @@ func TestIsSupportedAgent(t *testing.T) {
 		t.Fatalf("IsSupportedAgent(%q) = false, want true", model.AgentClaudeCode)
 	}
 	for _, retired := range []model.AgentID{
-		model.AgentOpenCode, model.AgentCodex, model.AgentPi, model.AgentHermes,
-		model.AgentConductor, model.AgentGitHubCopilotCLI, model.AgentAntigravity,
+		model.AgentID("opencode"), model.AgentID("codex"), model.AgentID("pi"), model.AgentID("hermes"),
+		model.AgentID("conductor"), model.AgentID("github-copilot-cli"), model.AgentID("antigravity"),
 	} {
 		if IsSupportedAgent(retired) {
 			t.Fatalf("IsSupportedAgent(%q) = true, want false for a retired runtime", retired)

@@ -326,7 +326,7 @@ func TestRunSyncWorkspaceScopeUpdatesClaudeEngramWithoutGlobalMutation(t *testin
 
 func TestRunSyncWithSelectionScopeRejectsInvalidScope(t *testing.T) {
 	home := t.TempDir()
-	_, err := RunSyncWithSelectionScope(home, model.Selection{Agents: []model.AgentID{model.AgentOpenCode}}, "repo")
+	_, err := RunSyncWithSelectionScope(home, model.Selection{Agents: []model.AgentID{model.AgentID("opencode")}}, "repo")
 	if err == nil {
 		t.Fatal("RunSyncWithSelectionScope(scope \"repo\") error = nil, want unsupported scope refusal")
 	}

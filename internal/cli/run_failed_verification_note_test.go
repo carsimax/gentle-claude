@@ -16,7 +16,7 @@ import (
 // the install path is `gentle-ai install --agent <agent>`.
 func TestWithPostInstallNotesNamesARunnableRetryCommandOnFailure(t *testing.T) {
 	report := verify.Report{Ready: false, FinalNote: verify.VerificationIssuesMessage}
-	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode}}
+	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentClaudeCode, model.AgentID("opencode")}}
 
 	updated := withPostInstallNotes(report, resolved)
 

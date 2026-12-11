@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 func TestRegenerateWritesRegistryAndCacheThenHitsCache(t *testing.T) {
@@ -154,26 +153,26 @@ description: project copy
 	}
 }
 
-func TestRegenerateScansProjectOpenCodeSkillsBeforeGlobalOpenCode(t *testing.T) {
+func TestRegenerateScansProjectClaudeSkillsBeforeGlobalClaude(t *testing.T) {
 	cwd := t.TempDir()
 	home := t.TempDir()
-	writeSkill(t, filepath.Join(home, ".config", "opencode", "skills", "dup", "SKILL.md"), `---
+	writeSkill(t, filepath.Join(home, ".claude", "skills", "dup", "SKILL.md"), `---
 name: dup
-description: global OpenCode copy
+description: global Claude copy
 ---
 
 ## Hard Rules
 
-- Global OpenCode rule.
+- Global Claude rule.
 `)
-	writeSkill(t, filepath.Join(cwd, ".opencode", "skills", "dup", "SKILL.md"), `---
+	writeSkill(t, filepath.Join(cwd, ".claude", "skills", "dup", "SKILL.md"), `---
 name: dup
-description: project OpenCode copy
+description: project Claude copy
 ---
 
 ## Hard Rules
 
-- Project OpenCode rule.
+- Project Claude rule.
 `)
 
 	result, err := Regenerate(cwd, home, false)
@@ -184,13 +183,13 @@ description: project OpenCode copy
 		t.Fatalf("SkillCount = %d, want 1", result.SkillCount)
 	}
 	registry := readFile(t, filepath.Join(cwd, RegistryRelPath))
-	for _, want := range []string{filepath.FromSlash("- .opencode/skills"), filepath.Join(cwd, ".opencode", "skills", "dup", "SKILL.md")} {
+	for _, want := range []string{filepath.FromSlash("- .claude/skills"), filepath.Join(cwd, ".claude", "skills", "dup", "SKILL.md")} {
 		if !strings.Contains(registry, want) {
 			t.Fatalf("registry missing %q:\n%s", want, registry)
 		}
 	}
-	if strings.Contains(registry, filepath.Join(home, ".config", "opencode", "skills", "dup", "SKILL.md")) || strings.Contains(registry, "Global OpenCode rule") || strings.Contains(registry, "Project OpenCode rule") {
-		t.Fatalf("project .opencode skill should win over global duplicate:\n%s", registry)
+	if strings.Contains(registry, filepath.Join(home, ".claude", "skills", "dup", "SKILL.md")) || strings.Contains(registry, "Global Claude rule") || strings.Contains(registry, "Project Claude rule") {
+		t.Fatalf("project .claude skill should win over global duplicate:\n%s", registry)
 	}
 }
 
@@ -206,14 +205,14 @@ description: Claude copy
 
 - Claude rule.
 `)
-	writeSkill(t, filepath.Join(home, ".config", "opencode", "skills", "dup", "SKILL.md"), `---
+	writeSkill(t, filepath.Join(home, ".config", "agents", "skills", "dup", "SKILL.md"), `---
 name: dup
-description: OpenCode copy
+description: Shared copy
 ---
 
 ## Hard Rules
 
-- OpenCode rule.
+- Shared rule.
 `)
 
 	result, err := Regenerate(cwd, home, false)
@@ -224,34 +223,10 @@ description: OpenCode copy
 		t.Fatalf("SkillCount = %d, want 1", result.SkillCount)
 	}
 	registry := readFile(t, filepath.Join(cwd, RegistryRelPath))
-	openCodePath := filepath.Join(home, ".config", "opencode", "skills", "dup", "SKILL.md")
+	sharedPath := filepath.Join(home, ".config", "agents", "skills", "dup", "SKILL.md")
 	claudePath := filepath.Join(home, ".claude", "skills", "dup", "SKILL.md")
-	if !strings.Contains(registry, openCodePath) || strings.Contains(registry, claudePath) || strings.Contains(registry, "OpenCode rule") || strings.Contains(registry, "Claude rule") {
+	if !strings.Contains(registry, sharedPath) || strings.Contains(registry, claudePath) || strings.Contains(registry, "Shared rule") || strings.Contains(registry, "Claude rule") {
 		t.Fatalf("user duplicate should respect UserSkillDirs source order:\n%s", registry)
-	}
-}
-
-func TestTraeInstalledSkillDiscoveryPreservesExistingPrecedenceAndExclusions(t *testing.T) {
-	cwd := t.TempDir()
-	home := t.TempDir()
-	traeDir := filepath.Join(home, ".trae", "skills")
-	writeSkill(t, filepath.Join(traeDir, "trae-only", "SKILL.md"), "---\nname: trae-only\ndescription: Trae installed\n---\n")
-	writeSkill(t, filepath.Join(traeDir, "dup", "SKILL.md"), "---\nname: dup\ndescription: Trae copy\n---\n")
-	writeSkill(t, filepath.Join(home, ".claude", "skills", "dup", "SKILL.md"), "---\nname: dup\ndescription: Claude copy\n---\n")
-	writeSkill(t, filepath.Join(traeDir, "sdd-apply", "SKILL.md"), "---\nname: sdd-apply\ndescription: retired\n---\n")
-
-	entries := List(cwd, home)
-	want := []SkillEntry{
-		{Name: "dup", Path: filepath.Join(home, ".claude", "skills", "dup", "SKILL.md"), Description: "Claude copy"},
-		{Name: "trae-only", Path: filepath.Join(traeDir, "trae-only", "SKILL.md"), Description: "Trae installed"},
-	}
-	assertSkillEntries(t, entries, want)
-	result, err := Regenerate(cwd, home, false)
-	if err != nil {
-		t.Fatalf("Regenerate() error = %v", err)
-	}
-	if result.SkillCount != len(want) {
-		t.Fatalf("Regenerate() skill count = %d, want %d", result.SkillCount, len(want))
 	}
 }
 
@@ -260,40 +235,16 @@ func TestUserSkillDirsIncludesSupportedAgentSkillLocations(t *testing.T) {
 	dirs := UserSkillDirs(home)
 
 	for _, want := range []string{
-		filepath.Join(home, ".config", "opencode", "skills"),
-		filepath.Join(home, ".config", "kilo", "skills"),
 		filepath.Join(home, ".claude", "skills"),
-		filepath.Join(home, ".gemini", "skills"),
-		filepath.Join(home, ".gemini", "antigravity", "skills"),
-		filepath.Join(home, ".gemini", "antigravity-cli", "skills"),
-		filepath.Join(home, ".gemini", "antigravity-desktop", "skills"),
-		filepath.Join(home, ".cursor", "skills"),
-		filepath.Join(home, ".copilot", "skills"),
-		filepath.Join(home, ".codex", "skills"),
-		filepath.Join(home, ".codeium", "windsurf", "skills"),
 		filepath.Join(home, ".config", "agents", "skills"),
-		filepath.Join(home, ".kimi-code", "skills"),
-		filepath.Join(home, ".kimi", "skills"),
-		filepath.Join(home, ".qwen", "skills"),
-		filepath.Join(home, ".kiro", "skills"),
-		filepath.Join(home, ".openclaw", "skills"),
-		filepath.Join(home, ".pi", "agent", "skills"),
 		filepath.Join(home, ".agents", "skills"),
-		filepath.Join(system.HermesConfigDir(home), "skills"),
-		filepath.Join(home, ".trae", "skills"),
 	} {
 		if !containsPath(dirs, want) {
 			t.Fatalf("UserSkillDirs() missing %q in %#v", want, dirs)
 		}
 	}
-}
-
-func TestProjectSkillDirsIncludesHermesSkillLocation(t *testing.T) {
-	cwd := t.TempDir()
-	dirs := ProjectSkillDirs(cwd)
-	want := filepath.Join(cwd, ".hermes", "skills")
-	if !containsPath(dirs, want) {
-		t.Fatalf("ProjectSkillDirs() missing Hermes skill location %q", want)
+	if len(dirs) != 3 {
+		t.Fatalf("UserSkillDirs() = %#v, want only the Claude and generic locations", dirs)
 	}
 }
 
@@ -303,16 +254,7 @@ func TestProjectSkillDirsIncludesWorkspaceSkillLocations(t *testing.T) {
 
 	for _, want := range []string{
 		filepath.Join(cwd, "skills"),
-		filepath.Join(cwd, ".opencode", "skills"),
 		filepath.Join(cwd, ".claude", "skills"),
-		filepath.Join(cwd, ".gemini", "skills"),
-		filepath.Join(cwd, ".cursor", "skills"),
-		filepath.Join(cwd, ".github", "skills"),
-		filepath.Join(cwd, ".codex", "skills"),
-		filepath.Join(cwd, ".qwen", "skills"),
-		filepath.Join(cwd, ".kiro", "skills"),
-		filepath.Join(cwd, ".openclaw", "skills"),
-		filepath.Join(cwd, ".pi", "skills"),
 		filepath.Join(cwd, ".agent", "skills"),
 		filepath.Join(cwd, ".agents", "skills"),
 		filepath.Join(cwd, ".atl", "skills"),
@@ -581,37 +523,6 @@ func TestListReturnsDedupedEntriesWithoutWriting(t *testing.T) {
 	// List is read-only: it must not write the registry or cache.
 	if _, err := os.Stat(filepath.Join(cwd, RegistryRelPath)); !os.IsNotExist(err) {
 		t.Fatalf("List wrote registry (stat err = %v), want it absent", err)
-	}
-}
-
-// TestListKeepsSharedUserSkillBeforeKimiCodeNativeSkills verifies that a
-// skill name present in both the shared user skills root and the current
-// kimi-code native skills root resolves to the shared user copy: the
-// .config/agents/skills source precedes .kimi-code/skills in UserSkillDirs,
-// so dedupeBySkillName keeps the earlier entry while project skills still
-// beat both (issue #782 review).
-func TestListKeepsSharedUserSkillBeforeKimiCodeNativeSkills(t *testing.T) {
-	cwd := t.TempDir()
-	home := t.TempDir()
-	writeSkill(t, filepath.Join(home, ".config", "agents", "skills", "shared", "SKILL.md"),
-		"---\nname: shared\ndescription: shared user copy\n---\n")
-	writeSkill(t, filepath.Join(home, ".kimi-code", "skills", "shared", "SKILL.md"),
-		"---\nname: shared\ndescription: kimi-code native copy\n---\n")
-
-	entries := List(cwd, home)
-	if len(entries) != 1 {
-		t.Fatalf("len(entries) = %d, want 1", len(entries))
-	}
-	if want := filepath.Join(home, ".config", "agents", "skills", "shared", "SKILL.md"); entries[0].Path != want {
-		t.Fatalf("entries[0].Path = %q, want the shared user copy %q", entries[0].Path, want)
-	}
-
-	// Project-local skills must still outrank both user-level roots.
-	writeSkill(t, filepath.Join(cwd, "skills", "shared", "SKILL.md"),
-		"---\nname: shared\ndescription: project copy\n---\n")
-	entries = List(cwd, home)
-	if len(entries) != 1 || entries[0].Description != "project copy" {
-		t.Fatalf("entries = %#v, want the project copy to win", entries)
 	}
 }
 

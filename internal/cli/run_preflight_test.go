@@ -130,7 +130,7 @@ func TestCheckDependenciesStepDoesNotBlockKimiOnMissingUV(t *testing.T) {
 		id:      "prepare:check-dependencies",
 		profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true},
 		selection: model.Selection{
-			Agents: []model.AgentID{model.AgentKimi},
+			Agents: []model.AgentID{model.AgentID("kimi")},
 		},
 	}
 
@@ -214,7 +214,7 @@ func TestCheckDependenciesStepDoesNotBlockOpenCodeOnMissingNpm(t *testing.T) {
 		id:      "prepare:check-dependencies",
 		profile: windowsProfile,
 		selection: model.Selection{
-			Agents: []model.AgentID{model.AgentOpenCode},
+			Agents: []model.AgentID{model.AgentID("opencode")},
 		},
 	}
 
@@ -232,8 +232,8 @@ func TestCheckDependenciesStepPassesWhenNpmPresent(t *testing.T) {
 
 	for _, agent := range []model.AgentID{
 		model.AgentClaudeCode,
-		model.AgentOpenCode,
-		model.AgentKilocode,
+		model.AgentID("opencode"),
+		model.AgentID("kilocode"),
 	} {
 		agent := agent
 		t.Run(string(agent), func(t *testing.T) {
@@ -262,7 +262,7 @@ func TestCheckDependenciesStepKimiNotBlockedByNpmPreflight(t *testing.T) {
 		id:      "prepare:check-dependencies",
 		profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true},
 		selection: model.Selection{
-			Agents: []model.AgentID{model.AgentKimi},
+			Agents: []model.AgentID{model.AgentID("kimi")},
 		},
 	}
 

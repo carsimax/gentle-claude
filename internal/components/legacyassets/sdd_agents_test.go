@@ -40,7 +40,7 @@ func TestRetiredSDDAgentFilesCoverEveryReleasedFamily(t *testing.T) {
 			}
 		}
 	}
-	if got := RetiredSDDAgentFiles(model.AgentCodex); len(got) != 0 {
+	if got := RetiredSDDAgentFiles(model.AgentID("codex")); len(got) != 0 {
 		t.Errorf("Codex never installed native SDD agents, got %v", got)
 	}
 }
@@ -93,7 +93,7 @@ func TestOwnsRetiredSDDAgentRejectsUserAuthoredBytes(t *testing.T) {
 	if OwnsRetiredSDDAgent(model.AgentClaudeCode, "sdd-verify.md", []byte(render)) {
 		t.Error("ownership must be proven for the same file name")
 	}
-	if OwnsRetiredSDDAgent(model.AgentCursor, "sdd-apply.md", []byte(render)) {
+	if OwnsRetiredSDDAgent(model.AgentID("cursor"), "sdd-apply.md", []byte(render)) {
 		t.Error("a retired runtime has no registered family")
 	}
 }

@@ -93,7 +93,7 @@ func TestAgentSelectionToggleAndContinue(t *testing.T) {
 		t.Fatalf("screen changed with no selected agents: %v", state.Screen)
 	}
 
-	state.Selection.Agents = []model.AgentID{model.AgentOpenCode}
+	state.Selection.Agents = []model.AgentID{model.AgentID("opencode")}
 	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state = updated.(Model)
 
@@ -105,7 +105,7 @@ func TestAgentSelectionToggleAndContinue(t *testing.T) {
 func TestPiCombinedWithOtherAgentKeepsGenericFlow(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenAgents
-	m.Selection.Agents = []model.AgentID{model.AgentPi, model.AgentOpenCode}
+	m.Selection.Agents = []model.AgentID{model.AgentID("pi"), model.AgentID("opencode")}
 	m.Cursor = len(screensAgentOptions())
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -705,7 +705,7 @@ func TestShouldShowClaudeModelPickerScreen(t *testing.T) {
 		},
 		{
 			name:       "OpenCode + SDD = false",
-			agents:     []model.AgentID{model.AgentOpenCode},
+			agents:     []model.AgentID{model.AgentID("opencode")},
 			components: []model.ComponentID{model.ComponentEngram, model.ComponentSDD},
 			want:       false,
 		},
@@ -1141,7 +1141,7 @@ func TestWelcomeMenu_UninstallNavigation(t *testing.T) {
 
 func TestWelcomeMenu_UninstallNavigation_WithOpenCodeDetected(t *testing.T) {
 	m := NewModel(system.DetectionResult{
-		Configs: []system.ConfigState{{Agent: string(model.AgentOpenCode), Exists: true}},
+		Configs: []system.ConfigState{{Agent: string(model.AgentID("opencode")), Exists: true}},
 	}, "dev")
 	m.Screen = ScreenWelcome
 	m.Cursor = 10
@@ -1239,7 +1239,7 @@ func TestStandaloneCommunityToolsLoadsStatusBeforeInstall(t *testing.T) {
 			CLI:  communitytool.AvailabilityAvailable,
 			Agents: []communitytool.AgentStatus{
 				{Agent: model.AgentClaudeCode, Name: "Claude Code", Detected: true, Configured: true, Status: communitytool.AgentStatusConfigured},
-				{Agent: model.AgentOpenCode, Name: "OpenCode", Detected: true, Configured: false, Status: communitytool.AgentStatusMissing},
+				{Agent: model.AgentID("opencode"), Name: "OpenCode", Detected: true, Configured: false, Status: communitytool.AgentStatusMissing},
 			},
 		}
 	}
@@ -1453,7 +1453,7 @@ func TestUninstallModeScreen_CleanInstallNavigatesToConfirm(t *testing.T) {
 }
 
 func TestUninstallModeScreen_FullSkipsEngramScopeSelection(t *testing.T) {
-	m := NewModel(system.DetectionResult{Configs: []system.ConfigState{{Agent: string(model.AgentOpenCode), Exists: true}}}, "dev")
+	m := NewModel(system.DetectionResult{Configs: []system.ConfigState{{Agent: string(model.AgentID("opencode")), Exists: true}}}, "dev")
 	m.Screen = ScreenUninstallMode
 	m.Cursor = 1 // Full Uninstall option
 
@@ -1472,7 +1472,7 @@ func TestUninstallScreen_ContinueNavigatesToComponents(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenUninstall
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentOpenCode}
+	m.UninstallAgents = []model.AgentID{model.AgentID("opencode")}
 	m.Cursor = len(screens.UninstallAgentOptions())
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -1499,10 +1499,10 @@ func TestUninstallComponents_ContinueNavigatesToConfirm(t *testing.T) {
 }
 
 func TestUninstallComponents_ContinueWithoutEngramSkipsScopeSelection(t *testing.T) {
-	m := NewModel(system.DetectionResult{Configs: []system.ConfigState{{Agent: string(model.AgentOpenCode), Exists: true}}}, "dev")
+	m := NewModel(system.DetectionResult{Configs: []system.ConfigState{{Agent: string(model.AgentID("opencode")), Exists: true}}}, "dev")
 	m.Screen = ScreenUninstallComponents
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentOpenCode}
+	m.UninstallAgents = []model.AgentID{model.AgentID("opencode")}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD}
 	m.Cursor = len(screens.UninstallComponentOptions())
 
@@ -1534,12 +1534,12 @@ func TestUninstallConfirm_EnterExecutesAndNavigatesToResult(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenUninstallConfirm
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentOpenCode}
+	m.UninstallAgents = []model.AgentID{model.AgentID("opencode")}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD, model.ComponentPersona}
 	m.Cursor = 0
 	m.UninstallFn = func(agentIDs []model.AgentID, componentIDs []model.ComponentID) (componentuninstall.Result, error) {
-		if len(agentIDs) != 1 || agentIDs[0] != model.AgentOpenCode {
-			t.Fatalf("agentIDs = %v, want [%s]", agentIDs, model.AgentOpenCode)
+		if len(agentIDs) != 1 || agentIDs[0] != model.AgentID("opencode") {
+			t.Fatalf("agentIDs = %v, want [%s]", agentIDs, model.AgentID("opencode"))
 		}
 		if len(componentIDs) != 2 || componentIDs[0] != model.ComponentSDD || componentIDs[1] != model.ComponentPersona {
 			t.Fatalf("componentIDs = %v, want [%s %s]", componentIDs, model.ComponentSDD, model.ComponentPersona)
@@ -1601,7 +1601,7 @@ func TestUninstallConfirm_CleanInstallRunsSyncAfterUninstall(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenUninstallConfirm
 	m.UninstallMode = model.UninstallModeCleanInstall
-	m.UninstallAgents = []model.AgentID{model.AgentOpenCode}
+	m.UninstallAgents = []model.AgentID{model.AgentID("opencode")}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD}
 	m.Cursor = 0
 
@@ -1662,7 +1662,7 @@ func TestUninstallConfirm_CleanInstallRunsSyncAfterUninstall(t *testing.T) {
 func TestStartUninstall_FullRemoveHomebrewManagedBinaryAddsManualAction(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.UninstallMode = model.UninstallModeFullRemove
-	m.UninstallAgents = []model.AgentID{model.AgentOpenCode}
+	m.UninstallAgents = []model.AgentID{model.AgentID("opencode")}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD}
 	m.UninstallFn = func(agentIDs []model.AgentID, componentIDs []model.ComponentID) (componentuninstall.Result, error) {
 		return componentuninstall.Result{}, nil
@@ -1696,7 +1696,7 @@ func TestStartUninstall_FullRemoveHomebrewManagedBinaryAddsManualAction(t *testi
 func TestStartUninstall_FullRemoveNonBrewRemovesBinary(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.UninstallMode = model.UninstallModeFullRemove
-	m.UninstallAgents = []model.AgentID{model.AgentOpenCode}
+	m.UninstallAgents = []model.AgentID{model.AgentID("opencode")}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD}
 	m.UninstallFn = func(agentIDs []model.AgentID, componentIDs []model.ComponentID) (componentuninstall.Result, error) {
 		return componentuninstall.Result{}, nil
@@ -1724,7 +1724,7 @@ func TestStartUninstall_FullRemoveNonBrewRemovesBinary(t *testing.T) {
 func TestStartUninstall_UsesEngramScopeUninstallWhenSelected(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentOpenCode}
+	m.UninstallAgents = []model.AgentID{model.AgentID("opencode")}
 	m.UninstallComponents = []model.ComponentID{model.ComponentEngram}
 	m.UninstallEngramScopeSelected = true
 	m.UninstallEngramScope = model.EngramUninstallScopeProject
@@ -1762,7 +1762,7 @@ func TestUninstallComponents_ContinueWithEngramProjectScopeNavigatesToSubSelecti
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenUninstallComponents
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentOpenCode}
+	m.UninstallAgents = []model.AgentID{model.AgentID("opencode")}
 	m.UninstallComponents = []model.ComponentID{model.ComponentEngram}
 	m.Cursor = len(screens.UninstallComponentOptions())
 
@@ -1880,7 +1880,7 @@ func TestInstallerPlanBackReturnsToPreset(t *testing.T) {
 			m := NewModel(system.DetectionResult{}, "dev")
 			m.Screen = ScreenDependencyTree
 			m.Selection.Preset = model.PresetFullGentleman
-			m.Selection.Agents = []model.AgentID{model.AgentOpenCode, model.AgentCodex, model.AgentClaudeCode}
+			m.Selection.Agents = []model.AgentID{model.AgentID("opencode"), model.AgentID("codex"), model.AgentClaudeCode}
 			m.Cursor = 1 // Back
 			updated, _ := m.Update(tea.KeyMsg{Type: key})
 			if got := updated.(Model).Screen; got != ScreenPreset {
@@ -1900,12 +1900,12 @@ func TestPresetConfirmEntersDependencyTreeForPickerAgents(t *testing.T) {
 	}{
 		{
 			name:       "Codex enters component review",
-			agents:     []model.AgentID{model.AgentCodex},
+			agents:     []model.AgentID{model.AgentID("codex")},
 			wantScreen: ScreenDependencyTree,
 		},
 		{
 			name:       "Kiro enters component review",
-			agents:     []model.AgentID{model.AgentKiroIDE},
+			agents:     []model.AgentID{model.AgentID("kiro-ide")},
 			wantScreen: ScreenDependencyTree,
 		},
 	}
@@ -2585,19 +2585,19 @@ func TestAgentsToManage_StateTakesPriorityOverDetection(t *testing.T) {
 		{
 			name:        "empty state falls back to filesystem detection",
 			stateAgents: nil,
-			detectedIDs: []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
-			want:        []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
+			detectedIDs: []model.AgentID{model.AgentClaudeCode, model.AgentID("gemini-cli")},
+			want:        []model.AgentID{model.AgentClaudeCode, model.AgentID("gemini-cli")},
 			desc:        "first-time install: state.json absent, filesystem detection is the source",
 		},
 		{
 			name:        "state wins over detection and drops retired agents",
-			stateAgents: []string{string(model.AgentClaudeCode), string(model.AgentOpenCode)},
+			stateAgents: []string{string(model.AgentClaudeCode), string(model.AgentID("opencode"))},
 			detectedIDs: []model.AgentID{
 				model.AgentClaudeCode,
-				model.AgentOpenCode,
-				model.AgentGeminiCLI,
-				model.AgentCursor,
-				model.AgentCodex,
+				model.AgentID("opencode"),
+				model.AgentID("gemini-cli"),
+				model.AgentID("cursor"),
+				model.AgentID("codex"),
 			},
 			want: []model.AgentID{model.AgentClaudeCode},
 			desc: "state.json wins: only persisted supported agents are returned, not all 5 detected",
@@ -2605,15 +2605,15 @@ func TestAgentsToManage_StateTakesPriorityOverDetection(t *testing.T) {
 		{
 			name:        "unconfigured empty state falls back to filesystem detection",
 			stateAgents: []string{},
-			detectedIDs: []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
-			want:        []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
+			detectedIDs: []model.AgentID{model.AgentClaudeCode, model.AgentID("gemini-cli")},
+			want:        []model.AgentID{model.AgentClaudeCode, model.AgentID("gemini-cli")},
 			desc:        "cooldown-like state is not an installation selection and falls back to detection",
 		},
 		{
 			name:                "configured empty selection is authoritative",
 			stateAgents:         []string{},
 			selectionConfigured: true,
-			detectedIDs:         []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
+			detectedIDs:         []model.AgentID{model.AgentClaudeCode, model.AgentID("gemini-cli")},
 			want:                nil,
 			desc:                "a saved empty selection must not reselect detected agents",
 		},
@@ -2692,7 +2692,7 @@ func TestDependencyTreeEnterBackNavigatesToPreset(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenDependencyTree
 	m.Selection.Preset = model.PresetFullGentleman // non-custom
-	m.Selection.Agents = []model.AgentID{model.AgentOpenCode}
+	m.Selection.Agents = []model.AgentID{model.AgentID("opencode")}
 	m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
 	m.Selection.SDDMode = model.SDDModeSingle
 	// cursor == 1 → the "Back" option in DependencyTreeOptions() = ["Continue", "Back"]
@@ -2720,7 +2720,7 @@ func TestPresetClaudeSkipsInstallerPhasePickers(t *testing.T) {
 func TestPresetCursorGoesToDependencyTree(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenPreset
-	m.Selection.Agents = []model.AgentID{model.AgentCursor}
+	m.Selection.Agents = []model.AgentID{model.AgentID("cursor")}
 	m.Cursor = presetCursor(t, model.PresetFullGentleman)
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if got := updated.(Model).Screen; got != ScreenDependencyTree {
@@ -2734,7 +2734,7 @@ func TestCustomPresetSkillsAfterComponentSelection(t *testing.T) {
 	m.Screen = ScreenDependencyTree
 	m.Selection.Preset = model.PresetCustom
 	// Cursor agent: no SDDMode, no ClaudeModelPicker.
-	m.Selection.Agents = []model.AgentID{model.AgentCursor}
+	m.Selection.Agents = []model.AgentID{model.AgentID("cursor")}
 	// Skills is selected, so Continue opens its picker.
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
 	// cursor == len(allComps) → "Continue"
@@ -2767,7 +2767,7 @@ func TestCustomPresetContinueGoesToSkillPickerOrReview(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenDependencyTree
 	m.Selection.Preset = model.PresetCustom
-	m.Selection.Agents = []model.AgentID{model.AgentCursor}
+	m.Selection.Agents = []model.AgentID{model.AgentID("cursor")}
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
 	m.Cursor = len(screens.AllComponents())
 
@@ -2782,7 +2782,7 @@ func TestCustomPresetContinueGoesToSkillPickerOrReview(t *testing.T) {
 	m2 := installReviewModeTestModel(t, NewModel(system.DetectionResult{}, "dev"))
 	m2.Screen = ScreenDependencyTree
 	m2.Selection.Preset = model.PresetCustom
-	m2.Selection.Agents = []model.AgentID{model.AgentCursor}
+	m2.Selection.Agents = []model.AgentID{model.AgentID("cursor")}
 	m2.Selection.Components = []model.ComponentID{model.ComponentSDD} // no Skills
 	m2.Cursor = len(screens.AllComponents())
 
@@ -2816,7 +2816,7 @@ func TestCustomPresetSkillPickerBackGoesToComponents(t *testing.T) {
 	m.Screen = ScreenSkillPicker
 	m.Selection.Preset = model.PresetCustom
 	// Cursor agent: no SDDMode, no ClaudeModelPicker.
-	m.Selection.Agents = []model.AgentID{model.AgentCursor}
+	m.Selection.Agents = []model.AgentID{model.AgentID("cursor")}
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
@@ -2844,7 +2844,7 @@ func TestCustomPresetReviewBackGoesToComponents(t *testing.T) {
 	m.Screen = ScreenReview
 	m.Selection.Preset = model.PresetCustom
 	// Cursor agent: no SDDMode, no ClaudeModelPicker.
-	m.Selection.Agents = []model.AgentID{model.AgentCursor}
+	m.Selection.Agents = []model.AgentID{model.AgentID("cursor")}
 	// No Skills component → shouldShowSkillPickerScreen() = false.
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD}
 	// cursor == 1 → "Back" option on ScreenReview.
@@ -2863,7 +2863,7 @@ func TestCustomReviewBackWithLegacySingleMode(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenReview
 	m.Selection.Preset = model.PresetCustom
-	m.Selection.Agents = []model.AgentID{model.AgentOpenCode}
+	m.Selection.Agents = []model.AgentID{model.AgentID("opencode")}
 	// No Skills → shouldShowSkillPickerScreen() = false.
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD}
 	m.Selection.SDDMode = model.SDDModeSingle
@@ -2884,7 +2884,7 @@ func TestCustomReviewBackWithLegacyMultiMode(t *testing.T) {
 	m.Screen = ScreenReview
 	m.Selection.Preset = model.PresetCustom
 	// OpenCode + SDD Multi → shouldShowSDDModeScreen()=true.
-	m.Selection.Agents = []model.AgentID{model.AgentOpenCode}
+	m.Selection.Agents = []model.AgentID{model.AgentID("opencode")}
 	// No Skills → shouldShowSkillPickerScreen() = false.
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD}
 	m.Selection.SDDMode = model.SDDModeMulti
@@ -3075,7 +3075,7 @@ func TestCustomSkillPickerBackGoesToComponents(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenSkillPicker
 	m.Selection.Preset = model.PresetCustom
-	m.Selection.Agents = []model.AgentID{model.AgentOpenCode}
+	m.Selection.Agents = []model.AgentID{model.AgentID("opencode")}
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
 	m.Selection.SDDMode = model.SDDModeSingle
 	// cursor > len(allSkills)+1 → the "Back" option (default case in switch).
@@ -4944,9 +4944,9 @@ func TestUpdatePromptScreen_UpdateNow_NoDuplicateUpgrade(t *testing.T) {
 func TestPickerFlowSlice(t *testing.T) {
 	allPickerAgents := []model.AgentID{
 		model.AgentClaudeCode,
-		model.AgentKiroIDE,
-		model.AgentCodex,
-		model.AgentOpenCode,
+		model.AgentID("kiro-ide"),
+		model.AgentID("codex"),
+		model.AgentID("opencode"),
 	}
 
 	tests := []struct {
@@ -4981,7 +4981,7 @@ func TestPickerFlowSlice(t *testing.T) {
 			setup: func(t *testing.T) Model {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentOpenCode}
+				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentID("kiro-ide"), model.AgentID("opencode")}
 				return m
 			},
 			wantSlice: []Screen{ScreenPreset, ScreenDependencyTree},
@@ -4991,7 +4991,7 @@ func TestPickerFlowSlice(t *testing.T) {
 			setup: func(t *testing.T) Model {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentCursor}
+				m.Selection.Agents = []model.AgentID{model.AgentID("cursor")}
 				return m
 			},
 			wantSlice: []Screen{ScreenPreset, ScreenDependencyTree},
@@ -5041,7 +5041,7 @@ func TestPickerNextScreen(t *testing.T) {
 		t.Helper()
 		m := NewModel(system.DetectionResult{}, "dev")
 		m.Selection.Preset = model.PresetFullGentleman
-		m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentCodex, model.AgentOpenCode}
+		m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentID("kiro-ide"), model.AgentID("codex"), model.AgentID("opencode")}
 		return m
 	}
 
@@ -5133,9 +5133,9 @@ func TestPickerPreviousScreen(t *testing.T) {
 		m.Selection.Preset = model.PresetFullGentleman
 		m.Selection.Agents = []model.AgentID{
 			model.AgentClaudeCode,
-			model.AgentKiroIDE,
-			model.AgentCodex,
-			model.AgentOpenCode,
+			model.AgentID("kiro-ide"),
+			model.AgentID("codex"),
+			model.AgentID("opencode"),
 		}
 		m.Selection.Components = []model.ComponentID{model.ComponentEngram}
 		return m
@@ -5286,7 +5286,7 @@ func TestPickerBackRowRegression(t *testing.T) {
 			setup: func(t *testing.T) Model {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Screen = ScreenDependencyTree
-				m.Selection.Agents = []model.AgentID{model.AgentOpenCode}
+				m.Selection.Agents = []model.AgentID{model.AgentID("opencode")}
 				m.Selection.Components = components
 				m.Selection.Preset = model.PresetMinimal
 				m.Cursor = depTreeBackRow
@@ -5314,7 +5314,7 @@ func TestPickerBackRowRegression(t *testing.T) {
 func TestGoBackCustomSkipsRetiredModelPicker(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen, m.Selection.Preset, m.Selection.SDDMode = ScreenInstallReviewMode, model.PresetCustom, model.SDDModeMulti
-	m.Selection.Agents = []model.AgentID{model.AgentOpenCode}
+	m.Selection.Agents = []model.AgentID{model.AgentID("opencode")}
 	m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if got := updated.(Model); got.Screen != ScreenDependencyTree || cmd != nil {
@@ -5336,7 +5336,7 @@ func TestDependencyTreeForward(t *testing.T) {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Screen = ScreenPreset
 				m.Selection.Preset = model.PresetFullGentleman
-				m.Selection.Agents = []model.AgentID{model.AgentCursor}
+				m.Selection.Agents = []model.AgentID{model.AgentID("cursor")}
 				m.Selection.Components = []model.ComponentID{model.ComponentSDD}
 				m.Cursor = presetCursor(t, model.PresetFullGentleman)
 				return m
@@ -5349,7 +5349,7 @@ func TestDependencyTreeForward(t *testing.T) {
 				m := installReviewModeTestModel(t, NewModel(system.DetectionResult{}, "dev"))
 				m.Screen = ScreenDependencyTree
 				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentCursor}
+				m.Selection.Agents = []model.AgentID{model.AgentID("cursor")}
 				m.Selection.Components = []model.ComponentID{model.ComponentSDD} // no Skills
 				m.Cursor = len(screens.AllComponents())
 				return m
@@ -5363,7 +5363,7 @@ func TestDependencyTreeForward(t *testing.T) {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Screen = ScreenDependencyTree
 				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentCursor}
+				m.Selection.Agents = []model.AgentID{model.AgentID("cursor")}
 				m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
 				m.Cursor = len(screens.AllComponents())
 				return m
@@ -5376,7 +5376,7 @@ func TestDependencyTreeForward(t *testing.T) {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Screen = ScreenDependencyTree
 				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentOpenCode}
+				m.Selection.Agents = []model.AgentID{model.AgentID("opencode")}
 				m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
 				m.Selection.SDDMode = model.SDDModeSingle
 				m.Cursor = len(screens.AllComponents())

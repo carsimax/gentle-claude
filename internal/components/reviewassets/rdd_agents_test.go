@@ -46,7 +46,7 @@ func TestNativeAgentPathsCoverInstalledAgents(t *testing.T) {
 			t.Errorf("backup names miss installed agent %s", name)
 		}
 	}
-	if !NativeAgentsSupported(model.AgentClaudeCode) || NativeAgentsSupported(model.AgentCodex) {
+	if !NativeAgentsSupported(model.AgentClaudeCode) || NativeAgentsSupported(model.AgentID("codex")) {
 		t.Fatal("native agent support must cover Claude Code and nothing else")
 	}
 }

@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 const (
@@ -27,7 +26,7 @@ const (
 // global skill roots and, for a workspace-scoped run, in the workspace ones
 // (<workspace>/.claude/skills, for example). They keep edited copies, copies
 // behind symlinked directories, and everything in roots Gentle AI does not
-// manage (Pi, other project skill directories), so the exclusion keeps those
+// manage (other project skill directories), so the exclusion keeps those
 // leftovers, which call removed commands, out of delegation. NOTE: a user skill whose name collides with these
 // (e.g. any name starting with `sdd-`) is dropped without warning. Revisit as
 // configuration if that collision ever becomes a real constraint.
@@ -51,34 +50,14 @@ type Result struct {
 	Cache       string
 }
 
-// Keep these source roots in sync with the gentle-pi skill-registry extension.
 func UserSkillDirs(home string) []string {
 	return []string{
-		// Gentle AI/Pi and generic Agent Skills locations.
-		filepath.Join(home, ".pi", "agent", "skills"),
+		// Generic Agent Skills locations.
 		filepath.Join(home, ".config", "agents", "skills"),
 		filepath.Join(home, ".agents", "skills"),
-		filepath.Join(home, ".kimi-code", "skills"),
-		filepath.Join(home, ".kimi", "skills"),
 
-		// Agent-specific global skill locations supported by Gentle AI adapters.
-		filepath.Join(home, ".config", "opencode", "skills"),
-		filepath.Join(home, ".config", "kilo", "skills"),
+		// Claude Code global skill location.
 		filepath.Join(home, ".claude", "skills"),
-		filepath.Join(home, ".gemini", "skills"),
-		filepath.Join(home, ".gemini", "config", "skills"),
-		filepath.Join(home, ".gemini", "antigravity", "skills"),
-		filepath.Join(home, ".gemini", "antigravity-desktop", "skills"),
-		filepath.Join(home, ".gemini", "antigravity-cli", "skills"),
-		filepath.Join(home, ".cursor", "skills"),
-		filepath.Join(home, ".copilot", "skills"),
-		filepath.Join(system.CodexConfigDir(home), "skills"),
-		filepath.Join(home, ".codeium", "windsurf", "skills"),
-		filepath.Join(home, ".qwen", "skills"),
-		filepath.Join(home, ".kiro", "skills"),
-		filepath.Join(home, ".openclaw", "skills"),
-		filepath.Join(system.HermesConfigDir(home), "skills"),
-		filepath.Join(home, ".trae", "skills"),
 	}
 }
 
@@ -87,24 +66,13 @@ func ProjectSkillDirs(cwd string) []string {
 		// Generic project skills first: repo-local intent beats user/global skills.
 		filepath.Join(cwd, "skills"),
 
-		// Agent-native workspace skill locations.
-		filepath.Join(cwd, ".opencode", "skills"),
+		// Claude Code workspace skill location.
 		filepath.Join(cwd, ".claude", "skills"),
-		filepath.Join(cwd, ".gemini", "skills"),
-		filepath.Join(cwd, ".trae", "skills"),
-		filepath.Join(cwd, ".cursor", "skills"),
-		filepath.Join(cwd, ".github", "skills"),
-		filepath.Join(cwd, ".codex", "skills"),
-		filepath.Join(cwd, ".qwen", "skills"),
-		filepath.Join(cwd, ".kiro", "skills"),
-		filepath.Join(cwd, ".openclaw", "skills"),
 
-		// Gentle AI/Pi and generic Agent Skills workspace locations.
-		filepath.Join(cwd, ".pi", "skills"),
+		// Generic Agent Skills workspace locations.
 		filepath.Join(cwd, ".agent", "skills"),
 		filepath.Join(cwd, ".agents", "skills"),
 		filepath.Join(cwd, ".atl", "skills"),
-		filepath.Join(cwd, ".hermes", "skills"),
 	}
 }
 

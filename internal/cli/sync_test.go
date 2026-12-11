@@ -36,7 +36,7 @@ func TestSyncMarkerMigrationRefusesUnsafeSettingsAndRollsBack(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "xdg"))
 			path := filepath.Join(home, "xdg", "opencode", "opencode.jsonc")
 			mustWriteFile(t, path, []byte(tc.content))
-			selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, Components: []model.ComponentID{model.ComponentID("later-failure")}}
+			selection := model.Selection{Agents: []model.AgentID{model.AgentID("opencode")}, Components: []model.ComponentID{model.ComponentID("later-failure")}}
 			if _, err := RunSyncWithSelection(home, selection); err == nil {
 				t.Fatal("unsafe settings or later failure accepted")
 			}
@@ -305,7 +305,7 @@ func TestParseSyncFlagsPositionalArgumentNamesTheAgentFlag(t *testing.T) {
 // ─── Phase 1: BuildSyncSelection ──────────────────────────────────────────
 
 func TestBuildSyncSelectionDefaultScopeIncludesManagedComponents(t *testing.T) {
-	agents := []model.AgentID{model.AgentOpenCode}
+	agents := []model.AgentID{model.AgentID("opencode")}
 	flags := SyncFlags{}
 
 	sel := BuildSyncSelection(flags, agents)
@@ -340,7 +340,7 @@ func TestBuildSyncSelectionDefaultScopeIncludesManagedComponents(t *testing.T) {
 }
 
 func TestBuildSyncSelectionDefaultExcludesPermissionsTheme(t *testing.T) {
-	agents := []model.AgentID{model.AgentOpenCode}
+	agents := []model.AgentID{model.AgentID("opencode")}
 	flags := SyncFlags{}
 
 	sel := BuildSyncSelection(flags, agents)
@@ -396,7 +396,7 @@ func TestBuildSyncSelectionIncludeThemeWhenFlagSet(t *testing.T) {
 }
 
 func TestBuildSyncSelectionSDDModeForwarded(t *testing.T) {
-	agents := []model.AgentID{model.AgentOpenCode}
+	agents := []model.AgentID{model.AgentID("opencode")}
 	flags := SyncFlags{SDDMode: "multi"}
 
 	sel := BuildSyncSelection(flags, agents)
@@ -407,7 +407,7 @@ func TestBuildSyncSelectionSDDModeForwarded(t *testing.T) {
 }
 
 func TestBuildSyncSelectionAgentsForwarded(t *testing.T) {
-	agents := []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode}
+	agents := []model.AgentID{model.AgentClaudeCode, model.AgentID("opencode")}
 	flags := SyncFlags{}
 
 	sel := BuildSyncSelection(flags, agents)
@@ -479,7 +479,7 @@ func TestComponentSyncStepSkipsEngramBinaryInstall(t *testing.T) {
 		id:        "sync:engram",
 		component: model.ComponentEngram,
 		homeDir:   home,
-		agents:    []model.AgentID{model.AgentOpenCode},
+		agents:    []model.AgentID{model.AgentID("opencode")},
 		selection: model.Selection{SDDMode: model.SDDModeSingle},
 	}
 
@@ -2559,7 +2559,7 @@ func TestRunSync_UnsupportedPersistedPersonaFailsClosed(t *testing.T) {
 func TestRenderSyncReportIncludesChangedFilePaths(t *testing.T) {
 	result := SyncResult{
 		NoOp:         false,
-		Agents:       []model.AgentID{model.AgentOpenCode},
+		Agents:       []model.AgentID{model.AgentID("opencode")},
 		FilesChanged: 3,
 		ChangedFiles: []string{
 			"~/.config/opencode/AGENTS.md",
@@ -2590,7 +2590,7 @@ func TestRenderSyncReportIncludesChangedFilePaths(t *testing.T) {
 func TestRenderSyncReportNoOpManualActionWording(t *testing.T) {
 	action := nativeReviewPreservedAction("/managed/jd-judge-a.md")
 	for _, manual := range []bool{false, true} {
-		result := SyncResult{NoOp: true, Agents: []model.AgentID{model.AgentOpenCode}}
+		result := SyncResult{NoOp: true, Agents: []model.AgentID{model.AgentID("opencode")}}
 		want := "gentle-ai sync — no managed sync actions needed\nAgents: opencode\n"
 		if manual {
 			result.ManualActions = []string{action}
@@ -2609,7 +2609,7 @@ func TestRenderSyncReportNoOpManualActionWording(t *testing.T) {
 func TestRenderSyncReportNoOpOmitsChangedFilePaths(t *testing.T) {
 	result := SyncResult{
 		NoOp:         true,
-		Agents:       []model.AgentID{model.AgentOpenCode},
+		Agents:       []model.AgentID{model.AgentID("opencode")},
 		FilesChanged: 0,
 		ChangedFiles: nil,
 	}
@@ -2925,7 +2925,7 @@ func TestSyncBackupTargetsIncludeRoutingGuidancePathsWithoutAnyComponent(t *test
 func TestSyncBackupTargetsContainNoDuplicatePaths(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode, model.AgentKimi, model.AgentCodex},
+		Agents:     []model.AgentID{model.AgentClaudeCode, model.AgentID("opencode"), model.AgentID("kimi"), model.AgentID("codex")},
 		Components: []model.ComponentID{model.ComponentSDD, model.ComponentEngram, model.ComponentPersona},
 		SDDMode:    model.SDDModeSingle,
 	}
