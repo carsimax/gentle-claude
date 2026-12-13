@@ -42,3 +42,32 @@ func TestOddWorkflowTriggerIsNarrowedToTrackedWork(t *testing.T) {
 		t.Error("minimal-guidance lacks the Risk line rule that must survive without the skill")
 	}
 }
+
+func TestReviewContractDefaultsToOneReliabilityLens(t *testing.T) {
+	contract := MustRead("skills/_shared/review-ledger-contract.md")
+	start := strings.Index(contract, "## Lens selection")
+	end := strings.Index(contract, "## Atomic lifecycle")
+	if start < 0 || end < start {
+		t.Fatal("review contract lacks a Lens selection section before Atomic lifecycle")
+	}
+	section := contract[start:end]
+	for _, want := range []string{
+		"Default to one lens, `reliability`",
+		"Add `risk` as a second lens only when",
+		"only when that concern is the change's main consequence",
+		"`--lenses-reason`",
+	} {
+		if !strings.Contains(section, want) {
+			t.Errorf("lens selection lacks %q", want)
+		}
+	}
+	for _, banned := range []string{"up to four", "Pick every lens"} {
+		if strings.Contains(section, banned) {
+			t.Errorf("lens selection still defaults to many lenses (%q)", banned)
+		}
+	}
+	skill := MustRead("skills/rdd-review/SKILL.md")
+	if strings.Contains(skill, "The orchestrator and adapters never select lenses") {
+		t.Error("rdd-review contradicts the contract: the orchestrator does select lenses")
+	}
+}

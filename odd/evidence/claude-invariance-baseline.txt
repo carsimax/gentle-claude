@@ -19,8 +19,8 @@ b7fcdde986b97bcb0b703b74af347c8123588033e2cdd0305ba2e601dbf5f16b  644  .claude/s
 20fbec9cde3291aedc14819999f089ab8ac53ef4be9993a2d7b16b1c1d673cb0  644  .claude/skills/_shared/persistence-contract.md
 ab83a2e4d804b0f25cf0168a2252397c268250b75ee458f11f74af1825ac90ec  644  .claude/skills/_shared/provider-defect-report.md
 4afd4f329a5da9beab1c559a37bc9809607bcdf350eaa7da52b04518311eaada  644  .claude/skills/_shared/research-lifecycle.md
-f481d5c92cd9cd14b61a8efa1398a7a97f70ee52a54ac41a4c289f3c09fc2984  644  .claude/skills/_shared/review-execution-contract.md
-0cf62678305ac7c9ba3914a35b25c1a7f314cd19be06de106aeeaff2c508f1b6  644  .claude/skills/_shared/review-ledger-contract.md
+2b0b280762ed47545af02492875e60bf39ecdceb1aadcac3c8865898b715de2a  644  .claude/skills/_shared/review-execution-contract.md
+cfcc4d2065ac8aab2fd233d5a03362d3fe8f14788778f0ed593e29d34ceae19d  644  .claude/skills/_shared/review-ledger-contract.md
 93ea3b42670418d3620e7261b7b817ac21f74964a2183e7d1008e8453f45bae4  644  .claude/skills/_shared/skill-resolver.md
 3f85280bdaf8097b0382da5eebe25be3d2e1507f8a71da2099caad2a18645857  644  .claude/skills/_shared/verify-method.md
 8aba3c6ec9411851f5687aa9e42ebf9618f7dd8566acc9a64eb025f54db2244f  644  .claude/skills/chained-pr/SKILL.md
@@ -31,7 +31,7 @@ f481d5c92cd9cd14b61a8efa1398a7a97f70ee52a54ac41a4c289f3c09fc2984  644  .claude/s
 ac2a4fcfd762d8e3a873742f05a71287f96294f5063d740957f81b41ff8b8486  644  .claude/skills/judgment-day/SKILL.md
 54129fabda5e66ad5010f84e6a4ae75dd1ce1efb0736f79824ceec9491e9d474  644  .claude/skills/judgment-day/references/prompts-and-formats.md
 f08ad306494b05d6fa0d73335cc46759e46ae55e3c99ff767ce2f96baae9cd4c  644  .claude/skills/odd-workflow/SKILL.md
-f08e27bd7360b5d47ad0b6b89cd1917776f42bd8326c1ebfdeeda76ab7ae31b4  644  .claude/skills/rdd-review/SKILL.md
+b3530c5914ba64b8e1dcfc43071fec2fe40d17865aaaca3623b42750d0b34fe9  644  .claude/skills/rdd-review/SKILL.md
 2e560aec25d3e6f880626b894333c141c7dd98e6a0f3c35af9693b6e8538f357  644  .claude/skills/skill-creator/SKILL.md
 2ad7c0201665b535baa6235f9920c4f0e2341be418b4efa0689064c9a1a0883c  644  .claude/skills/skill-creator/references/skill-style-guide.md
 5bc3fccc4049d83a9d9e35146b3c9c14bb3ba5ac274aa81de9270ede44d0ef84  644  .claude/skills/skill-improver/SKILL.md

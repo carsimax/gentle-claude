@@ -10,12 +10,10 @@ Review is an extra outside view for high-risk work, never a per-candidate ritual
 
 ## Lens selection
 
-Review is an outside view of the change from up to four independent lenses. Pick every lens pertinent to what you touched and how you touched it, and only those; a change that touches one concern pays for one lens. Judge by consequence, not by file names or counts:
+Default to one lens, `reliability`: it checks logic and observable behavior that tests should pin. In measurement it also caught the risk, resilience and readability defects, at about a quarter to a third of the cost of four lenses.
 
-- `risk` when a mistake could expose, lose, or irreversibly change something: stored data, credentials, permissions, guards, or contracts others consume.
-- `resilience` when it changes behavior under failure: errors, retries, timeouts, partial writes, load, or concurrency.
-- `readability` when it changes what others read or depend on: public APIs, command output and messages, documentation, or code structure.
-- `reliability` when it changes logic or observable behavior that tests should pin.
+- Add `risk` as a second lens only when the change touches credentials, permissions, guards, stored data, or contracts others consume.
+- Use `resilience` (behavior under failure) or `readability` (what others read or depend on) only when that concern is the change's main consequence and the user asks for depth.
 
 Give one `--lenses-reason` naming what you touched and how. Requirement compliance is verify's job before review; never choose lenses to re-check specs.
 

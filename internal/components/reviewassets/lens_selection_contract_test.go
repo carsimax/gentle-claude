@@ -17,11 +17,10 @@ func TestReviewContractsTellTheAgentToSelectItsLenses(t *testing.T) {
 			contract := ContractFor(agent)
 			required := []string{
 				"## Lens selection",
-				"Pick every lens pertinent to what you touched and how you touched it, and only those",
-				"`risk` when a mistake could expose, lose, or irreversibly change something",
-				"`resilience` when it changes behavior under failure",
-				"`readability` when it changes what others read or depend on",
-				"`reliability` when it changes logic or observable behavior",
+				"Default to one lens, `reliability`",
+				"Add `risk` as a second lens only when",
+				"`resilience` (behavior under failure)",
+				"`readability` (what others read or depend on)",
 				"Requirement compliance is verify's job before review",
 			}
 			required = append(required, `--next-transition --lenses <r,...> --lenses-reason "<what you touched and how>"`, "`start_lens_selection`")
