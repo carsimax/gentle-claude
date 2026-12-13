@@ -15,6 +15,7 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
 - S8 Minimal always-loaded harness plus on-demand skills. The installed CLAUDE.md keeps the persona, the slim engram protocol, codegraph guidance (when selected) and one minimal block of working guidance. ODD, delegation and the RDD review lifecycle move to the on-demand skills `odd-workflow` and `rdd-review`. The agents are kept. Measured against the `min` variant (L19) before closing.
 - S9 Slim Engram block. The always-loaded `engram-protocol` block shrinks to a few lines (save durable decisions with `mem_save`; search when the user refers to past work), because the Engram MCP server instructions and SessionStart hook already carry the full protocol. Measured against the T8 install and `min` before closing.
 - S10 Large eval task that can exercise delegation: a multi-unit feature in the ledger fixture with independent parts and a hidden checker, so delegation, skill loading and verification can be measured before T4.
+- S11 Trim the `odd-workflow` skill to its essentials (task size, the Risk line with the high-risk list, the feature-document format and work-unit commits, a few lines on delegation) and measure on `multi-feature` whether the cur-vs-min overhead from L30 drops.
 
 ## Tasks
 
@@ -23,14 +24,15 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
 - [x] T3 (S3) covered by T8 (moved out of always-loaded) and T5 (skill text de-boosted); the always-loaded ODD block no longer exists after T8.
 - [ ] T4 (S4) pending.
 - [x] T5 (S5) route: delegated writer; done; commit `346ace9a7`. U1 (`f86f697ea`) did the full-delegation removal earlier.
-- [x] T6 (S6) route: delegated writer; done; commit pending (parent). Hooks were not changed: the attribution rule moved to a settings key instead.
+- [x] T6 (S6) route: delegated writer; done; commit `b404ac2e9`. Hooks were not changed: the attribution rule moved to a settings key instead.
 - [-] T7 (S7) dropped: superseded by `odd/tasks/claude-only-fork.md`; there will be no other runtimes to propagate to.
 - [x] T8 (S8) route: delegated writers U-A (minimal render), U-B (skills), U-C (hook/doctor/baselines), plus one correction batch; done. Commits:
   - `4d104e0fa`: minimal CLAUDE.md plus skills. The two original commits were squashed into one after the verifier's B4 finding that the first of them did not build alone. The pre-squash backup branch is `backup/t8-pre-squash`.
   - `a621dd980`: the eval harness now carries skills into variants.
   - `3e81bb2b3`: the verifier corrections.
 - [x] T9 (S9) route: delegated writer; done; commit `7eb2de866`.
-- [ ] T10 (S10) route: delegated writer. In progress.
+- [x] T10 (S10) route: delegated writer; done; commit `4d3f8d92a`.
+- [x] T11 (S11) route: delegated writer; done; commit `52fcbf2de`.
 
 ## Log
 
@@ -98,3 +100,14 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
   | min | 3/3 | $0.524 | 8 | 104.2s | 0 | 0 |
 
   `cur` costs +32.9% and +62.5% turns with no success gain. No `subagent_type` values (no spawns). Reading: the task is large enough (about 130s and 8-13 turns, $0.5-0.7) for `cur` to load `odd-workflow` unprompted, which the small tasks never triggered, but Opus 5.5 still did all three parts alone in one session, so delegation stays unexercised. Evidence: `odd/evidence/t10-multi-feature-calibration.jsonl`.
+- L31 (2026-12-13) user question: "¿Recorto `odd-workflow` a lo esencial y lo mido con `multi-feature`?" User answer: "ok".
+- L32 T11 writer result (uncommitted; T11 stays open for the parent, who must `git rm` the two references files, see below). The `odd-workflow` skill went from 20,454 bytes (SKILL.md 7,054 + `references/delegation.md` 7,185 + `references/odd-reference.md` 6,222) to a single `SKILL.md` of 5,648 bytes. Kept: the `### ODD protocol` sentinel (7 steps, shortened), Task Size (small vs large, resume-from-diff test), the high-risk list and the Risk line, the feature-document format (header, Specs quoting the user verbatim, Tasks, Log) with resume and work-unit commits, and a short `### When to delegate` (cost, three reasons, how to brief a writer with `## Allowed edit surfaces`, writers do not commit, one `review assess` line). Dropped: the test-first detail (reduced to one sentence), the differential-check procedure, the delivery-strategy paragraph, the research and assumption-challenge detail, the Engram mirror failure handling, the verifier handoff and correction-bounds detail, the Workers paragraph and the incident recovery line. Tests: `TestODDWorkflowSkillStaysGuidanceNotMandate` now caps the skill at 6 KB and requires `SKILL.md` to be the only entry (RED first: 2 entries and 2 stale references), `TestODDWorkflowSkillCarriesTheProtocol` was rewritten for the single file; the install and e2e path lists and the e2e fragment list were updated. Two existing asset guards caught my first draft (`launched together` needs `in one turn`; no literal `claude-code`, so the assess line uses `--agent <runtime-agent-id>`). The writer cannot delete files, so the two references files still exist in the worktree; all tests above were run in a scratch copy that excludes them. Invariance baseline regenerated from that copy: 44 to 42 entries; changed `.claude/skills/odd-workflow/SKILL.md`, removed the two `references/*.md` lines, nothing else. Measurement (opus, `multi-feature`, 3 reps, `--max-budget-usd 6`; `cur` = fork install at 4d3f8d92a, `trim` = working tree, `min` = `odd/evidence/minimal-variant-CLAUDE.md`; every run passed all five parts):
+
+  | Variant | success | cost (median) | turns | duration | input tokens | subagent spawns | skill loads |
+  |---|---|---|---|---|---|---|---|
+  | cur | 3/3 | $0.686 | 12 | 137.1s | 425,570 | 0 | 1,1,1 |
+  | trim | 3/3 | $0.659 | 12 | 128.0s | 385,323 | 0 | 1,0,1 |
+  | min | 3/3 | $0.526 | 8 | 106.4s | 258,081 | 0 | 0,0,0 |
+
+  Overhead vs `min`: `cur` +30.5% ($0.686), `trim` +25.4% ($0.659). The trim saves about 4% cost and 9% input tokens and drops one of the three skill loads, but turns stay at 12 against 8, so the overhead is mostly not the skill text: it is the rest of the always-loaded CLAUDE.md, the agents and the skill listing, plus the turn spent loading the skill. Evidence: `odd/evidence/t11-trim-odd-workflow.jsonl`.
+  Parent real-tree verification after removing the two references files (commit `52fcbf2de`): assets, components/skills and e2e/organicruntime tests pass; invariance `--check` OK with 42 entries.
