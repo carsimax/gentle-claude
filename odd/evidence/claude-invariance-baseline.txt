@@ -1,5 +1,5 @@
 c6e38e5f523fd1058de50ae0ac74f0a74e8f166d370a53e9010707f0e86801dc  600  .claude.json
-186b7f537bd8d5d9a8ec17a4f54f3263cac4a6d2f579a9d0af7aced3db45abb8  644  .claude/CLAUDE.md
+4d63268fbb9d41c255578b4eef90f0b1fba59ae2653fb92aaa11207f3d023f18  644  .claude/CLAUDE.md
 92341dc63576206fa589cacacde0bee44cf52ee6067c193555d112a67afb4e82  644  .claude/agents/.gentle-ai-native-agent-ownership.json
 9cec2c47e6d7ab1595b19cee3cec9785177730b25984cfe9ff900906c4c2000d  644  .claude/agents/gentle-ai-explore.md
 f5afbaa09dd9ff11539cb86bc2f7e275055b22ae16404c1be7efb4e66f13aedb  644  .claude/agents/gentle-ai-verify.md
@@ -30,7 +30,7 @@ f481d5c92cd9cd14b61a8efa1398a7a97f70ee52a54ac41a4c289f3c09fc2984  644  .claude/s
 4db924d33425f317d5cc0b5b8881c4015bdc0193e3c2a218939352ae85cc369e  644  .claude/skills/go-testing/references/examples.md
 ac2a4fcfd762d8e3a873742f05a71287f96294f5063d740957f81b41ff8b8486  644  .claude/skills/judgment-day/SKILL.md
 54129fabda5e66ad5010f84e6a4ae75dd1ce1efb0736f79824ceec9491e9d474  644  .claude/skills/judgment-day/references/prompts-and-formats.md
-e01e5b57ba4c897051c7a7261a84edae2aa8876cdba40d650b308a7ec92aa9e5  644  .claude/skills/odd-workflow/SKILL.md
+f08ad306494b05d6fa0d73335cc46759e46ae55e3c99ff767ce2f96baae9cd4c  644  .claude/skills/odd-workflow/SKILL.md
 f08e27bd7360b5d47ad0b6b89cd1917776f42bd8326c1ebfdeeda76ab7ae31b4  644  .claude/skills/rdd-review/SKILL.md
 2e560aec25d3e6f880626b894333c141c7dd98e6a0f3c35af9693b6e8538f357  644  .claude/skills/skill-creator/SKILL.md
 2ad7c0201665b535baa6235f9920c4f0e2341be418b4efa0689064c9a1a0883c  644  .claude/skills/skill-creator/references/skill-style-guide.md

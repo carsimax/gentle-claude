@@ -1,6 +1,6 @@
 ---
 name: odd-workflow
-description: "Substantial or multi-step implementation, feature tracking, delegating to subagents, task size or risk. Trigger: implement, feature, delegate, ODD"
+description: "Large tracked work (multi-session, external waits, too long for one context) and delegation decisions; not one-session work. Trigger: tracked feature, delegate"
 ---
 
 # ODD workflow (Organic Driven Development)

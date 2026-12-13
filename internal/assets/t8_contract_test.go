@@ -26,3 +26,19 @@ func TestRDDReviewSkillDoesNotQuoteRetiredHookPhrase(t *testing.T) {
 		t.Error("rdd-review quotes the retired stop-hook phrase")
 	}
 }
+
+func TestOddWorkflowTriggerIsNarrowedToTrackedWork(t *testing.T) {
+	skill := MustRead("skills/odd-workflow/SKILL.md")
+	guidance := MustRead("claude/minimal-guidance.md")
+	for name, text := range map[string]string{"skill description": skill[:strings.Index(skill, "\n---\n\n")], "minimal-guidance": guidance} {
+		if strings.Contains(text, "multi-step") {
+			t.Errorf("%s still triggers on %q", name, "multi-step")
+		}
+		if !strings.Contains(text, "multi-session") && !strings.Contains(text, "tracked") {
+			t.Errorf("%s does not name multi-session or tracked work", name)
+		}
+	}
+	if !strings.Contains(guidance, "Risk:") {
+		t.Error("minimal-guidance lacks the Risk line rule that must survive without the skill")
+	}
+}
