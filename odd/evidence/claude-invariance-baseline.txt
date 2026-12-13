@@ -1,9 +1,9 @@
 c6e38e5f523fd1058de50ae0ac74f0a74e8f166d370a53e9010707f0e86801dc  600  .claude.json
-e0a9b8987afab7c711dc3f6bdf80c447be795074ecc34dd5a5eb358da687fcba  644  .claude/CLAUDE.md
-8ff428a97378487b4c1fba15e5e51be7aff09b049ee6e8e485477c69a3f289b9  644  .claude/agents/.gentle-ai-native-agent-ownership.json
+060843deff8b3ba752670ec4469af57788617c1e0b227949585399af26d2e78c  644  .claude/CLAUDE.md
+9d75ad61a511582b320887e87b8cef3d68ceb84f2e75303f0ad29071ccd7d6bb  644  .claude/agents/.gentle-ai-native-agent-ownership.json
 0580d9c640146d4838b9e3a4f527387f881aee0dfd63a6e46b11f93bda563a7e  644  .claude/agents/gentle-ai-explore.md
 6fea0758690e8c2a7b2462b71ee9a7e59d64bed5ee53071ea97fc6a7ded7b197  644  .claude/agents/gentle-ai-verify.md
-294ec4bfff30bb8abc44d42c7a57a239b2cf31219743195ab22077124dde7652  644  .claude/agents/gentle-ai-worker.md
+5db96ed8d7d8ddac67c89ab1726dbf112c5306880d735a58922bd7cd253094e8  644  .claude/agents/gentle-ai-worker.md
 c364e016d9957a6c96e7c3334ed0647589b7d1b1609e4df35dcb0906886f4ad1  644  .claude/agents/jd-fix-agent.md
 19a32475a69cc655844aabf82e067beeeabc8db8762f9b4e9742584b4294a2f8  644  .claude/agents/jd-judge-a.md
 6d683c97242d3c403243013c44b4b04b8fd6f4b800e3cd1b0d9628b69f80fd49  644  .claude/agents/jd-judge-b.md

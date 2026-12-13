@@ -1,6 +1,7 @@
 package agentguidance
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -8,37 +9,44 @@ import (
 	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
-const fullDelegationSectionWant = "### Orchestrator workflow mode: full delegation\n\n" +
-	"You are a COORDINATOR in full delegation mode: you never implement. This overrides every inline route in these instructions (Direct inline, the Small path, Writer trigger limits, and inline fixes after verification or correction): every authorized mutation of repository content of any kind (source, tests, docs, fixtures, configuration) goes to a bounded `gentle-ai-worker` agent with its code, tests, and docs together, whatever its size. If `gentle-ai-worker` is unavailable, use a general agent with the same bounded instructions and report the fallback. If no writer can run, report that blocker; never edit a file yourself.\n\n" +
-	"What stays yours: authorize, explore for routing, decide, ask, track, commit, verify, and report. Reads, `git` state checks, and the spot check are yours. Task Size still decides tracking and risk, never who writes.\n\n" +
-	"One writer per unit of behavior, never split across writers, and never launched while a unit it depends on still runs. Independent units with disjoint edit surfaces launch together in the same message; units that need the same file run one at a time. Continue a progressing writer instead of starting a new one per fix. You own git: writers never commit, push, or run repository-wide formatters or installs. Allowed edit surfaces stay mandatory.\n\n" +
+// legacyFullDelegationSection is the text a pre-removal install appended to
+// the managed routing section.
+const legacyFullDelegationSection = "\n\n### Orchestrator workflow mode: full delegation\n\n" +
+	"You are a COORDINATOR in full delegation mode: you never implement. Every authorized mutation goes to a bounded `gentle-ai-worker` agent.\n\n" +
 	"Switch modes with `gentle-claude sync --orchestrator-mode organic|full-delegation`; the change applies to new sessions."
 
-func claudeRoutingFor(t *testing.T, mode model.ClaudeOrchestratorMode) string {
-	t.Helper()
+func TestInjectRoutingDropsLegacyFullDelegationSectionOnResync(t *testing.T) {
 	home := t.TempDir()
-	if _, err := InjectRoutingWithOptions(home, model.AgentClaudeCode, RoutingOptions{ClaudeOrchestratorMode: mode}); err != nil {
+	if _, err := InjectRoutingWithOptions(home, model.AgentClaudeCode, RoutingOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	return readFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
-}
+	path := filepath.Join(home, ".claude", "CLAUDE.md")
+	organic := readFile(t, path)
+	if strings.Contains(strings.ToLower(organic), "full delegation") {
+		t.Fatal("the rendered routing must not mention full delegation")
+	}
 
-func TestClaudeFullDelegationSectionIsVerbatimAndFollowsAssignments(t *testing.T) {
-	body := claudeRoutingFor(t, model.ClaudeOrchestratorFullDelegation)
-	if !strings.Contains(body, fullDelegationSectionWant) {
-		t.Fatal("full delegation section is not verbatim")
+	closeMarker := managedCloseMarker(RoutingSectionID)
+	legacy := strings.Replace(organic, closeMarker, strings.TrimLeft(legacyFullDelegationSection, "\n")+"\n"+closeMarker, 1)
+	if legacy == organic {
+		t.Fatal("routing close marker not found")
 	}
-	if strings.Index(body, "### Claude ODD worker assignments") > strings.Index(body, "### Orchestrator workflow mode: full delegation") {
-		t.Fatal("section must follow the ODD worker assignments")
+	legacy = "# My notes\n\n" + legacy + "\nTail the user wrote.\n"
+	if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
 	}
-}
 
-func TestClaudeOrganicRoutingIgnoresModeUnlessFullDelegation(t *testing.T) {
-	base := claudeRoutingFor(t, "")
-	if got := claudeRoutingFor(t, model.ClaudeOrchestratorOrganic); got != base {
-		t.Fatal("organic render must be byte-identical to the unset render")
+	if _, err := InjectRoutingWithOptions(home, model.AgentClaudeCode, RoutingOptions{}); err != nil {
+		t.Fatal(err)
 	}
-	if strings.Contains(base, "full delegation") {
-		t.Fatal("default routing must not mention full delegation")
+	got := readFile(t, path)
+	if strings.Contains(strings.ToLower(got), "full delegation") || strings.Contains(got, "COORDINATOR") {
+		t.Fatal("resync must drop the stale full delegation section")
+	}
+	if want := "# My notes\n\n" + organic + "\nTail the user wrote.\n"; got != want {
+		t.Fatalf("resync must restore the organic render and keep user text byte for byte\ngot:\n%s", got)
+	}
+	if strings.Count(got, managedOpenMarker(RoutingSectionID)) != 1 {
+		t.Fatal("routing section must not be duplicated")
 	}
 }

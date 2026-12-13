@@ -77,29 +77,10 @@ var withPermissions = []model.ComponentID{model.ComponentPermission}
 func TestClaudeSettingsSeedsNotManagedWithoutPermissionsComponent(t *testing.T) {
 	m := claudeSettingsFromWelcome(t, state.InstallState{})
 	view := m.View()
-	for _, want := range []string{"Permission mode: not managed (Claude asks for permissions)", "Orchestrator mode: organic"} {
+	for _, want := range []string{"Permission mode: not managed (Claude asks for permissions)"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("view missing %q:\n%s", want, view)
 		}
-	}
-}
-
-func TestClaudeSettingsOrchestratorOnlyWithoutPermissionsSendsNoPermissionMode(t *testing.T) {
-	m := claudeSettingsFromWelcome(t, state.InstallState{})
-	m = enterAt(m, screens.ClaudeSettingsRowOrchestrator)
-	m = enterAt(m, screens.ClaudeSettingsRowApply)
-	if m.PendingSyncOverrides == nil || m.PendingSyncOverrides.ClaudePermissionMode != "" ||
-		m.PendingSyncOverrides.ClaudeOrchestratorMode != model.ClaudeOrchestratorFullDelegation {
-		t.Fatalf("overrides = %+v", m.PendingSyncOverrides)
-	}
-}
-
-func TestClaudeSettingsOrchestratorOnlyForSuperYoloUserSendsNoPermissionMode(t *testing.T) {
-	m := claudeSettingsFromWelcome(t, state.InstallState{Components: withPermissions})
-	m = enterAt(m, screens.ClaudeSettingsRowOrchestrator)
-	m = enterAt(m, screens.ClaudeSettingsRowApply)
-	if m.PendingSyncOverrides == nil || m.PendingSyncOverrides.ClaudePermissionMode != "" {
-		t.Fatalf("overrides = %+v", m.PendingSyncOverrides)
 	}
 }
 
@@ -121,7 +102,7 @@ func TestClaudeSettingsUnmanagedCyclesThroughAllModesAndBack(t *testing.T) {
 func TestClaudeSettingsSeedsDefaults(t *testing.T) {
 	m := claudeSettingsFromWelcome(t, state.InstallState{Components: withPermissions})
 	view := m.View()
-	for _, want := range []string{"Permission mode: super-yolo", "Orchestrator mode: organic", "no prompts; private paths and catastrophic rm blocked (default)", "Apply"} {
+	for _, want := range []string{"Permission mode: super-yolo", "no prompts; private paths and catastrophic rm blocked (default)", "Apply"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("view missing %q:\n%s", want, view)
 		}
@@ -129,12 +110,9 @@ func TestClaudeSettingsSeedsDefaults(t *testing.T) {
 }
 
 func TestClaudeSettingsSeedsFromState(t *testing.T) {
-	m := claudeSettingsFromWelcome(t, state.InstallState{
-		ClaudePermissionMode:   model.ClaudePermissionChuckNorris,
-		ClaudeOrchestratorMode: model.ClaudeOrchestratorFullDelegation,
-	})
+	m := claudeSettingsFromWelcome(t, state.InstallState{ClaudePermissionMode: model.ClaudePermissionChuckNorris})
 	view := m.View()
-	for _, want := range []string{"Permission mode: chuck-norris", "Orchestrator mode: full-delegation", "no prompts and no gentle-ai guards; private files readable"} {
+	for _, want := range []string{"Permission mode: chuck-norris", "no prompts and no gentle-ai guards; private files readable"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("view missing %q:\n%s", want, view)
 		}
@@ -157,30 +135,16 @@ func TestClaudeSettingsCyclesPermissionMode(t *testing.T) {
 	}
 }
 
-func TestClaudeSettingsCyclesOrchestratorMode(t *testing.T) {
-	m := claudeSettingsFromWelcome(t, state.InstallState{})
-	m = enterAt(m, screens.ClaudeSettingsRowOrchestrator)
-	if m.ClaudeSettingsOrchestrator != model.ClaudeOrchestratorFullDelegation {
-		t.Fatalf("mode = %q", m.ClaudeSettingsOrchestrator)
-	}
-	m = enterAt(m, screens.ClaudeSettingsRowOrchestrator)
-	if m.ClaudeSettingsOrchestrator != model.ClaudeOrchestratorOrganic {
-		t.Fatalf("mode = %q", m.ClaudeSettingsOrchestrator)
-	}
-}
-
 func TestClaudeSettingsApplyQueuesClaudeOnlySync(t *testing.T) {
 	m := claudeSettingsFromWelcome(t, state.InstallState{Components: withPermissions})
-	m = enterAt(m, screens.ClaudeSettingsRowPermission)   // chuck-norris
-	m = enterAt(m, screens.ClaudeSettingsRowOrchestrator) // full-delegation
+	m = enterAt(m, screens.ClaudeSettingsRowPermission) // chuck-norris
 	m = enterAt(m, screens.ClaudeSettingsRowApply)
 	if m.Screen != ScreenSync {
 		t.Fatalf("screen = %v, want ScreenSync", m.Screen)
 	}
 	want := &model.SyncOverrides{
-		TargetAgents:           []model.AgentID{model.AgentClaudeCode},
-		ClaudePermissionMode:   model.ClaudePermissionChuckNorris,
-		ClaudeOrchestratorMode: model.ClaudeOrchestratorFullDelegation,
+		TargetAgents:         []model.AgentID{model.AgentClaudeCode},
+		ClaudePermissionMode: model.ClaudePermissionChuckNorris,
 	}
 	if !reflect.DeepEqual(m.PendingSyncOverrides, want) {
 		t.Fatalf("overrides = %+v, want %+v", m.PendingSyncOverrides, want)
@@ -190,7 +154,6 @@ func TestClaudeSettingsApplyQueuesClaudeOnlySync(t *testing.T) {
 func TestClaudeSettingsEscReturnsWithoutChange(t *testing.T) {
 	m := claudeSettingsFromWelcome(t, state.InstallState{Components: withPermissions})
 	m = enterAt(m, screens.ClaudeSettingsRowPermission)
-	m = enterAt(m, screens.ClaudeSettingsRowOrchestrator)
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	got := updated.(Model)
 	if got.Screen != ScreenWelcome {
@@ -199,8 +162,8 @@ func TestClaudeSettingsEscReturnsWithoutChange(t *testing.T) {
 	if got.PendingSyncOverrides != nil {
 		t.Fatalf("overrides = %+v, want nil", got.PendingSyncOverrides)
 	}
-	if got.Selection.ClaudePermissionMode != "" || got.Selection.ClaudeOrchestratorMode != "" {
-		t.Fatalf("selection changed: %q %q", got.Selection.ClaudePermissionMode, got.Selection.ClaudeOrchestratorMode)
+	if got.Selection.ClaudePermissionMode != "" {
+		t.Fatalf("selection changed: %q", got.Selection.ClaudePermissionMode)
 	}
 	// Reopening re-seeds from persisted state, discarding the edits.
 	got.Cursor = 5
@@ -214,5 +177,15 @@ func TestClaudeSettingsBackRowReturnsToWelcome(t *testing.T) {
 	m := enterAt(claudeSettingsFromWelcome(t, state.InstallState{}), screens.ClaudeSettingsRowBack)
 	if m.Screen != ScreenWelcome || m.PendingSyncOverrides != nil {
 		t.Fatalf("screen = %v overrides = %+v", m.Screen, m.PendingSyncOverrides)
+	}
+}
+
+func TestClaudeSettingsHasNoOrchestratorRow(t *testing.T) {
+	m := claudeSettingsFromWelcome(t, state.InstallState{Components: withPermissions})
+	if strings.Contains(m.View(), "Orchestrator mode") {
+		t.Fatalf("orchestrator row must be gone:\n%s", m.View())
+	}
+	if screens.ClaudeSettingsRowCount != 3 || screens.ClaudeSettingsRowBack != 2 {
+		t.Fatalf("rows = %d, back = %d", screens.ClaudeSettingsRowCount, screens.ClaudeSettingsRowBack)
 	}
 }

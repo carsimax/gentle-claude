@@ -24,10 +24,6 @@ type InstallFlags struct {
 
 	ClaudeOrchestratorModules bool
 
-	// ClaudeOrchestratorMode is the validated --orchestrator-mode value
-	// ("" when the flag was not passed).
-	ClaudeOrchestratorMode string
-
 	// ClaudePermissionMode is the validated --permission-mode value
 	// ("" when the flag was not passed).
 	ClaudePermissionMode string
@@ -52,8 +48,7 @@ FLAGS
   --claude-orchestrator-modules      Global Claude only: install the orchestrator as a core plus on-demand modules
                                      under ~/.claude/gentle-ai/orchestrator/ (default off; see docs/rollback.md)
   --orchestrator-mode organic|full-delegation
-                                     Claude Code workflow mode (default organic; saved in state, sync keeps it)
-                                     full-delegation routes every authorized change to a bounded writer agent
+                                     Deprecated and ignored: organic is the only orchestrator workflow
   --permission-mode yolo|super-yolo|chuck-norris
                                      Claude Code permission mode (default super-yolo; saved in state, sync keeps it)
                                      yolo adds a destructive-command guard; chuck-norris removes the gentle-ai deny list
@@ -75,6 +70,7 @@ ORPHAN MODIFIERS
 func ParseInstallFlags(args []string) (InstallFlags, error) {
 	var opts InstallFlags
 	orchestratorModeSet := false
+	var orchestratorMode string
 	permissionModeSet := false
 
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
@@ -89,7 +85,7 @@ func ParseInstallFlags(args []string) (InstallFlags, error) {
 	fs.StringVar(&opts.Preset, "preset", "", "preset to apply")
 	fs.StringVar(&opts.Scope, "scope", "", "install scope: global (default) or workspace — env: GENTLE_AI_INSTALL_SCOPE")
 	fs.StringVar(&opts.Channel, "channel", "", installChannelHelp)
-	fs.StringVar(&opts.ClaudeOrchestratorMode, "orchestrator-mode", "", "--orchestrator-mode organic|full-delegation; Claude Code orchestrator workflow mode (saved in state)")
+	fs.StringVar(&orchestratorMode, "orchestrator-mode", "", "--orchestrator-mode organic|full-delegation; deprecated and ignored: organic is the only orchestrator workflow")
 	fs.StringVar(&opts.ClaudePermissionMode, "permission-mode", "", "--permission-mode yolo|super-yolo|chuck-norris; Claude Code permission mode (saved in state)")
 	fs.BoolVar(&opts.ClaudeOrchestratorModules, "claude-orchestrator-modules", false, "global Claude only: install the orchestrator as a core plus on-demand modules")
 	fs.BoolVar(&opts.ForceCommunityTools, "force-community-tools", false, "reinstall the selected community tools at @latest and re-run their reconcile even when the installed CLI is current")
@@ -111,7 +107,7 @@ func ParseInstallFlags(args []string) (InstallFlags, error) {
 		}
 	})
 	if orchestratorModeSet {
-		if _, err := model.ParseClaudeOrchestratorMode(opts.ClaudeOrchestratorMode); err != nil {
+		if err := acceptDeprecatedOrchestratorMode(orchestratorMode); err != nil {
 			return InstallFlags{}, err
 		}
 	}

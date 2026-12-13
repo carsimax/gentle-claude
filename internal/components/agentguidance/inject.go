@@ -41,10 +41,6 @@ type RoutingOptions struct {
 	ReviewContract         ReviewContractSource
 	ClaudeModelAssignments map[string]model.ClaudeModelAlias
 	ClaudePhaseAssignments map[string]model.ClaudePhaseAssignment
-	// ClaudeOrchestratorMode selects the Claude Code workflow mode. Empty and
-	// organic render the default guidance unchanged; full-delegation appends
-	// the override section after the ODD worker assignments.
-	ClaudeOrchestratorMode model.ClaudeOrchestratorMode
 	// ClaudeGlobalModules opts the user-global Claude install into a core
 	// CLAUDE.md plus on-demand modules under its config directory. Only a
 	// caller installing the global scope may set it; every other agent and
@@ -78,9 +74,6 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 	if agent == model.AgentClaudeCode {
 		rendered += "\n\n### Claude ODD worker assignments\n\nUse the selected role’s values as native Agent `model` and `effort` for ODD, not RDD; the installed `gentle-ai-explore`, `gentle-ai-worker`, and `gentle-ai-verify` agents already carry them. Omit `effort` for `default` or when Agent lacks it (requires Claude Code 2.1.292+). General delegation fills only unassigned roles.\n\n" +
 			model.RenderClaudeODDAssignments(options.ClaudeModelAssignments, options.ClaudePhaseAssignments)
-		if options.ClaudeOrchestratorMode == model.ClaudeOrchestratorFullDelegation {
-			rendered += claudeFullDelegationSection
-		}
 	}
 
 	delivery, err := resolveRoutingDelivery(targetDir, agent, options)
@@ -242,12 +235,3 @@ func readBytesOrEmpty(path string) ([]byte, error) {
 	}
 	return data, nil
 }
-
-// claudeFullDelegationSection overrides the inline routes of the Claude
-// routing block so the orchestrator only coordinates. It is appended only when
-// the persisted orchestrator mode is full-delegation.
-const claudeFullDelegationSection = "\n\n### Orchestrator workflow mode: full delegation\n\n" +
-	"You are a COORDINATOR in full delegation mode: you never implement. This overrides every inline route in these instructions (Direct inline, the Small path, Writer trigger limits, and inline fixes after verification or correction): every authorized mutation of repository content of any kind (source, tests, docs, fixtures, configuration) goes to a bounded `gentle-ai-worker` agent with its code, tests, and docs together, whatever its size. If `gentle-ai-worker` is unavailable, use a general agent with the same bounded instructions and report the fallback. If no writer can run, report that blocker; never edit a file yourself.\n\n" +
-	"What stays yours: authorize, explore for routing, decide, ask, track, commit, verify, and report. Reads, `git` state checks, and the spot check are yours. Task Size still decides tracking and risk, never who writes.\n\n" +
-	"One writer per unit of behavior, never split across writers, and never launched while a unit it depends on still runs. Independent units with disjoint edit surfaces launch together in the same message; units that need the same file run one at a time. Continue a progressing writer instead of starting a new one per fix. You own git: writers never commit, push, or run repository-wide formatters or installs. Allowed edit surfaces stay mandatory.\n\n" +
-	"Switch modes with `gentle-claude sync --orchestrator-mode organic|full-delegation`; the change applies to new sessions."

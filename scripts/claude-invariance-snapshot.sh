@@ -19,8 +19,9 @@
 #
 # CONFIGURATION ORIGIN: the flags below mirror the maintainer's real
 # ~/.gentle-ai/state.json (read-only inspection, 2026-12-10): components
-# engram,skills,context7,permissions,claude-theme,persona; persona neutral; preset full-gentleman; claude_orchestrator_mode
-# full-delegation; claude_permission_mode chuck-norris. rdd_mode and
+# engram,skills,context7,permissions,claude-theme,persona; persona neutral; preset full-gentleman;
+# claude_permission_mode chuck-norris. (The retired --orchestrator-mode
+# full-delegation flag is no longer passed: organic is the only workflow.) rdd_mode and
 # community_tools (codegraph) are not seeded: codegraph needs the network and
 # its npm/MCP effects are not gentle-ai rendered files; rdd_mode is state
 # only. Nothing is copied from the real state file.
@@ -106,7 +107,7 @@ chmod 600 "$FAKE/.claude.json"
 run install --agent claude-code \
   --components engram,skills,context7,permissions,claude-theme,persona \
   --persona neutral --preset full-gentleman \
-  --orchestrator-mode full-delegation --permission-mode chuck-norris >&2
+  --permission-mode chuck-norris >&2
 run sync --agent claude-code >&2
 
 # Exclusions (paths relative to the fake HOME):

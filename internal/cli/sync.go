@@ -46,10 +46,6 @@ type SyncFlags struct {
 	Scope              string
 	DryRun             bool
 
-	// ClaudeOrchestratorMode is the validated --orchestrator-mode value
-	// ("" when the flag was not passed).
-	ClaudeOrchestratorMode string
-
 	// ClaudePermissionMode is the validated --permission-mode value
 	// ("" when the flag was not passed).
 	ClaudePermissionMode string
@@ -144,6 +140,7 @@ func ParseSyncFlags(args []string) (SyncFlags, error) {
 	// fs.Output() gives the exact registered-flag list without hand-listing
 	// it anywhere that could drift.
 	orchestratorModeSet := false
+	var orchestratorMode string
 	permissionModeSet := false
 	var usage bytes.Buffer
 	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
@@ -156,7 +153,7 @@ func ParseSyncFlags(args []string) (SyncFlags, error) {
 	fs.BoolVar(&opts.IncludePermissions, "include-permissions", false, "include permissions component in sync")
 	fs.BoolVar(&opts.IncludeTheme, "include-theme", false, "include theme component in sync")
 	fs.StringVar(&opts.Scope, "scope", "", "sync scope: global (default) or workspace — env: GENTLE_AI_INSTALL_SCOPE")
-	fs.StringVar(&opts.ClaudeOrchestratorMode, "orchestrator-mode", "", "--orchestrator-mode organic|full-delegation; Claude Code orchestrator workflow mode (saved in state)")
+	fs.StringVar(&orchestratorMode, "orchestrator-mode", "", "--orchestrator-mode organic|full-delegation; deprecated and ignored: organic is the only orchestrator workflow")
 	fs.StringVar(&opts.ClaudePermissionMode, "permission-mode", "", "--permission-mode yolo|super-yolo|chuck-norris; Claude Code permission mode (saved in state)")
 	fs.BoolVar(&opts.DryRun, "dry-run", false, "preview plan without executing")
 
@@ -191,7 +188,7 @@ func ParseSyncFlags(args []string) (SyncFlags, error) {
 		}
 	})
 	if orchestratorModeSet {
-		if _, err := model.ParseClaudeOrchestratorMode(opts.ClaudeOrchestratorMode); err != nil {
+		if err := acceptDeprecatedOrchestratorMode(orchestratorMode); err != nil {
 			return SyncFlags{}, err
 		}
 	}
@@ -225,9 +222,7 @@ FLAGS
   --scope global|workspace           Sync scope (env: GENTLE_AI_INSTALL_SCOPE)
                                      workspace refreshes only workspace-scoped files and never mutates global state, telemetry, backups, plugins, or routing guidance; components managed only globally are skipped
   --orchestrator-mode organic|full-delegation
-                                     Claude Code workflow mode (default organic; saved in state, kept when omitted;
-                                     workspace scope applies it to that run only)
-                                     full-delegation routes every authorized change to a bounded writer agent
+                                     Deprecated and ignored: organic is the only orchestrator workflow
   --permission-mode yolo|super-yolo|chuck-norris
                                      Claude Code permission mode (default super-yolo; saved in state, kept when omitted)
                                      yolo adds a destructive-command guard; chuck-norris removes the gentle-ai deny list
@@ -285,13 +280,12 @@ func BuildSyncSelection(flags SyncFlags, agentIDs []model.AgentID) model.Selecti
 	// Flag values are validated by ParseSyncFlags; an empty value stays empty
 	// so the persisted mode is restored later.
 	return model.Selection{
-		Agents:                 agentIDs,
-		Components:             components,
-		SDDMode:                sddMode,
-		Skills:                 skillIDs,
-		ClaudeOrchestratorMode: model.ClaudeOrchestratorMode(flags.ClaudeOrchestratorMode),
-		ClaudePermissionMode:   model.ClaudePermissionMode(flags.ClaudePermissionMode),
-		PermissionClaudeOnly:   claudeOnly,
+		Agents:               agentIDs,
+		Components:           components,
+		SDDMode:              sddMode,
+		Skills:               skillIDs,
+		ClaudePermissionMode: model.ClaudePermissionMode(flags.ClaudePermissionMode),
+		PermissionClaudeOnly: claudeOnly,
 		// Preset is set to full-gentleman so selectedSkillIDs() returns the
 		// correct default skill set when no explicit skills are provided.
 		Preset: model.PresetFullGentleman,
@@ -542,7 +536,6 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 		apply = append(apply, agentRoutingGuidanceStep{
 			claudeModels: r.selection.ClaudeModelAssignments,
 			claudePhases: r.selection.ClaudePhaseAssignments,
-			claudeMode:   r.selection.ClaudeOrchestratorMode,
 			promptOnly:   r.scope == ScopeWorkspace && agent == model.AgentClaudeCode,
 			id:           "sync:agent-guidance:" + string(agent),
 			agent:        agent,
@@ -1424,7 +1417,6 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 		return SyncResult{Agents: agentIDs, Selection: selection}, err
 	}
 	restorePersistedCommunityTools(homeDir, &selection, persistedState)
-	restoreClaudeOrchestratorMode(&selection, persistedState)
 	restoreClaudePermissionMode(&selection, persistedState)
 
 	// Resolve persona from persisted state when the caller has not provided one.
@@ -1562,7 +1554,6 @@ func persistSyncManagedAssetState(homeDir string, selection model.Selection, wri
 			latest.CommunityToolsConfigured = true
 			shouldWrite = true
 		}
-		latest.RecordClaudeOrchestratorMode(selection.ClaudeOrchestratorMode)
 		latest.RecordClaudePermissionMode(selection.ClaudePermissionMode)
 		now := time.Now().UTC()
 		latest.LastSyncedAt = &now
@@ -1621,7 +1612,6 @@ func RunSync(args []string) (SyncResult, error) {
 		return SyncResult{Agents: agentIDs, Selection: selection}, err
 	}
 	RestorePersistedSelection(&selection, persistedState, flags)
-	restoreClaudeOrchestratorMode(&selection, persistedState)
 	restoreClaudePermissionMode(&selection, persistedState)
 	restorePersistedCommunityTools(homeDir, &selection, persistedState)
 

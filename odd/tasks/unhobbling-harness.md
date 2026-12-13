@@ -19,7 +19,7 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
 - [x] T2 (S2) baseline run; route inline by parent; done. Static and behavioral baselines recorded (see `odd/ROADMAP.md` Baseline); evidence commit pending.
 - [ ] T3 (S3) pending.
 - [ ] T4 (S4) pending.
-- [ ] T5 (S5) pending.
+- [ ] T5 (S5) route: delegated writer; U1 removes the full-delegation mode (measured first). In progress.
 - [ ] T6 (S6) pending.
 - [-] T7 (S7) dropped: superseded by `odd/tasks/claude-only-fork.md`; there will be no other runtimes to propagate to.
 
@@ -33,3 +33,7 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
 - L6 Evidence (claude-opus-5-5, 3 reps, median). Bugfix: current $0.455, 24.0s, 242k input tokens, 1 subagent; organic $0.330, 9.2s, 189k, 0; none $0.097, 8.5s, 82k, 0; all 100% success. `/doctor prompt-audit` reported 11 findings; top 3: read-only agents carry a CodeGraph block telling them to run init and sync; review-* agents declare `tools: []` yet the session lists them with all tools; `mem_session_summary` on every "done" contradicts engram. `/context`: CLAUDE.md is 24.1k tokens loaded every request. The gentle-ai SessionStart hook creates `.atl/` in sessions. See `odd/ROADMAP.md`.
 - L7 (2026-12-10) user decision on D3 (see `odd/tasks/claude-only-fork.md`): "Y vamos con  A. Renombre de marca"
 - L8 Baseline complete (claude-opus-5-5, 3 reps, medians): the full 9-row table is in `odd/ROADMAP.md`. The installed harness costs about 2.7x to 4.7x the no-harness run with no success gain on these easy tasks (ceiling effect); Phase 3 needs a harder task before cutting review or verification structure.
+- L9 (2026-12-12) user: "si sigue con la fase 3"
+- L10 (2026-12-12) user decision on U1 (full-delegation mode): "Eliminar el modo (Recommended)"
+- L11 Evidence U1 (fresh fork installs; claude-opus-5-5; 3 reps; medians; 100% success in both variants). Bugfix: full-delegation $0.4922 vs organic $0.3695 (+33%); 21.9s vs 11.1s; 1 vs 0 subagents. Feature: $0.5679 vs $0.4629 (+23%); 47.6s vs 32.3s; 1 vs 0 subagents. Question: $0.3843 vs $0.3790 (+1%); 0 vs 0 subagents. CLAUDE.md 85,217 vs 83,752 bytes. Results file: `odd/evidence/u1-fd-vs-organic.jsonl`.
+- L12 Flag decision for U1: `--orchestrator-mode` stays on `install` and `sync` as a deprecated no-op (accepts `organic` and `full-delegation`, warns once on stderr, rejects any other value); `claude_orchestrator_mode` in `state.json` is read leniently, ignored everywhere, and dropped on the next state write.
