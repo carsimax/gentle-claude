@@ -144,15 +144,13 @@ func checkClaudeReviewContract(homeDir string) CheckResult {
 			return CheckResult{Name: id, Status: CheckStatusPass, Detail: fmt.Sprintf("skipped: Claude Code config directory %s is a dangling symlink", configDir)}
 		}
 	}
-	skillPath := filepath.Join(adapter.SkillsDir(homeDir), "rdd-review", "SKILL.md")
-	skillInfo, err := os.Lstat(skillPath)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("the rdd-review skill is missing at %s — %s", skillPath, doctorAssetSyncRemediation())}
-	case err != nil:
-		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("could not inspect the rdd-review skill at %s: %v", skillPath, err)}
-	case !skillInfo.Mode().IsRegular():
-		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("the rdd-review skill at %s is not a regular file — %s", skillPath, doctorAssetSyncRemediation())}
+	for _, required := range []struct{ skill, sentinel string }{
+		{"rdd-review", "### Entry rule"},
+		{"odd-workflow", "### ODD protocol"},
+	} {
+		if result, bad := checkClaudeSkillInstalled(id, adapter.SkillsDir(homeDir), required.skill, required.sentinel); bad {
+			return result
+		}
 	}
 	info, err := os.Lstat(path)
 	switch {
@@ -175,6 +173,30 @@ func checkClaudeReviewContract(homeDir string) CheckResult {
 		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("review execution contract at %s is out of date — %s", path, doctorAssetSyncRemediation())}
 	}
 	return CheckResult{Name: id, Status: CheckStatusPass, Detail: fmt.Sprintf("review execution contract is current at %s", path)}
+}
+
+// checkClaudeSkillInstalled reports a warning when the named on-demand skill is
+// missing, is not a regular file, or lacks its sentinel heading (a stub left by
+// a failed or hand-edited install).
+func checkClaudeSkillInstalled(id doctor.CheckID, skillsDir, skill, sentinel string) (CheckResult, bool) {
+	skillPath := filepath.Join(skillsDir, skill, "SKILL.md")
+	skillInfo, err := os.Lstat(skillPath)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("the %s skill is missing at %s — %s", skill, skillPath, doctorAssetSyncRemediation())}, true
+	case err != nil:
+		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("could not inspect the %s skill at %s: %v", skill, skillPath, err)}, true
+	case !skillInfo.Mode().IsRegular():
+		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("the %s skill at %s is not a regular file — %s", skill, skillPath, doctorAssetSyncRemediation())}, true
+	}
+	body, err := os.ReadFile(skillPath)
+	if err != nil {
+		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("could not read the %s skill at %s: %v", skill, skillPath, err)}, true
+	}
+	if !strings.Contains(string(body), sentinel) {
+		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("the %s skill at %s is incomplete (no %q heading) — %s", skill, skillPath, sentinel, doctorAssetSyncRemediation())}, true
+	}
+	return CheckResult{}, false
 }
 
 // checkToolBinaries checks each required tool for PATH resolution and

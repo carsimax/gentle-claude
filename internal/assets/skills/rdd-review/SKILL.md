@@ -5,7 +5,7 @@ description: "Review lifecycle, RDD switch, gentle-claude review commands, revie
 
 # RDD review lifecycle
 
-Load this skill when a review is requested, when the user mentions receipt-driven development (RDD) or its switch, before running any `gentle-claude review` command, when a review stop-hook reminder appears, and after a work-unit commit that may be high risk. The review stop hook's reminder says "By the review contract entry rule"; it refers to the Entry rule below.
+Load this skill when a review is requested, when the user mentions receipt-driven development (RDD) or its switch, before running any `gentle-claude review` command, when a review stop-hook reminder appears, and after a work-unit commit that may be high risk. The review stop hook's reminder says "By the rdd-review skill's entry rule"; it refers to the Entry rule below.
 
 `<runtime-agent-id>` below is the agent id the commands in the review stop-hook reminder carry; this skill is installed verbatim and cannot bind it.
 
@@ -45,3 +45,9 @@ The user controls receipt-driven development with a switch: `gentle-claude revie
 - A failed check is diagnosed, fixed and rerun within its limits. An applicable quick check runs once. Long or very-long work gets one cost/side-effect forecast before launch. Continuity and missing proof follow the ODD Close (step 7).
 - Functional proof and adversarial review both project as **Checking**. One immutable candidate permits at most one scoped correction; there is no loop-until-clean behavior.
 - Commit, push, PR, direct-main, emergency, and release gates are informational and unmanaged; ordinary repository policy decides delivery and they never reopen review for unchanged content.
+
+## Consent and blocking prompts
+
+- Consent envelope: accept `gentle-ai.review-integration.consent/v4` as well as `v3`. For v4, relay all three choices losslessly (with `AskUserQuestion` when it can show the whole envelope), keep the machine tokens `granted`, `granted-session` and `declined` untranslated, and run exactly the invocation of the choice the human selected.
+- Blocking prompts: when a tool or sub-agent returns a prompt that needs the human, relay every group, option label and description, the selection mode and the allowed-answer domain unchanged, in the original order. Never choose, default or infer an answer for the human. If no native question UI can show the complete envelope, emit it in full as plain text and stop. Accept an answer only when it matches exactly one presented option (or the free text the prompt allowed); otherwise present the envelope again. A question about the prompt is answered from the envelope without selecting for the human.
+- Provider defects: classify by what produced the failure, not by what the work was doing. If anything other than a `gentle-claude` invocation (its non-zero exit, typed envelope or documented refusal) produced it, file no report and say plainly what blocked the work. If a `gentle-claude` invocation produced it, read `_shared/provider-defect-report.md` from the installed skills directory and follow it before any report, consent prompt or GitHub operation. If that file is not installed, file no report, open no consent prompt and run no GitHub operation; tell the user and keep the evidence.

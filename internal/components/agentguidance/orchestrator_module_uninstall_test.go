@@ -133,6 +133,9 @@ func TestRetireClaudeGlobalModulesReplacesCoreWithMinimalBlock(t *testing.T) {
 		assertPathRetired(t, path)
 	}
 	assertFile(t, filepath.Join(configDir, "agents", "review-risk.md"), claudeNativeAgentSentinel, 0o600)
+	// Nothing else lived there, so the emptied pilot directories go too.
+	assertPathRetired(t, moduleDir)
+	assertPathRetired(t, filepath.Dir(moduleDir))
 
 	before := snapshotTree(t, home)
 	again, err := RetireClaudeGlobalModules(home)
@@ -169,6 +172,8 @@ func TestRetireClaudeGlobalModulesKeepsFilesItDoesNotOwn(t *testing.T) {
 	assertFile(t, unknown, "user notes\n", 0o644)
 	assertPathRetired(t, modules[1])
 	assertPathRetired(t, filepath.Join(moduleDir, orchestratorModuleLedgerName))
+	// The kept files keep their directories.
+	assertFile(t, unknown, "user notes\n", 0o644)
 	if data, _ := os.ReadFile(filepath.Join(configDir, "CLAUDE.md")); strings.Contains(string(data), "orchestrator-delegation.md") {
 		t.Fatal("core still points at a module")
 	}
@@ -248,4 +253,18 @@ func TestRetireClaudeGlobalModulesFailsClosedBeforeAnyWrite(t *testing.T) {
 	if _, err := RetireClaudeGlobalModules("relative-home"); !errors.Is(err, ErrInvalidTarget) {
 		t.Fatalf("relative home error = %v, want ErrInvalidTarget", err)
 	}
+}
+
+// Only an empty directory is removed: a user file next to the pilot's module
+// directory keeps gentle-ai/, while the emptied orchestrator/ still goes.
+func TestRetireClaudeGlobalModulesRemovesOnlyEmptyDirectories(t *testing.T) {
+	home, _, moduleDir, _ := installClaudeModulePilot(t)
+	sibling := filepath.Join(filepath.Dir(moduleDir), "notes.md")
+	writeTestFile(t, sibling, "user notes\n", 0o644)
+
+	if _, err := RetireClaudeGlobalModules(home); err != nil {
+		t.Fatalf("retire: %v", err)
+	}
+	assertPathRetired(t, moduleDir)
+	assertFile(t, sibling, "user notes\n", 0o644)
 }

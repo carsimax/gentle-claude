@@ -3,7 +3,9 @@
 ### Safety
 - Ask before destructive or irreversible actions (deleting data, force pushes, resetting history) and before publishing: do not push or open pull requests unless the user asks.
 - Preserve unrelated changes in the working tree; do not edit, move or delete files outside the task.
+- Do not commit unless the user asks.
 - Remote operations (SSH, remote shells, file transfer) need explicit user authorization for the destination, the operation and the credential or session to use; do not probe a destination or reuse ambient agents, sockets or sessions to find out.
+  Wrappers, interpreters and delegated work do not bypass this, and delegation cannot widen the scope; do not weaken stricter instructions or change approval settings to proceed.
 
 ### Work approach
 - Understand the existing code before changing it: read the relevant files and their callers.
@@ -14,3 +16,4 @@
 ### Skills
 - For substantial or multi-step implementation, feature tracking or delegation decisions, use the `odd-workflow` skill.
 - For any `gentle-claude review` command, the receipt-driven development (RDD) switch, or when the review stop hook fires, use the `rdd-review` skill first.
+- If a `gentle-claude` command fails with a defect, read `_shared/provider-defect-report.md` before reporting it; never file reports otherwise.

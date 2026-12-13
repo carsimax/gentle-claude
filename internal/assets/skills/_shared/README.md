@@ -8,6 +8,6 @@ This directory contains ordinary Markdown references for Organic Driven Developm
 - `skill-resolver.md`: exact skill-path handoff for delegated work.
 - `research-lifecycle.md`: optional, evidence-backed research.
 - `review-ledger-contract.md`: the native RDD review contract.
-- `provider-defect-report.md`: the Gentle AI provider-defect report workflow (consent, privacy, duplicate lookup, uncertainty, resume) that the orchestrator's classification stub loads only when a Gentle AI invocation produced the failure.
+- `provider-defect-report.md`: the Gentle AI provider-defect report workflow (consent, privacy, duplicate lookup, uncertainty, resume) that the `rdd-review` skill points to only when a Gentle AI invocation produced the failure.
 
 Install and sync deploy every embedded reference to each compatibility skill root. They remove only the obsolete `_shared/SKILL.md` marker; they do not delete user-authored files.

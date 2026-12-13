@@ -74,6 +74,15 @@ func claudeRDDReviewSkillPath(t *testing.T, home string) string {
 	return filepath.Join(adapter.SkillsDir(home), "rdd-review", "SKILL.md")
 }
 
+func claudeODDWorkflowSkillPath(t *testing.T, home string) string {
+	t.Helper()
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(adapter.SkillsDir(home), "odd-workflow", "SKILL.md")
+}
+
 func writeFileMkdir(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -90,7 +99,8 @@ func writeFileMkdir(t *testing.T, path, content string) {
 func TestDoctorClaudeReviewContract(t *testing.T) {
 	const claude = `["claude-code"]`
 	withSkill := func(home string) {
-		writeFileMkdir(t, claudeRDDReviewSkillPath(t, home), "---\nname: rdd-review\n---\n")
+		writeFileMkdir(t, claudeRDDReviewSkillPath(t, home), "---\nname: rdd-review\n---\n### Entry rule\n")
+		writeFileMkdir(t, claudeODDWorkflowSkillPath(t, home), "---\nname: odd-workflow\n---\n### ODD protocol\n")
 	}
 	withContract := func(content string) func(home string) {
 		return func(home string) {
@@ -113,6 +123,36 @@ func TestDoctorClaudeReviewContract(t *testing.T) {
 		home, line := runDoctorForClaudeContract(t, claude, func(home string) { writeFileMkdir(t, claudeContractPath(t, home), want) })
 		if !strings.Contains(line, "[!!]") || !strings.Contains(line, "rdd-review") || !strings.Contains(line, claudeRDDReviewSkillPath(t, home)) || !strings.Contains(line, "sync") {
 			t.Errorf("want warn naming the rdd-review skill and sync, got %q", line)
+		}
+	})
+	t.Run("warn when the odd-workflow skill is missing", func(t *testing.T) {
+		want, err := reviewassets.ReviewExecutionContractFor(model.AgentClaudeCode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		home, line := runDoctorForClaudeContract(t, claude, func(home string) {
+			writeFileMkdir(t, claudeRDDReviewSkillPath(t, home), "### Entry rule\n")
+			writeFileMkdir(t, claudeContractPath(t, home), want)
+		})
+		if !strings.Contains(line, "[!!]") || !strings.Contains(line, "odd-workflow") || !strings.Contains(line, claudeODDWorkflowSkillPath(t, home)) || !strings.Contains(line, "sync") {
+			t.Errorf("want warn naming the odd-workflow skill and sync, got %q", line)
+		}
+	})
+	t.Run("warn when an installed skill is a stub without its sentinel heading", func(t *testing.T) {
+		want, err := reviewassets.ReviewExecutionContractFor(model.AgentClaudeCode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, skillPath := range map[string]func(*testing.T, string) string{"rdd-review": claudeRDDReviewSkillPath, "odd-workflow": claudeODDWorkflowSkillPath} {
+			home, line := runDoctorForClaudeContract(t, claude, func(home string) {
+				writeFileMkdir(t, claudeRDDReviewSkillPath(t, home), "### Entry rule\n")
+				writeFileMkdir(t, claudeODDWorkflowSkillPath(t, home), "### ODD protocol\n")
+				writeFileMkdir(t, skillPath(t, home), "---\nname: "+name+"\n---\n")
+				writeFileMkdir(t, claudeContractPath(t, home), want)
+			})
+			if !strings.Contains(line, "[!!]") || !strings.Contains(line, name) || !strings.Contains(line, skillPath(t, home)) || !strings.Contains(line, "sync") {
+				t.Errorf("%s: want warn naming the stub skill and sync, got %q", name, line)
+			}
 		}
 	})
 	t.Run("a CLAUDE.md without the pointer no longer skips the check", func(t *testing.T) {

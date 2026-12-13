@@ -3,6 +3,7 @@ package agentguidance
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -70,8 +71,23 @@ func commitPreparedOrchestratorCoreAt(configDir, corePath string, merge guidance
 	if err := install.finalize(); err != nil {
 		return rollback(err)
 	}
+	if install.removal {
+		removeEmptyModuleDirs(install.dir)
+	}
 	changed := before == nil || *before != merged || len(install.writes) > 0 || len(install.retire) > 0 || install.writeLedger
 	return Result{Changed: changed, Files: files}, nil
+}
+
+// removeEmptyModuleDirs removes the pilot's module directory and then its
+// gentle-ai parent, each only when empty (os.Remove refuses a non-empty
+// directory, so a user file keeps its directory). It is best effort after a
+// published retirement: a leftover empty directory is harmless.
+func removeEmptyModuleDirs(moduleDir string) {
+	for _, dir := range []string{moduleDir, filepath.Dir(moduleDir)} {
+		if os.Remove(dir) != nil {
+			return
+		}
+	}
 }
 
 // orchestratorCorePathsFor lists, without touching the disk, every file

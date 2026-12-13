@@ -823,7 +823,8 @@ func TestRunDoctor_IntegrationAllMocked(t *testing.T) {
 	configPath := writeDoctorEngramConfig(t, homeDir, "engram", []string{"mcp", "--tools=agent"})
 	// The review lifecycle is installed: the rdd-review skill and the current
 	// shared review execution contract.
-	writeFileMkdir(t, claudeRDDReviewSkillPath(t, homeDir), "---\nname: rdd-review\n---\n")
+	writeFileMkdir(t, claudeRDDReviewSkillPath(t, homeDir), "---\nname: rdd-review\n---\n### Entry rule\n")
+	writeFileMkdir(t, claudeODDWorkflowSkillPath(t, homeDir), "---\nname: odd-workflow\n---\n### ODD protocol\n")
 	reviewContract, err := reviewassets.ReviewExecutionContractFor(model.AgentClaudeCode)
 	if err != nil {
 		t.Fatal(err)

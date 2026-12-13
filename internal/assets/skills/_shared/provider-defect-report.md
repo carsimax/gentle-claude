@@ -58,4 +58,4 @@ Report observed evidence, not an unconfirmed root cause. Include or reuse saniti
 
 ## References
 
-- The orchestrator's Lossless Blocking Prompts section (native route, fallback, answer validation) used to present the consent envelope.
+- The `rdd-review` skill's "Consent and blocking prompts" section (native route, fallback, answer validation) used to present the consent envelope.
