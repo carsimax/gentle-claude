@@ -679,18 +679,19 @@ var organicMinimalGuidanceFragments = []string{
 	"`rdd-review` skill",
 }
 
-// organicRoutingGuidanceRequiredFragments pins the ODD routes, applicable
-// test-first policy, and independent review guidance the on-demand
+// organicRoutingGuidanceRequiredFragments pins the delegation guidance, applicable
+// test-first policy, and edit-surface rules the on-demand
 // odd-workflow skill files carry, shared with
 // organic_runtime_real_agent_detection_test.go's Claude Code case (see that
 // file for why it is split).
 var organicRoutingGuidanceRequiredFragments = []string{
 	"Organic Driven Development",
-	"Direct inline",
-	"Delegated direct",
-	"when a relevant runnable deterministic test and clear expected outcome exist",
-	"observe RED before implementation, implement GREEN, then refactor while tests stay green",
-	"For passive documentation, unavailable runners, or no meaningful runnable RED",
+	"### When to delegate",
+	"## Allowed edit surfaces",
+	"Writers do not commit",
+	"a relevant runnable deterministic test and a clear expected outcome exist",
+	"observe RED before implementing, make it GREEN, then refactor while it stays green",
+	"For passive documentation, an unavailable runner, or no meaningful runnable RED",
 	"run proportionate functional or structural checks",
 }
 

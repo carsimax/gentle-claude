@@ -23,6 +23,9 @@ python3 -I harness_eval.py run --variant current=/tmp/variants/current \
 python3 -I harness_eval.py report --in /tmp/results/results.jsonl --baseline none
 ```
 
+`--prompt-prefix TEXT` prepends TEXT verbatim to every task prompt (for example
+to force a skill to load) and records it in each result row.
+
 Raw streams are saved to `raw/` beside the results file. `--keep` keeps the
 temp fixtures and prints their paths.
 

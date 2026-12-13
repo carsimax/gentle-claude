@@ -89,6 +89,26 @@ class ReportTest(unittest.TestCase):
         self.assertIn("| bugfix | v | 3 | 1 |", he.render_report(recs))
 
 
+class PromptPrefixTest(unittest.TestCase):
+    def test_prefix_is_prepended_and_recorded(self):
+        task = {"id": "feature", "prompt": "Add a flag."}
+        self.assertEqual(he.task_prompt(task, None), "Add a flag.")
+        self.assertEqual(he.task_prompt(task, ""), "Add a flag.")
+        self.assertEqual(he.task_prompt(task, "Use the skill. "), "Use the skill. Add a flag.")
+        m = he.parse_stream((HERE / "testdata" / "sample_stream.jsonl").read_text().splitlines())
+        check = {"passed": True, "details": "ok"}
+        rec = he.build_record(task, "v", 0, "m", False, m, check, [], prompt_prefix="Use the skill. ")
+        self.assertEqual(rec["prompt_prefix"], "Use the skill. ")
+        rec = he.build_record(task, "v", 0, "m", False, m, check, [])
+        self.assertEqual(rec["prompt_prefix"], "")
+
+    def test_run_parser_accepts_prompt_prefix_and_defaults_to_none(self):
+        base = ["run", "--variant", "a=/x", "--model", "m", "--out", "/o"]
+        self.assertIsNone(he.build_parser().parse_args(base).prompt_prefix)
+        args = he.build_parser().parse_args(base + ["--prompt-prefix", "Hi. "])
+        self.assertEqual(args.prompt_prefix, "Hi. ")
+
+
 class SnapshotHomeTest(unittest.TestCase):
     def test_copies_only_listed_files(self):
         tmp = Path(tempfile.mkdtemp())

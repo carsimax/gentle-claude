@@ -18,6 +18,9 @@ func TestODDWorkflowSkillCarriesTheProtocol(t *testing.T) {
 		"**Risk line**",
 		"references/delegation.md",
 		"references/odd-reference.md",
+		"Spec: odd/tasks/<feature>.md",
+		"reproduce it before deciding it already works",
+		"Never invent a pass",
 	} {
 		if !strings.Contains(skill, want) {
 			t.Errorf("odd-workflow/SKILL.md missing %q", want)
@@ -26,12 +29,19 @@ func TestODDWorkflowSkillCarriesTheProtocol(t *testing.T) {
 
 	delegation := MustRead("skills/odd-workflow/references/delegation.md")
 	for _, want := range []string{
-		"### Delegation Triggers",
-		"**Writer trigger:**",
-		"### Work Routing Ladder",
-		"### Allowed edit surfaces",
-		"### Delegated Verification Gate",
-		"### Claude ODD worker assignments",
+		"### When to delegate",
+		"one to two minutes",
+		"loses detail",
+		"### Briefing a writer",
+		"## Allowed edit surfaces",
+		"does not widen the surface itself",
+		"Writers do not commit",
+		"disjoint",
+		"Existing helpers and invariants",
+		"### Verification",
+		"hard to detect, hard to undo or reach beyond the change",
+		"`gentle-claude review assess",
+		"`rdd-review` skill",
 		"`odd-explorer`",
 	} {
 		if !strings.Contains(delegation, want) {
@@ -40,7 +50,15 @@ func TestODDWorkflowSkillCarriesTheProtocol(t *testing.T) {
 	}
 
 	reference := MustRead("skills/odd-workflow/references/odd-reference.md")
-	for _, want := range []string{"### Organic Driven Development", "Delivery follows work units"} {
+	for _, want := range []string{
+		"### The feature document",
+		"## Specs",
+		"## Log",
+		"### Test-first policy",
+		"observe RED before implementing",
+		"differential check",
+		"Delivery follows work units",
+	} {
 		if !strings.Contains(reference, want) {
 			t.Errorf("odd-workflow/references/odd-reference.md missing %q", want)
 		}
@@ -50,6 +68,35 @@ func TestODDWorkflowSkillCarriesTheProtocol(t *testing.T) {
 		if strings.Contains(content, "{{GENTLE_AI_") || strings.Contains(content, "%d") {
 			t.Errorf("odd-workflow %s carries an unresolved template token", name)
 		}
+	}
+}
+
+// Delegation is guidance with its cost, not a mandate: the skill must not
+// regrow boosters, mandatory-trigger wording, or numeric evidence budgets.
+func TestODDWorkflowSkillStaysGuidanceNotMandate(t *testing.T) {
+	total := 0
+	for _, path := range []string{
+		"skills/odd-workflow/SKILL.md",
+		"skills/odd-workflow/references/delegation.md",
+		"skills/odd-workflow/references/odd-reference.md",
+	} {
+		text := MustRead(path)
+		total += len(text)
+		for _, banned := range []string{
+			"MANDATORY", "CRITICAL", "routing defect", "Writer trigger", "Mapping trigger",
+			"10k tokens", "150k", "approximately 5", "3 calls", "is mandatory",
+		} {
+			if strings.Contains(text, banned) {
+				t.Errorf("%s carries %q", path, banned)
+			}
+		}
+		if strings.Contains(text, " MUST ") || strings.Contains(text, " NEVER ") {
+			t.Errorf("%s carries an upper-case booster", path)
+		}
+	}
+	// Roughly half of the 38.8KB the skill had when the delegation triggers were mandatory.
+	if total > 21*1024 {
+		t.Errorf("odd-workflow skill text is %d bytes; keep it at about half of the old 38.8KB", total)
 	}
 }
 

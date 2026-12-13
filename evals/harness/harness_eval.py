@@ -363,10 +363,15 @@ def prepare_fixture(root):
     return fx, sha.strip(), golden
 
 
-def build_record(task, vname, rep, model, timed_out, metrics, check, artifacts):
+def task_prompt(task, prefix):
+    """The task prompt, with the optional --prompt-prefix text prepended verbatim."""
+    return (prefix or "") + task["prompt"]
+
+
+def build_record(task, vname, rep, model, timed_out, metrics, check, artifacts, prompt_prefix=""):
     ok = metrics["has_result"]
     return {"task": task["id"], "variant": vname, "rep": rep, "model": model,
-            "timed_out": timed_out, "passed": bool(check["passed"] and ok),
+            "prompt_prefix": prompt_prefix or "", "timed_out": timed_out, "passed": bool(check["passed"] and ok),
             "check_details": check["details"] if ok else "no result message in stream; " + check["details"],
             "harness_artifacts": artifacts, **metrics}
 
@@ -377,7 +382,7 @@ def run_one(task, vname, vdir, rep, args, raw_dir):
     scratch.mkdir()
     fx, baseline, golden = prepare_fixture(root)
     install_variant(vdir, fx)
-    cmd = ["claude", "-p", task["prompt"], "--setting-sources", "project,local",
+    cmd = ["claude", "-p", task_prompt(task, args.prompt_prefix), "--setting-sources", "project,local",
            "--strict-mcp-config", "--dangerously-skip-permissions",
            "--output-format", "stream-json", "--verbose", "--model", args.model]
     if args.max_budget_usd:
@@ -398,7 +403,8 @@ def run_one(task, vname, vdir, rep, args, raw_dir):
            "go_test_args": task.get("go_test_args", [])}
     check = run_checker(task, ctx)
     _, artifacts = working_tree_changes(str(fx))
-    record = build_record(task, vname, rep, args.model, timed_out, metrics, check, artifacts)
+    record = build_record(task, vname, rep, args.model, timed_out, metrics, check, artifacts,
+                          prompt_prefix=args.prompt_prefix)
     if args.keep:
         print(f"kept: {root}", file=sys.stderr)
     else:
@@ -515,6 +521,8 @@ def build_parser():
     r.add_argument("--out", required=True, help="results.jsonl path (raw streams go beside it)")
     r.add_argument("--timeout-s", type=int, default=1200)
     r.add_argument("--max-budget-usd", type=float, default=None)
+    r.add_argument("--prompt-prefix", default=None, metavar="TEXT",
+                   help="text prepended verbatim to every task prompt (recorded in each result row)")
     r.add_argument("--keep", action="store_true", help="keep temp fixtures and print their paths")
     g = sub.add_parser("report", help="summarize a results.jsonl as markdown")
     g.add_argument("--in", dest="inp", required=True)
