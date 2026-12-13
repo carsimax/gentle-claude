@@ -742,6 +742,7 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 			targets = append(targets, path)
 			jsonPaths := []jsonPath{{"outputStyle"}}
 			ops = append(ops, rewriteJSONFile(path, jsonPaths...))
+			ops = append(ops, removeManagedAttribution(path))
 		}
 	case model.ComponentContext7:
 		targets = append(targets, context7Targets(adapter, homeDir)...)
@@ -981,6 +982,44 @@ func rewriteJSONFile(path string, jsonPaths ...jsonPath) operation {
 				return false, false, err
 			}
 			return true, false, nil
+		},
+	}
+}
+
+// removeManagedAttribution removes the blank `attribution.commit` and
+// `attribution.pr` entries that the persona component writes. A key holding a
+// non-empty value was set by the user and is kept, and an `attribution` object
+// left empty by the removal is dropped with it.
+func removeManagedAttribution(path string) operation {
+	return operation{
+		typeID: opRewriteFile,
+		path:   path,
+		apply: func(path string) (bool, bool, error) {
+			raw, err := readManagedFile(path)
+			if err != nil {
+				if os.IsNotExist(err) {
+					return false, false, nil
+				}
+				return false, false, fmt.Errorf("read json file %q: %w", path, err)
+			}
+			root, err := unmarshalJSONObject(raw)
+			if err != nil {
+				return false, false, nil
+			}
+			attribution, ok := root["attribution"].(map[string]any)
+			if !ok {
+				return false, false, nil
+			}
+			var managed []jsonPath
+			for _, key := range []string{"commit", "pr"} {
+				if value, set := attribution[key].(string); set && value == "" {
+					managed = append(managed, jsonPath{"attribution", key})
+				}
+			}
+			if len(managed) == 0 {
+				return false, false, nil
+			}
+			return rewriteJSONFile(path, managed...).apply(path)
 		},
 	}
 }

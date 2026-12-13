@@ -187,7 +187,7 @@ func TestNeutralOutputStyleAssetsProvideMeaningfulContract(t *testing.T) {
 				"Neutral Output Style",
 				"minimum useful response",
 				"Ask at most one question at a time",
-				"STOP",
+				"wait for the answer",
 				"Do not offer option menus",
 				"verify",
 				"Generated technical artifacts default to English",

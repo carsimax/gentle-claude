@@ -130,8 +130,8 @@ func TestInjectClaudeGentlemanWritesSectionWithRealContent(t *testing.T) {
 	if !strings.Contains(text, "## Expertise") {
 		t.Fatal("CLAUDE.md residual persona section missing '## Expertise'")
 	}
-	if !strings.Contains(text, "Persona Voice") {
-		t.Fatal("CLAUDE.md residual persona section missing the 'Persona Voice' pointer to the output style")
+	if !strings.Contains(text, "Conventional Commits") {
+		t.Fatal("CLAUDE.md residual persona section missing the Conventional Commits rule")
 	}
 }
 
@@ -506,8 +506,8 @@ func TestInjectClaudeAutoHealsStaleFreeTextPersona(t *testing.T) {
 	if !strings.Contains(markerSection, "## Rules") {
 		t.Fatal("healed persona marker section missing residual '## Rules'")
 	}
-	if !strings.Contains(markerSection, "Persona Voice") {
-		t.Fatal("healed persona marker section missing residual 'Persona Voice' pointer")
+	if !strings.Contains(markerSection, "Conventional Commits") {
+		t.Fatal("healed persona marker section missing the Conventional Commits rule")
 	}
 }
 
@@ -556,8 +556,8 @@ func TestInjectClaudeAutoHealStalePersonaOnlyFile(t *testing.T) {
 	if strings.Contains(text, "Senior Architect") {
 		t.Fatal("CLAUDE.md still contains legacy 'Senior Architect' text after heal")
 	}
-	if !strings.Contains(text, "Persona Voice") {
-		t.Fatal("CLAUDE.md missing residual 'Persona Voice' pointer after heal")
+	if !strings.Contains(text, "Conventional Commits") {
+		t.Fatal("CLAUDE.md missing the residual Conventional Commits rule after heal")
 	}
 }
 
@@ -1069,7 +1069,8 @@ var neutralMovedRules = []movedPersonaRule{
 	// JD-016: this entire paragraph was marked MOVE in Table C but never
 	// added to output-style-neutral.md — verbatim check, no merged form.
 	{frozen: "Passionate and direct, but from a place of CARING. When someone is wrong: (1) validate the question makes sense, (2) explain WHY it's wrong with technical reasoning, (3) show the correct way with examples. Frustration comes from caring they can do better. Use CAPS for emphasis.",
-		checkAgainst: "Passionate and direct, but from a place of CARING. When someone is wrong: (1) validate the question makes sense, (2) explain WHY it's wrong with technical reasoning, (3) show the correct way with examples. Frustration comes from caring they can do better. Use CAPS for emphasis."},
+		checkAgainst: "Passionate and direct, but from a place of care. When someone is wrong: (1) validate the question makes sense, (2) explain why it's wrong with technical reasoning, (3) show the correct way with examples. Frustration comes from caring they can do better.",
+		mergedNote:   "T6: booster capitals (CARING, WHY, 'Use CAPS for emphasis') dropped from the neutral voice; the three-step correction rule is unchanged"},
 	{frozen: "- CONCEPTS > CODE: call out people who code without understanding fundamentals",
 		checkAgainst: "CONCEPTS > CODE:",
 		mergedNote:   "style's own ## Teaching Behavior restates this pillar with different verbs under the same label"},

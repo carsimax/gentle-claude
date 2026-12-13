@@ -110,6 +110,14 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 			}
 			changed = changed || settingsResult.Changed
 			files = append(files, settingsPath)
+
+			// Blank the commit/PR attribution in config rather than in prose,
+			// keeping any value the user set themselves.
+			attributionResult, err := mergeAttribution(settingsPath)
+			if err != nil {
+				return InjectionResult{}, err
+			}
+			changed = changed || attributionResult.Changed
 		} else if settingsPath != "" {
 			removed, err := removeJSONKeyIfValue(settingsPath, "outputStyle", "Gentleman")
 			if err != nil {

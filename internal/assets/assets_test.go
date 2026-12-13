@@ -524,8 +524,12 @@ func TestPersonasContainContextualSkillLoadingDirective(t *testing.T) {
 				t.Errorf("%s still contains the hardcoded skill trigger table header — must be replaced by the contextual directive", tc.path)
 			}
 
-			if !strings.Contains(content, "## Contextual Skill Loading") {
-				t.Errorf("%s missing the Contextual Skill Loading heading", tc.path)
+			heading := "## Contextual Skill Loading"
+			if tc.isClaude {
+				heading = "## Skills" // T6: the Claude persona keeps one line on skills
+			}
+			if !strings.Contains(content, heading) {
+				t.Errorf("%s missing the %q heading", tc.path, heading)
 			}
 			if !strings.Contains(content, tc.invokeMsg) {
 				t.Errorf("%s missing agent-specific invocation phrasing %q", tc.path, tc.invokeMsg)
@@ -533,9 +537,8 @@ func TestPersonasContainContextualSkillLoadingDirective(t *testing.T) {
 
 			if tc.isClaude {
 				for _, required := range []string{
-					"Claude Code lists the installed skills in its system context",
+					"skill listed in your system context",
 					"`Skill` tool",
-					"Several skills can apply at once",
 				} {
 					if !strings.Contains(content, required) {
 						t.Errorf("%s missing factual skill-loading text %q", tc.path, required)

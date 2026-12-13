@@ -438,7 +438,7 @@ test_cc_persona_gentleman() {
         # Claude has an active output-style channel — the CLAUDE.md persona
         # section is now a residual (tooling directives + pointer only); tone
         # content lives exclusively in the output style (design.md Decision 1).
-        assert_file_contains "$HOME/.claude/CLAUDE.md" "Persona Voice" "CLAUDE.md persona residual points to the output style"
+        assert_file_contains "$HOME/.claude/CLAUDE.md" "Conventional Commits" "CLAUDE.md persona block carries the commit rule"
         assert_file_not_contains "$HOME/.claude/CLAUDE.md" "Senior Architect" "CLAUDE.md persona residual carries no tone content"
         assert_file_size_min "$HOME/.claude/CLAUDE.md" 200 "Persona section is substantial"
         # Output-style file — canonical tone channel
@@ -465,7 +465,7 @@ test_cc_persona_neutral() {
         # Claude has an active output-style channel — the CLAUDE.md persona
         # section is now a residual; the mentor identity lives in the output
         # style (design.md Decision 1).
-        assert_file_contains "$HOME/.claude/CLAUDE.md" "Persona Voice" "CLAUDE.md persona residual points to the output style"
+        assert_file_contains "$HOME/.claude/CLAUDE.md" "Conventional Commits" "CLAUDE.md persona block carries the commit rule"
         assert_file_not_contains "$HOME/.claude/CLAUDE.md" "Senior Architect" "CLAUDE.md persona residual carries no tone content"
         assert_file_exists "$HOME/.claude/output-styles/neutral.md" "Neutral output-style file exists"
         assert_file_contains "$HOME/.claude/output-styles/neutral.md" "Push back when user asks for code without context or understanding" "Neutral output-style carries the mentor tone content"
@@ -926,7 +926,7 @@ test_edge_persona_switch() {
     # so the teacher identity ("Senior Architect") lives in the output style —
     # the CLAUDE.md persona section is a residual pointer (design.md Decision 1).
     $BINARY install --agent claude-code --component persona --persona gentleman 2>&1 || true
-    assert_file_contains "$HOME/.claude/CLAUDE.md" "Persona Voice" "First install: gentleman persona residual points to the output style"
+    assert_file_contains "$HOME/.claude/CLAUDE.md" "Conventional Commits" "First install: gentleman persona block carries the commit rule"
     assert_file_contains "$HOME/.claude/output-styles/gentleman.md" "Senior Architect" "First install: gentleman output-style has the teacher identity"
 
     # Then install with neutral — should REPLACE persona section AND the
@@ -935,7 +935,7 @@ test_edge_persona_switch() {
     # the CLAUDE.md residual stays tone-free and the neutral output style is
     # checked for its own mentor-teaching tone content instead.
     $BINARY install --agent claude-code --component persona --persona neutral 2>&1 || true
-    assert_file_contains "$HOME/.claude/CLAUDE.md" "Persona Voice" "Second install: neutral persona residual still points to the output style"
+    assert_file_contains "$HOME/.claude/CLAUDE.md" "Conventional Commits" "Second install: neutral persona residual still carries the commit rule"
     assert_file_not_contains "$HOME/.claude/CLAUDE.md" "Senior Architect" "Second install: CLAUDE.md residual carries no tone content"
     assert_file_contains "$HOME/.claude/output-styles/neutral.md" "Push back when user asks for code without context or understanding" "Second install: neutral output-style has the mentor identity"
     assert_file_not_contains "$HOME/.claude/output-styles/neutral.md" "Rioplatense\|voseo\|ponete las pilas" "Second install: regional language removed from output style"
