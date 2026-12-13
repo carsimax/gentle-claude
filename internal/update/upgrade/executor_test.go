@@ -16,7 +16,6 @@ import (
 	"github.com/carsimax/gentle-claude/v5/internal/agents"
 	"github.com/carsimax/gentle-claude/v5/internal/backup"
 	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
-	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
 	"github.com/carsimax/gentle-claude/v5/internal/model"
 	"github.com/carsimax/gentle-claude/v5/internal/state"
 	"github.com/carsimax/gentle-claude/v5/internal/system"
@@ -1445,9 +1444,8 @@ func TestClaudePilotSnapshotRestoreRemovesModulePilot(t *testing.T) {
 	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentClaudeCode)}}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
-	options := agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewExecutionContractFor}
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
-		t.Fatalf("install monolithic core: %v", err)
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{}); err != nil {
+		t.Fatalf("install core: %v", err)
 	}
 	corePath := filepath.Join(home, ".claude", "CLAUDE.md")
 	original, err := os.ReadFile(corePath)
@@ -1467,31 +1465,24 @@ func TestClaudePilotSnapshotRestoreRemovesModulePilot(t *testing.T) {
 		t.Fatalf("snapshot: %v", err)
 	}
 
-	options.ClaudeGlobalModules = true
-	installed, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options)
-	if err != nil {
-		t.Fatalf("install pilot: %v", err)
-	}
-	known, err := agentguidance.RoutingPathsWithOptions(home, model.AgentClaudeCode, options)
+	known, err := agentguidance.RoutingPathsWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{ClaudeGlobalModules: true})
 	if err != nil || len(known) != 9 || known[0] != corePath {
 		t.Fatalf("pilot paths = %v, %v; want the core and eight module paths", known, err)
 	}
 	moduleDir := filepath.Dir(known[1])
-	written := make(map[string]bool, len(installed.Files))
-	for _, path := range installed.Files {
-		written[path] = true
+	// An old pilot install after the snapshot: a core, one module and the ledger.
+	userModified, userCreated := known[1], known[2]
+	if err := os.MkdirAll(moduleDir, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	var userModified, userCreated string
-	for _, path := range known[1 : len(known)-1] {
-		switch {
-		case written[path] && userModified == "":
-			userModified = path
-		case !written[path] && userCreated == "":
-			userCreated = path
+	for path, body := range map[string]string{
+		corePath:            "pilot core\n",
+		userModified:        "module\n",
+		known[len(known)-1]: "{}\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if userModified == "" || userCreated == "" || !written[known[len(known)-1]] {
-		t.Fatalf("pilot wrote %v; want a module, an unused known module name and the ledger", installed.Files)
 	}
 	unknown := filepath.Join(moduleDir, "notes.md")
 	for path, body := range map[string]string{userModified: "user edit\n", userCreated: "user module\n", unknown: "user notes\n"} {
@@ -1505,7 +1496,7 @@ func TestClaudePilotSnapshotRestoreRemovesModulePilot(t *testing.T) {
 	}
 
 	if got, err := os.ReadFile(corePath); err != nil || !bytes.Equal(got, original) {
-		t.Fatalf("restored core differs from the monolithic snapshot (err %v)", err)
+		t.Fatalf("restored core differs from the snapshot (err %v)", err)
 	}
 	for _, path := range known[1:] {
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {

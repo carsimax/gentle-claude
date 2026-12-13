@@ -98,19 +98,19 @@ not as pending steps. They count toward completed progress, so a finished pipeli
 with a completed rollback reaches 100%. The original installation error remains
 visible; press **Enter** to continue to the result screen.
 
-## Claude Code orchestrator modules (pilot)
+## Claude Code orchestrator modules (retired)
 
-The user-global Claude Code install can split the orchestrator into an always-loaded core in `~/.claude/CLAUDE.md` and on-demand modules in `~/.claude/gentle-ai/orchestrator/`, tracked by the ownership ledger `.gentle-ai-orchestrator-module-ownership.json` in that directory. The default is still the single monolithic orchestrator. Opt in with `gentle-claude install --agent claude-code --scope global --claude-orchestrator-modules`; the flag is install-only and is rejected with `--scope workspace` or a selection without Claude Code before anything is written.
+An earlier release could split the orchestrator into an always-loaded core in `~/.claude/CLAUDE.md` and on-demand modules in `~/.claude/gentle-ai/orchestrator/`, tracked by the ownership ledger `.gentle-ai-orchestrator-module-ownership.json` in that directory. That pilot is retired: `--claude-orchestrator-modules` is deprecated and ignored (a warning on stderr, nothing else changes), and `CLAUDE.md` now carries one minimal working-guidelines block while ODD, delegation and the review lifecycle live in the on-demand `odd-workflow` and `rdd-review` skills.
 
 | Operation | What happens |
 |-----------|--------------|
-| Install / sync, global scope | `--claude-orchestrator-modules` creates the modular layout. While the ledger exists, install and sync keep it without the flag and refresh the core, its modules and the ledger. A modified module the core references, or a malformed ledger, stops the run before any pilot file changes; earlier steps of the same run may already have written other files, which automatic rollback restores. Workspace scope and other agents keep the monolith. |
-| Uninstall, complete Claude Code removal | `CLAUDE.md` returns to the monolithic orchestrator first. Then only modules whose bytes match the ledger, and the ledger itself, are removed. Modified or unowned known files stay and are listed as manual actions. Unknown files stay without being enumerated. A component-only uninstall does not touch the pilot. |
+| Install / sync | Retires an installed pilot: only modules whose bytes match the ledger, and the ledger itself, are removed. Modified or unowned known files stay and are listed as manual actions. Unknown files stay without being enumerated. |
+| Uninstall, complete Claude Code removal | Retires the pilot the same way. A component-only uninstall does not touch it. |
 | Failed uninstall | Uninstall has no automatic rollback. If retirement fails after changing files, the CLI and TUI reports ask you to inspect `CLAUDE.md` and the module directory before rerunning, and Claude Code stays recorded as installed. |
 
 ### Snapshots and manual restore
 
-Pre-upgrade Claude Code snapshots, and install, sync and complete-uninstall snapshots while the pilot is in use, record nine fixed paths: `CLAUDE.md`, all seven known module filenames (delegation, verification, tracking, memory, writer, prompts, skills) and the ledger, including the ones that do not exist yet. This is the snapshot scope, not a list of installed or owned files: the pilot installs only the modules it needs, and the ledger owns only what it installed. The delegation module is no longer installed; an owned copy from an earlier release is retired on the next install or sync, and a modified one stays.
+Pre-upgrade Claude Code snapshots, and install, sync and complete-uninstall snapshots while a retired pilot is still on disk, record nine fixed paths: `CLAUDE.md`, all seven known module filenames (delegation, verification, tracking, memory, writer, prompts, skills) and the ledger, including the ones that do not exist yet. This is the snapshot scope, not a list of installed or owned files: the pilot installed only the modules it needed, and the ledger owns only what it installed.
 
 Restoring one of these snapshots with `gentle-claude restore` or the **Backups** screen puts each of the nine paths back as it was:
 

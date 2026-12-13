@@ -13,7 +13,7 @@ RDD is on by default and opt-out. With no configured preference, status reports 
 
 ## Quick path
 
-The orchestrator enters this lifecycle once per candidate, after an authorized implementation is complete and normalized and before reporting it complete, whenever the switch reads enabled; it does not wait for the user to ask for a review.
+The agent follows this lifecycle through the on-demand `rdd-review` skill, which the minimal `CLAUDE.md` block points at. It enters the lifecycle once per candidate, after an authorized implementation is complete and normalized and before reporting it complete, whenever the switch reads enabled; it does not wait for the user to ask for a review.
 
 1. Preflight only the current worktree with selectorless negotiated STATUS.
 2. Execute its exact START, then retain the returned lineage, revision, and target tokens.

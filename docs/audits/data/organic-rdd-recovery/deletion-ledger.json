@@ -482,9 +482,9 @@
       ]
     },
     {
-      "destinationPath": "internal/components/agentguidance/routing.go",
+      "destinationPath": "internal/components/agentguidance/orchestrator.go",
       "destinationProof": [
-        "internal/components/agentguidance/routing_test.go"
+        "internal/components/agentguidance/minimal_guidance_test.go"
       ],
       "earlyDeviation": false,
       "noRetainedInvariant": false,
@@ -505,9 +505,9 @@
       ]
     },
     {
-      "destinationPath": "internal/components/agentguidance/routing_test.go",
+      "destinationPath": "internal/components/agentguidance/minimal_guidance_test.go",
       "destinationProof": [
-        "internal/components/agentguidance/routing_test.go"
+        "internal/components/agentguidance/minimal_guidance_test.go"
       ],
       "earlyDeviation": false,
       "noRetainedInvariant": false,

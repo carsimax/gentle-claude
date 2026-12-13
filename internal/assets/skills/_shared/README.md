@@ -4,7 +4,6 @@ This directory contains ordinary Markdown references for Organic Driven Developm
 
 ## Contents
 
-- `odd-orchestrator-sections.md`: shared language and delegated verification sections.
 - `engram-convention.md` and `persistence-contract.md`: ODD task recovery and safe memory writes.
 - `skill-resolver.md`: exact skill-path handoff for delegated work.
 - `research-lifecycle.md`: optional, evidence-backed research.

@@ -1,5 +1,5 @@
 c6e38e5f523fd1058de50ae0ac74f0a74e8f166d370a53e9010707f0e86801dc  600  .claude.json
-e983016a971ec96d460e236f30a77cfa8cba5e5f33082d4fb23392c0fab32125  644  .claude/CLAUDE.md
+05f20b3375dc11584e71a2ba4a2418c466f315f380ac539741ffa0c5c2209c0f  644  .claude/CLAUDE.md
 92341dc63576206fa589cacacde0bee44cf52ee6067c193555d112a67afb4e82  644  .claude/agents/.gentle-ai-native-agent-ownership.json
 9cec2c47e6d7ab1595b19cee3cec9785177730b25984cfe9ff900906c4c2000d  644  .claude/agents/gentle-ai-explore.md
 f5afbaa09dd9ff11539cb86bc2f7e275055b22ae16404c1be7efb4e66f13aedb  644  .claude/agents/gentle-ai-verify.md
@@ -14,7 +14,7 @@ c237f6278638e80f56ae6fe2b8d1e0da4ce1547cebbf2e8e08cacc9c0fedde40  644  .claude/a
 f64b51793a0ba6e771f952ba56ed48f358e476717039b434dcb33b2ec02f99c0  644  .claude/agents/review-risk.md
 02bd1924a9fb299d94f88ebda0ae153eba063e6479a1de78952a9587e2e32e1a  644  .claude/output-styles/neutral.md
 d52116649e3263ce6a73fde6deda64b2d85f39b29963b4de5172acd2354dff2a  644  .claude/settings.json
-3053ea8e756c2290b20725fbd729f388dd8578a2aa6328a87634a3c40bc8d12a  644  .claude/skills/_shared/README.md
+25b1797bd6544ff07aeeebbe81da8580baa122b9fd189662f40f1f99645e1f5e  644  .claude/skills/_shared/README.md
 93dbc9b0c51bd4fb395126f540e9f1d5dca5f27d1dd54c856d742e2cfac94ab6  644  .claude/skills/_shared/engram-convention.md
 20fbec9cde3291aedc14819999f089ab8ac53ef4be9993a2d7b16b1c1d673cb0  644  .claude/skills/_shared/persistence-contract.md
 9732cc4cbecf8f9813fd3e372cd48b8f30bfac8d759818c9f622e1bdce34d852  644  .claude/skills/_shared/provider-defect-report.md
@@ -30,6 +30,10 @@ eea1b9e3e19451b334ec085d9c361e736a67cc92b560e6b985751538c8c2c85a  644  .claude/s
 4db924d33425f317d5cc0b5b8881c4015bdc0193e3c2a218939352ae85cc369e  644  .claude/skills/go-testing/references/examples.md
 ac2a4fcfd762d8e3a873742f05a71287f96294f5063d740957f81b41ff8b8486  644  .claude/skills/judgment-day/SKILL.md
 54129fabda5e66ad5010f84e6a4ae75dd1ce1efb0736f79824ceec9491e9d474  644  .claude/skills/judgment-day/references/prompts-and-formats.md
+41b74428e310d461d0824943442fdb71e05acd8d348bf38a916d366cb4a34b30  644  .claude/skills/odd-workflow/SKILL.md
+418512fa401baa69b0870d50321d75cb6782c89aaed4824bf8c5886b64b28b8f  644  .claude/skills/odd-workflow/references/delegation.md
+fa199ae7dd9b8038e2532f407474f151a8de7147457673241d6b9752d5051321  644  .claude/skills/odd-workflow/references/odd-reference.md
+65c1814d1c49151150318d29a016a9ae143325304ae0f8a417db13a072c7ec1b  644  .claude/skills/rdd-review/SKILL.md
 2e560aec25d3e6f880626b894333c141c7dd98e6a0f3c35af9693b6e8538f357  644  .claude/skills/skill-creator/SKILL.md
 2ad7c0201665b535baa6235f9920c4f0e2341be418b4efa0689064c9a1a0883c  644  .claude/skills/skill-creator/references/skill-style-guide.md
 5bc3fccc4049d83a9d9e35146b3c9c14bb3ba5ac274aa81de9270ede44d0ef84  644  .claude/skills/skill-improver/SKILL.md

@@ -9,11 +9,13 @@
 
 ## Organic Driven Development (ODD)
 
+The always-loaded `~/.claude/CLAUDE.md` is deliberately small: the persona, the Engram protocol, one minimal working-guidelines block (safety rules, a few work-approach rules and two pointers) and, when selected, the CodeGraph guidance. The full ODD protocol, delegation guidance and the receipt-driven review lifecycle are on-demand skills the agent loads when a request calls for them: `odd-workflow` (substantial or multi-step implementation, feature tracking, delegation, task size and risk) and `rdd-review` (any `gentle-claude review` command, the RDD switch and the review stop hook).
+
 ODD keeps the existing explore → implement → proportionate checks flow. For substantial, authorized implementation, the agent automatically creates one feature document after exploration; you do not need to request task tracking or choose a storage mode. Small, understood work creates no durable task artifacts. Explanation, investigation, and proposal-only requests remain read-only.
 
 ### The ODD protocol
 
-ODD runs by default on every request, in every configured runtime, without you asking for a workflow, a plan, or task tracking.
+The `odd-workflow` skill carries this protocol; the agent loads it for substantial or multi-step work, without you asking for a workflow, a plan, or task tracking. Small, understood requests need no ceremony.
 
 1. **Authorize** — establish whether the request authorizes a change; read-only work stays read-only.
 2. **Explore** — explore the existing code and requirements first, proportionately to the request.
@@ -254,7 +256,7 @@ If no `--component` flag is provided for a partial uninstall, `gentle-claude` re
 
 An uninstall that removes every component of an agent (`--all`, or no `--component` flag) also retires what releases before v4.0.0 installed for the retired SDD workflow, with the same ownership proof as install and sync (see [Components](components.md)): `sdd-*` skills, commands and native agents, the Claude Code preflight hook, and the `<!-- gentle-ai:sdd-orchestrator -->` block of the agent's prompt files. Files whose bytes no release wrote are kept and reported: move or delete them yourself. A directory that is a symlink is never entered, and everything uninstall changes is in its backup snapshot.
 
-A complete Claude Code uninstall retires the optional orchestrator modules pilot. It keeps module files Gentle Claude does not own; component-only uninstall preserves the module layout. See [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-pilot).
+A complete Claude Code uninstall also retires the orchestrator modules pilot an earlier release may have installed. It keeps module files Gentle Claude does not own; component-only uninstall preserves the module layout. See [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-retired).
 
 ### update / upgrade
 
@@ -326,6 +328,7 @@ Checks performed:
 | Installed asset version | Compares the recorded installation version with the running binary; on a mismatch, recommends `sync` using that binary's absolute path and flags a different copy resolved through `PATH` |
 | Engram MCP reachability | Confirms the Engram MCP server responds |
 | Disk space | Warns when available space is critically low |
+| Review lifecycle (Claude Code) | Warns when the on-demand `rdd-review` skill or the shared `_shared/review-execution-contract.md` it loads is missing, or the contract is out of date; the remedy is `gentle-claude sync` (run through the absolute executable path `doctor` prints). |
 
 Each check reports **pass**, **warn**, or **fail** with an optional remedy hint. Run `doctor` first when troubleshooting an unexpected install or sync result.
 
@@ -365,7 +368,7 @@ gentle-claude -v
 | `--channel`                   | Release channel: `stable` (default), `beta`, or `nightly` (alias for `beta`). Also settable via `GENTLE_AI_CHANNEL`. |
 | `--orchestrator-mode`         | Deprecated and ignored: `organic` and `full-delegation` are still accepted so existing scripts keep working, but a warning is printed on stderr and nothing changes. Organic is the only orchestrator workflow; a `claude_orchestrator_mode` left in `state.json` by an older version is ignored and dropped on the next state write. Any other value is rejected. In the TUI, the **Claude Code settings** entry on the welcome menu (right after **Configure models**) sets the Claude permission mode (`yolo`, `super-yolo` default, `chuck-norris`); Apply runs a Claude-only sync and Esc leaves everything unchanged. See [Claude permission modes](claude-permission-modes.md). |
 | `--permission-mode`           | Claude Code permission mode: `super-yolo` (default, today's `bypassPermissions` plus the gentle-claude deny list), `yolo` (super-yolo plus a destructive-command guard hook), or `chuck-norris` (`bypassPermissions` with none of the gentle-claude deny entries; your own deny/allow entries stay). Global setting, not per session. An explicit value applies the permissions component for that run, is saved in state (`super-yolo` clears it), and switching back from `chuck-norris` re-adds the missing gentle-claude deny entries. Limits: Claude's own safety net for catastrophic `rm` stays active even in `chuck-norris`, `chuck-norris` exposes `.env`, SSH and cloud credentials to the agent, and the yolo guard is lexical, not a sandbox. |
-| `--claude-orchestrator-modules` | Global Claude Code only: install the orchestrator as an always-loaded core plus on-demand modules in `~/.claude/gentle-ai/orchestrator/`. Off by default; rejected with `--scope workspace` or without `claude-code` in the selection. Sync, uninstall and restore limits: [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-pilot). |
+| `--claude-orchestrator-modules` | Deprecated and ignored: it prints a warning on stderr and changes nothing. The orchestrator is now one minimal block in `~/.claude/CLAUDE.md`; ODD and review live in the `odd-workflow` and `rdd-review` skills. Install and sync retire any orchestrator module pilot an earlier release installed. See [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-retired). |
 | `--dry-run`                   | Preview the install plan without applying changes                                                                 |
 | `--force-community-tools`     | Force community tools (currently CodeGraph) to reinstall at `@latest` and re-run the reconcile, even when the installed CLI is current. Nothing is uninstalled first. Requires CodeGraph in the selection. |
 

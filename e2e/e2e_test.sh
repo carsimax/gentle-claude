@@ -480,7 +480,7 @@ test_cc_persona_custom_does_nothing() {
     cleanup_test_env
 
     if $BINARY install --agent claude-code --component persona --persona custom 2>&1; then
-        # CLAUDE.md may exist: routing guidance is scheduled per agent and
+        # CLAUDE.md may exist: the minimal orchestrator block is scheduled per agent and
         # deliberately outside the component loop, so every configured agent
         # receives it. What `--persona custom` promises is that no personality
         # is imposed, so assert that instead of the file's absence.
@@ -667,12 +667,15 @@ test_full_preset_claude_code() {
         local claude_md="$HOME/.claude/CLAUDE.md"
         local settings="$HOME/.claude/settings.json"
 
-        # ODD routing, memory and persona coexist without duplicate sections.
+        # The minimal orchestrator block, memory and persona coexist without duplicate sections.
         assert_file_exists "$claude_md" "CLAUDE.md exists"
-        assert_file_contains "$claude_md" "gentle-ai:agent-routing" "Has ODD routing section"
+        assert_file_contains "$claude_md" "gentle-ai:orchestrator" "Has the minimal orchestrator section"
+        assert_file_contains "$claude_md" "odd-workflow" "Minimal orchestrator block points at the odd-workflow skill"
+        assert_file_contains "$claude_md" "rdd-review" "Minimal orchestrator block points at the rdd-review skill"
+        assert_file_not_contains "$claude_md" "gentle-ai:agent-routing" "No always-loaded routing section"
         assert_file_contains "$claude_md" "gentle-ai:engram-protocol" "Has memory section"
         assert_file_contains "$claude_md" "gentle-ai:persona" "Has persona section"
-        assert_no_duplicate_section "$claude_md" "agent-routing" "No duplicate ODD routing section"
+        assert_no_duplicate_section "$claude_md" "orchestrator" "No duplicate orchestrator section"
         assert_no_duplicate_section "$claude_md" "persona" "No duplicate persona section"
 
         # settings.json should have permissions + theme
@@ -690,8 +693,10 @@ test_full_preset_claude_code() {
         assert_file_contains "$registry" 'context7-mcp' "Context7 MCP uses pinned package"
         assert_valid_json "$registry" "user registry is valid JSON"
 
-        # Skills
+        # Skills, including the on-demand ODD and review workflows
         assert_file_count_min "$HOME/.claude/skills" "SKILL.md" 8 "At least 8 foundation skill files"
+        assert_file_exists "$HOME/.claude/skills/odd-workflow/SKILL.md" "odd-workflow skill installed"
+        assert_file_exists "$HOME/.claude/skills/rdd-review/SKILL.md" "rdd-review skill installed"
 
         log_pass "Full preset: all Claude Code injection-only components coexist"
     else
@@ -733,14 +738,15 @@ test_content_claude_md_sections_substantial() {
     log_test "Content validation: CLAUDE.md sections are substantial"
     cleanup_test_env
 
-    # Install persona and engram alongside unconditional ODD routing guidance.
+    # Install persona and engram alongside the unconditional minimal orchestrator block.
     $BINARY install --agent claude-code --component persona --persona gentleman 2>&1 || true
     $BINARY install --agent claude-code --component engram --persona gentleman 2>&1 || true
 
     local claude_md="$HOME/.claude/CLAUDE.md"
     if [ -f "$claude_md" ]; then
-        assert_file_contains "$claude_md" "gentle-ai:agent-routing" "CLAUDE.md has ODD routing"
-        assert_file_size_min "$claude_md" 1000 "CLAUDE.md with routing, memory and persona >= 1000 bytes"
+        assert_file_contains "$claude_md" "gentle-ai:orchestrator" "CLAUDE.md has the minimal orchestrator block"
+        assert_file_not_contains "$claude_md" "gentle-ai:agent-routing" "CLAUDE.md carries no always-loaded routing section"
+        assert_file_size_min "$claude_md" 1000 "CLAUDE.md with the minimal block, memory and persona >= 1000 bytes"
     else
         log_fail "CLAUDE.md not created"
     fi
@@ -893,20 +899,19 @@ test_edge_theme_not_in_presets() {
     if $BINARY install --agent claude-code --component theme 2>&1; then
         assert_file_exists "$HOME/.claude/settings.json" "Theme creates settings.json"
         assert_file_contains "$HOME/.claude/settings.json" '"theme"' "Theme key present"
-        # The orchestrator, routing and remote authorization are
-        # unconditional agent guidance, not optional components. Require
-        # exactly those managed sections; theme-only must not inject persona
-        # or other optional components.
+        # The minimal orchestrator block is unconditional agent guidance, not
+        # an optional component. Require exactly that managed section;
+        # theme-only must not inject persona or other optional components.
         if [ -f "$HOME/.claude/CLAUDE.md" ]; then
             local sections
             sections=$(grep -o '<!-- gentle-ai:[a-z0-9-]* -->' "$HOME/.claude/CLAUDE.md" | sort -u | tr '\n' ' ')
-            if [ "$(printf '%s' "$sections" | xargs)" = "<!-- gentle-ai:agent-routing --> <!-- gentle-ai:orchestrator --> <!-- gentle-ai:remote-authorization -->" ]; then
-                log_pass "Theme-only: CLAUDE.md carries orchestrator, routing and remote authorization only"
+            if [ "$(printf '%s' "$sections" | xargs)" = "<!-- gentle-ai:orchestrator -->" ]; then
+                log_pass "Theme-only: CLAUDE.md carries the minimal orchestrator block only"
             else
                 log_fail "Theme-only install wrote component sections: $sections"
             fi
         else
-            log_fail "Theme-only: CLAUDE.md missing required orchestrator, routing and remote authorization"
+            log_fail "Theme-only: CLAUDE.md missing the required minimal orchestrator block"
         fi
     else
         log_fail "Theme-only install command failed"

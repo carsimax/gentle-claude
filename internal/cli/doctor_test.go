@@ -15,7 +15,9 @@ import (
 	"time"
 
 	"github.com/carsimax/gentle-claude/v5/internal/components/engram"
+	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
 	"github.com/carsimax/gentle-claude/v5/internal/doctor"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // --- checkOneTool ---
@@ -819,6 +821,14 @@ func TestRunDoctor_IntegrationAllMocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	configPath := writeDoctorEngramConfig(t, homeDir, "engram", []string{"mcp", "--tools=agent"})
+	// The review lifecycle is installed: the rdd-review skill and the current
+	// shared review execution contract.
+	writeFileMkdir(t, claudeRDDReviewSkillPath(t, homeDir), "---\nname: rdd-review\n---\n")
+	reviewContract, err := reviewassets.ReviewExecutionContractFor(model.AgentClaudeCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFileMkdir(t, claudeContractPath(t, homeDir), reviewContract)
 
 	lookPathFn = func(name string) (string, error) {
 		return "/usr/local/bin/" + name, nil
@@ -853,11 +863,11 @@ func TestRunDoctor_IntegrationAllMocked(t *testing.T) {
   [ok]  installed:asset_version        no installed binary version recorded in state file — check skipped
   [ok]  engram:reachable               engram MCP (stdio) answered the initialize handshake for persisted configuration: %s
   [ok]  disk:space                     1024 MB free on %s filesystem
-  [ok]  claude:review_contract         skipped: CLAUDE.md does not reference the review execution contract
+  [ok]  claude:review_contract         review execution contract is current at %s
 
 Summary: 8 passed, 0 failed, 0 warnings
 Status:  healthy
-`, configPath, filepath.Join(homeDir, ".gentle-ai"))
+`, configPath, filepath.Join(homeDir, ".gentle-ai"), claudeContractPath(t, homeDir))
 	if got := buf.String(); got != want {
 		t.Fatalf("RunDoctor output mismatch\ngot:\n%s\nwant:\n%s", got, want)
 	}

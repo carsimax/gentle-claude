@@ -7,7 +7,6 @@ import (
 	"github.com/carsimax/gentle-claude/v5/internal/agents"
 	"github.com/carsimax/gentle-claude/v5/internal/catalog"
 	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
-	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
 	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
@@ -17,7 +16,7 @@ const (
 )
 
 // orchestratorRuntimesForInstall lists every runtime whose installed prompt
-// carries the orchestrator.
+// carries the minimal working guidance.
 func orchestratorRuntimesForInstall(t *testing.T) []model.AgentID {
 	t.Helper()
 
@@ -46,7 +45,7 @@ func installedGuidance(t *testing.T, home string, agent model.AgentID) (string, 
 	if err != nil {
 		t.Fatalf("NewAdapter(%q) error = %v", agent, err)
 	}
-	options, err := scopedRoutingGuidanceOptions(home, "", ScopeGlobal, adapter, false)
+	options, err := scopedRoutingGuidanceOptions(home, "", ScopeGlobal, adapter)
 	if err != nil {
 		t.Fatalf("scopedRoutingGuidanceOptions(%q) error = %v", agent, err)
 	}
@@ -71,46 +70,30 @@ func TestInstallAndSyncDeliverOrchestratorOnceForEveryRuntime(t *testing.T) {
 			path, prompt := installedGuidance(t, home, agent)
 			installed := readTextFile(t, path)
 
-			rendered, err := agentguidance.RenderOrchestratorWithSource(agent, reviewassets.ReviewExecutionContractFor)
+			rendered, err := agentguidance.RenderOrchestrator(agent)
 			if err != nil {
 				t.Fatalf("RenderOrchestrator(%q) error = %v", agent, err)
 			}
 			if got := strings.Count(prompt, strings.TrimSpace(rendered)); got != 1 {
-				t.Fatalf("installed prompt carries the orchestrator %d times, want 1:\n%s", got, prompt)
+				t.Fatalf("installed prompt carries the minimal block %d times, want 1:\n%s", got, prompt)
 			}
 			if got := strings.Count(prompt, orchestratorOpenMarker); got != 1 {
 				t.Fatalf("orchestrator marker count = %d, want 1", got)
 			}
-			if strings.Count("\n"+prompt, "\n### ODD protocol") != 1 {
-				t.Fatal("installed prompt must carry the ODD protocol exactly once")
-			}
-			if strings.Index(prompt, orchestratorOpenMarker) > strings.Index(prompt, routingOpenMarker) {
-				t.Fatal("orchestrator block must precede the routing block")
+			if strings.Contains(prompt, routingOpenMarker) || strings.Contains(prompt, "<!-- gentle-ai:remote-authorization -->") {
+				t.Fatal("installed prompt carries the retired routing or remote-authorization block")
 			}
 			if strings.Contains(prompt, legacyOrchestratorOpenMarker) {
 				t.Fatal("install wrote the retired sdd-orchestrator marker")
 			}
-			if !strings.Contains(prompt, "Use at most one scoped independent read-only assumption challenge") {
-				t.Fatal("installed prompt lost the ODD assumption challenge")
-			}
-			// Receipt-driven development reaches only its runtimes.
-			rdd := agent == model.AgentClaudeCode
-			for _, marker := range []string{
-				"Native Compact Review Orchestration",
-				"Gentle AI Provider Defect Handoff",
-				"Receipt-driven development is user-owned",
-				"gentle-claude review mode enable|disable|status",
-				"The native RDD refuter owns native review claims",
-			} {
-				if got := strings.Contains(prompt, marker); got != rdd {
-					t.Errorf("installed prompt carries %q = %v, want %v", marker, got, rdd)
+			for _, retired := range []string{"ODD protocol", "Delegation Triggers", "Task Size"} {
+				if strings.Contains(prompt, retired) {
+					t.Errorf("installed prompt still carries %q", retired)
 				}
 			}
-			if !rdd {
-				for _, forbidden := range []string{"gentle-claude review", "RDD", "receipt", "refuter", "native review"} {
-					if strings.Contains(prompt, forbidden) {
-						t.Errorf("non-RDD runtime prompt carries %q", forbidden)
-					}
+			for _, pointer := range []string{"`odd-workflow` skill", "`rdd-review` skill"} {
+				if !strings.Contains(prompt, pointer) {
+					t.Errorf("installed prompt lacks the pointer %q", pointer)
 				}
 			}
 
@@ -166,10 +149,11 @@ func TestInstallUpgradesV370OrchestratorBlockAndKeepsUserText(t *testing.T) {
 			if count := strings.Count(got, orchestratorOpenMarker); count != 1 {
 				t.Fatalf("orchestrator block count = %d, want 1:\n%s", count, got)
 			}
-			for _, heading := range []string{"Lossless Blocking Prompts", "Delegated Verification Gate", "Native Checking Contract", "Native Compact Review Orchestration"} {
-				if !strings.Contains(got, heading) {
-					t.Errorf("upgraded prompt is missing %q", heading)
-				}
+			if strings.Contains(got, routingOpenMarker) || strings.Contains(got, "stale routing") {
+				t.Fatalf("stale routing block survived the upgrade:\n%s", got)
+			}
+			if !strings.Contains(got, "`odd-workflow` skill") {
+				t.Errorf("upgraded prompt is missing the minimal block:\n%s", got)
 			}
 
 			run.apply(t, home, selection)

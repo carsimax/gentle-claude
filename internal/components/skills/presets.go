@@ -33,6 +33,8 @@ var selectableFoundationSkills = []model.SkillID{
 	model.SkillWorkUnitCommits,
 	model.SkillRDDDefectWorkflow,
 	model.SkillSystemicIssueTriage,
+	model.SkillODDWorkflow,
+	model.SkillRDDReview,
 }
 
 var foundationSkills = excludeSkills(selectableFoundationSkills, contributorSkills)

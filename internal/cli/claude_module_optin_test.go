@@ -1,226 +1,91 @@
 package cli
 
 import (
-	"maps"
-	"os"
-	"path/filepath"
-	"slices"
+	"bytes"
 	"strings"
 	"testing"
 
-	"github.com/carsimax/gentle-claude/v5/internal/backup"
-	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
-	"github.com/carsimax/gentle-claude/v5/internal/model"
 	"github.com/carsimax/gentle-claude/v5/internal/system"
 )
 
-// #5256 T2c B: --claude-orchestrator-modules is the explicit first-install
-// opt-in for the user-global Claude module pilot. It is install-only, off by
-// default, and accepted only for a global install that selects Claude.
+// --claude-orchestrator-modules used to install the orchestrator as a core plus
+// on-demand modules. The orchestrator is now one minimal block, so the flag is
+// kept for existing scripts as a deprecated no-op that warns once on stderr.
 
 const claudeModulesFlag = "--claude-orchestrator-modules"
-
-const absentPilotFile = "<absent>"
 
 func claudeInstallArgs(extra ...string) []string {
 	return append([]string{"--agent", "claude-code", "--components", "persona"}, extra...)
 }
 
-// plannedClaudeModulePaths returns the nine paths a pilot-enabled global
-// Claude install plans: the core, the seven known module names and the ledger.
-func plannedClaudeModulePaths(t *testing.T, home string) []string {
+// captureModulesNotice swaps the writer the deprecation notice goes to.
+func captureModulesNotice(t *testing.T) *bytes.Buffer {
 	t.Helper()
-
-	options := agentguidance.RoutingOptions{ClaudeGlobalModules: true, ReviewContract: routingReviewContract}
-	paths, err := agentguidance.RoutingPathsWithOptions(home, model.AgentClaudeCode, options)
-	if err != nil || len(paths) != 9 {
-		t.Fatalf("RoutingPathsWithOptions(pilot) = %v, %v; want nine paths", paths, err)
-	}
-	return paths
+	var buf bytes.Buffer
+	original := orchestratorModeNoticeWriter
+	orchestratorModeNoticeWriter = &buf
+	t.Cleanup(func() { orchestratorModeNoticeWriter = original })
+	return &buf
 }
 
-// pilotFileBytes reads every path, recording a missing file as absent.
-func pilotFileBytes(t *testing.T, paths []string) map[string]string {
-	t.Helper()
-
-	files := make(map[string]string, len(paths))
-	for _, path := range paths {
-		data, err := os.ReadFile(path)
-		switch {
-		case err == nil:
-			files[path] = string(data)
-		case os.IsNotExist(err):
-			files[path] = absentPilotFile
-		default:
-			t.Fatalf("read %s: %v", path, err)
-		}
-	}
-	return files
-}
-
-func requireEmptyHome(t *testing.T, home string) {
-	t.Helper()
-
-	if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
-		t.Fatalf("home was written: %v, %v", entries, err)
-	}
-}
-
-func TestClaudeModuleOptInIsADocumentedInstallFlag(t *testing.T) {
+func TestClaudeModuleFlagIsMarkedDeprecatedInInstallHelp(t *testing.T) {
 	var help strings.Builder
 	PrintInstallHelp(&help)
-	if !strings.Contains(help.String(), claudeModulesFlag) {
-		t.Errorf("install help omits %s:\n%s", claudeModulesFlag, help.String())
+	text := help.String()
+	idx := strings.Index(text, claudeModulesFlag)
+	if idx < 0 {
+		t.Fatalf("install help does not list %s", claudeModulesFlag)
 	}
-	for _, args := range [][]string{{claudeModulesFlag}, {claudeModulesFlag + "=true"}, {claudeModulesFlag + "=false"}} {
-		if _, err := ParseInstallFlags(args); err != nil {
-			t.Errorf("ParseInstallFlags(%q) error = %v", args, err)
-		}
+	line := text[idx:]
+	if end := strings.Index(line, "\n  --"); end >= 0 {
+		line = line[:end]
+	}
+	if !strings.Contains(line, "Deprecated and ignored") {
+		t.Errorf("install help line for %s does not say it is deprecated and ignored:\n%s", claudeModulesFlag, line)
 	}
 }
 
-func TestClaudeModuleOptInRejectsWorkspaceAndNonClaudeBeforeWriting(t *testing.T) {
-	for _, tt := range []struct {
-		name   string
-		args   []string
-		want   string
-		agents string
-	}{
-		{name: "workspace scope", args: claudeInstallArgs("--scope", "workspace", claudeModulesFlag), want: "--scope global", agents: "claude-code"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			home := installTestHome(t)
-
-			_, err := RunInstall(tt.args, system.DetectionResult{})
-			if err == nil || !strings.Contains(err.Error(), claudeModulesFlag) || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("RunInstall(%q) error = %v, want a %s rejection naming %q", tt.args, err, claudeModulesFlag, tt.want)
-			}
-			wantCommand := "gentle-claude install --agent " + tt.agents + " --scope global --claude-orchestrator-modules"
-			if !strings.Contains(err.Error(), wantCommand) {
-				t.Errorf("rejection must preserve selected installation targets in %q: %v", wantCommand, err)
-			}
-			flags, parseErr := ParseInstallFlags(strings.Fields(strings.TrimPrefix(wantCommand, "gentle-claude install ")))
-			if parseErr != nil {
-				t.Fatalf("parse corrected install command: %v", parseErr)
-			}
-			corrected, normalizeErr := NormalizeInstallFlags(flags, system.DetectionResult{})
-			if normalizeErr != nil || corrected.Scope != ScopeGlobal || !corrected.ClaudeOrchestratorModules {
-				t.Errorf("corrected install command is not valid: %+v, %v", corrected, normalizeErr)
-			}
-			requireEmptyHome(t, home)
-		})
+func TestClaudeModuleFlagWarnsOnceAndIsANoOp(t *testing.T) {
+	notice := captureModulesNotice(t)
+	if _, err := ParseInstallFlags(claudeInstallArgs(claudeModulesFlag)); err != nil {
+		t.Fatalf("ParseInstallFlags(%s) error = %v", claudeModulesFlag, err)
+	}
+	if got := notice.String(); got != claudeOrchestratorModulesNotice+"\n" {
+		t.Fatalf("notice = %q, want the deprecation notice exactly once", got)
 	}
 
-	t.Run("explicit false keeps the default", func(t *testing.T) {
+	notice.Reset()
+	if _, err := ParseInstallFlags(claudeInstallArgs()); err != nil || notice.Len() != 0 {
+		t.Fatalf("a run without the flag warned: %q, %v", notice.String(), err)
+	}
+
+	// The flag changes nothing: the same install with and without it writes the
+	// same files.
+	trees := make([]map[string]string, 0, 2)
+	for _, extra := range [][]string{nil, {claudeModulesFlag}} {
 		home := installTestHome(t)
-		args := []string{"--dry-run", "--scope", "workspace", "--agent", "claude-code", claudeModulesFlag + "=false"}
+		args := claudeInstallArgs(extra...)
 		if _, err := RunInstall(args, system.DetectionResult{}); err != nil {
-			t.Fatalf("RunInstall(%q) error = %v", args, err)
+			t.Fatalf("RunInstall(%v) error = %v", args, err)
 		}
-		requireEmptyHome(t, home)
-	})
-}
-
-func TestClaudeModuleOptInDefaultsToMonolithAndDryRunWritesNothing(t *testing.T) {
-	t.Run("default install", func(t *testing.T) {
-		home := installTestHome(t)
-		if _, err := RunInstall(claudeInstallArgs(), system.DetectionResult{}); err != nil {
-			t.Fatalf("RunInstall() error = %v", err)
-		}
-		paths := plannedClaudeModulePaths(t, home)
-		files := pilotFileBytes(t, paths)
-		for _, path := range paths {
-			// Only the monolithic core exists; no module or ledger.
-			if want, got := path == paths[0], files[path] != absentPilotFile; got != want {
-				t.Errorf("default install: %s present = %v, want %v", path, got, want)
+		// Only the Claude config tree: state and backups carry timestamps.
+		claude := map[string]string{}
+		for path, entry := range snapshotTree(t, home) {
+			if strings.HasPrefix(path, ".claude") {
+				claude[path] = entry
 			}
 		}
-	})
-
-	t.Run("dry run", func(t *testing.T) {
-		home := installTestHome(t)
-		result, err := RunInstall(claudeInstallArgs("--dry-run", claudeModulesFlag), system.DetectionResult{})
-		if err != nil || !result.DryRun {
-			t.Fatalf("RunInstall(dry run) = DryRun %v, error %v", result.DryRun, err)
-		}
-		requireEmptyHome(t, home)
-	})
-}
-
-func TestClaudeModuleOptInCreatesPilotAndKeepsItOnRerun(t *testing.T) {
-	home := installTestHome(t)
-	paths := plannedClaudeModulePaths(t, home)
-
-	if _, err := RunInstall(claudeInstallArgs(claudeModulesFlag), system.DetectionResult{}); err != nil {
-		t.Fatalf("opt-in RunInstall() error = %v", err)
+		trees = append(trees, claude)
 	}
-	if installed, err := agentguidance.ClaudeGlobalModulePaths(home); err != nil || !slices.Equal(installed, paths) {
-		t.Fatalf("ClaudeGlobalModulePaths() = %v, %v; want the installed pilot %v", installed, err, paths)
+	if len(trees[0]) == 0 {
+		t.Fatal("the install wrote nothing; the comparison proves nothing")
 	}
-	pilot := pilotFileBytes(t, paths)
-	core, ledger := paths[0], paths[len(paths)-1]
-	if pilot[core] == absentPilotFile || pilot[ledger] == absentPilotFile {
-		t.Fatalf("opt-in install wrote no core or ledger: %v", pilot)
-	}
-	modules := 0
-	for _, path := range paths[1 : len(paths)-1] {
-		if pilot[path] != absentPilotFile {
-			modules++
-			if !strings.Contains(pilot[core], filepath.Base(path)) {
-				t.Errorf("core does not point at installed module %s", path)
-			}
+	for path, want := range trees[0] {
+		if got, ok := trees[1][path]; !ok || got != want {
+			t.Errorf("%s differs with the deprecated flag", path)
 		}
 	}
-	if modules == 0 {
-		t.Fatal("opt-in install wrote no module")
-	}
-
-	// The pre-install snapshot planned all nine paths, recording the absent
-	// ones, so restoring it removes the pilot again.
-	manifests, err := filepath.Glob(filepath.Join(home, ".gentle-ai", "backups", "*", backup.ManifestFilename))
-	if err != nil || len(manifests) != 1 {
-		t.Fatalf("install snapshots = %v, %v; want exactly one", manifests, err)
-	}
-	manifest, err := backup.ReadManifest(manifests[0])
-	if err != nil {
-		t.Fatalf("ReadManifest() error = %v", err)
-	}
-	for _, path := range paths {
-		if !slices.ContainsFunc(manifest.Entries, func(entry backup.ManifestEntry) bool {
-			return entry.OriginalPath == path && (path == core || !entry.Existed)
-		}) {
-			t.Errorf("pre-install snapshot does not record %s as it was before the install", path)
-		}
-	}
-
-	// A rerun with the flag and a later install without it keep the pilot
-	// files byte for byte; backups and state may still change.
-	for _, args := range [][]string{claudeInstallArgs(claudeModulesFlag), claudeInstallArgs()} {
-		if _, err := RunInstall(args, system.DetectionResult{}); err != nil {
-			t.Fatalf("RunInstall(%q) error = %v", args, err)
-		}
-		if got := pilotFileBytes(t, paths); !maps.Equal(got, pilot) {
-			t.Fatalf("RunInstall(%q) changed the installed pilot files", args)
-		}
-	}
-}
-
-// A ledger is detected by presence only, so a malformed one still selects the
-// pilot; module preparation then rejects it before any pilot file is written.
-// Earlier steps of the same run (hooks, persona) may write and are restored by
-// the ordinary install rollback; this test asserts only the nine pilot paths.
-func TestClaudeModuleOptInMalformedLedgerFailsWithoutPilotWrites(t *testing.T) {
-	home := installTestHome(t)
-	paths := plannedClaudeModulePaths(t, home)
-	mustWriteFile(t, paths[0], []byte("# My own rules\n"))
-	mustWriteFile(t, paths[len(paths)-1], []byte("{not json"))
-	before := pilotFileBytes(t, paths)
-
-	_, err := RunInstall(claudeInstallArgs(claudeModulesFlag), system.DetectionResult{})
-	if err == nil || !strings.Contains(err.Error(), "execute install pipeline") {
-		t.Fatalf("RunInstall(malformed ledger) error = %v, want the install pipeline to fail", err)
-	}
-	if after := pilotFileBytes(t, paths); !maps.Equal(after, before) {
-		t.Fatalf("failed opt-in install changed pilot files:\nbefore %v\nafter  %v", before, after)
+	if len(trees[0]) != len(trees[1]) {
+		t.Errorf("the deprecated flag changed the number of written files: %d != %d", len(trees[0]), len(trees[1]))
 	}
 }

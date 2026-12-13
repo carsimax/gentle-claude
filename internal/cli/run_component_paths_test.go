@@ -386,7 +386,7 @@ func readTextFile(t *testing.T, path string) string {
 	return string(content)
 }
 
-func TestInstallRemoteAuthorizationIndependentOfComponents(t *testing.T) {
+func TestInstallMinimalGuidanceCarriesRemoteAuthorizationIndependentOfComponents(t *testing.T) {
 	for _, persona := range []model.PersonaID{"", model.PersonaCustom} {
 		t.Run(string(persona), func(t *testing.T) {
 			home := t.TempDir()
@@ -396,14 +396,14 @@ func TestInstallRemoteAuthorizationIndependentOfComponents(t *testing.T) {
 			}
 			runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
 			prompt := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode))
-			if !strings.Contains(prompt, "<!-- gentle-ai:remote-authorization -->") {
-				t.Fatal("install omitted remote authorization without SDD/default persona")
+			if !strings.Contains(prompt, "explicit user authorization for the destination") || strings.Contains(prompt, "<!-- gentle-ai:remote-authorization -->") {
+				t.Fatal("install omitted the remote authorization line of the minimal block without SDD/default persona")
 			}
 		})
 	}
 }
 
-func TestInstallDeliversRoutingGuidanceWithoutSDDComponent(t *testing.T) {
+func TestInstallDeliversMinimalGuidanceWithoutSDDComponent(t *testing.T) {
 	home := t.TempDir()
 
 	rt := newTestInstallRuntime(t, home, model.Selection{
@@ -414,15 +414,15 @@ func TestInstallDeliversRoutingGuidanceWithoutSDDComponent(t *testing.T) {
 	runInstallInjectionSteps(t, rt)
 
 	prompt := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode))
-	if !strings.Contains(prompt, routingOpenMarker) || !strings.Contains(prompt, routingCloseMarker) {
-		t.Fatalf("install without the SDD component left the agent unrouted:\n%s", prompt)
+	if !strings.Contains(prompt, orchestratorOpenMarker) || strings.Contains(prompt, routingOpenMarker) {
+		t.Fatalf("install without the SDD component left the agent without the minimal guidance:\n%s", prompt)
 	}
-	if !strings.Contains(prompt, "Implementation Routing") {
-		t.Fatalf("routing section is present but carries no routing guidance:\n%s", prompt)
+	if !strings.Contains(prompt, "`odd-workflow` skill") {
+		t.Fatalf("orchestrator section is present but carries no skill pointer:\n%s", prompt)
 	}
 }
 
-func TestInstallRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
+func TestInstallMinimalGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		selection model.Selection
@@ -434,8 +434,8 @@ func TestInstallRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 			home := t.TempDir()
 			runInstallInjectionSteps(t, newTestInstallRuntime(t, home, tc.selection))
 			prompt := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode))
-			if !strings.Contains(prompt, routingOpenMarker) || !strings.Contains(prompt, routingCloseMarker) || !strings.Contains(prompt, "Implementation Routing") {
-				t.Fatalf("routing guidance missing from %s:\n%s", tc.name, prompt)
+			if !strings.Contains(prompt, orchestratorOpenMarker) || !strings.Contains(prompt, "`odd-workflow` skill") || strings.Contains(prompt, routingOpenMarker) {
+				t.Fatalf("minimal guidance missing from %s:\n%s", tc.name, prompt)
 			}
 			if strings.Contains(prompt, "<!-- gentle-ai:sdd-orchestrator -->") {
 				t.Fatalf("retired SDD orchestration appeared in %s:\n%s", tc.name, prompt)
@@ -470,8 +470,8 @@ func TestInstallStripsLegacyTriggerRulesSection(t *testing.T) {
 	if !strings.Contains(prompt, "# My own notes") {
 		t.Fatalf("stripping the legacy section destroyed unmanaged user content:\n%s", prompt)
 	}
-	if !strings.Contains(prompt, routingOpenMarker) {
-		t.Fatalf("routing guidance missing after the legacy strip:\n%s", prompt)
+	if !strings.Contains(prompt, orchestratorOpenMarker) {
+		t.Fatalf("minimal guidance missing after the legacy strip:\n%s", prompt)
 	}
 }
 
@@ -623,5 +623,5 @@ func assertNoDuplicatePaths(t *testing.T, label string, paths []string) {
 // backupTargets is the monolithic install snapshot plan these tests assert:
 // installBackupTargets without the Claude module opt-in.
 func backupTargets(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, resolved planner.ResolvedPlan) ([]string, error) {
-	return installBackupTargets(homeDir, workspaceDir, scope, selection, resolved, false)
+	return installBackupTargets(homeDir, workspaceDir, scope, selection, resolved)
 }

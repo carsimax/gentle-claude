@@ -3,55 +3,9 @@ package assets
 import (
 	"io/fs"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 )
-
-// TestODDOnlyEmbeddedInventory guards every shipped runtime, not just one
-// install layout. Mixed orchestrators are retained and rewritten separately.
-func TestODDOnlyEmbeddedInventory(t *testing.T) {
-	var forbidden []string
-	orchestrators := map[string]bool{}
-	err := fs.WalkDir(FS, ".", func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		parts := strings.Split(path, "/")
-		name := entry.Name()
-		for _, part := range parts {
-			if strings.HasPrefix(part, "sdd-") || strings.HasPrefix(part, "gentle-sdd-") || part == "sdd" || part == "openspec-convention.md" {
-				// Existing orchestrators are mixed ODD/RDD assets; their
-				// SDD content must be rewritten, not removed wholesale.
-				if name != "sdd-orchestrator.md" {
-					forbidden = append(forbidden, path)
-				}
-				break
-			}
-		}
-		if name == "orchestrator.md" || name == "sdd-orchestrator.md" {
-			orchestrators[parts[0]] = true
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(orchestrators) == 0 {
-		t.Fatal("embedded inventory has no retained orchestrator assets")
-	}
-	for _, runtime := range []string{"claude", "generic"} {
-		if !orchestrators[runtime] {
-			t.Errorf("%s lost its ODD/RDD orchestrator asset", runtime)
-		}
-	}
-	if len(forbidden) != 0 {
-		t.Errorf("embedded inventory still ships SDD-only assets: %s", strings.Join(forbidden, ", "))
-	}
-}
 
 // TestSharedReferencesDoNotAdvertiseSDD checks the content installed under
 // skills/_shared, not only the skill names in the embedded inventory.
@@ -104,63 +58,6 @@ func TestSharedReferenceNegativeControls(t *testing.T) {
 	}
 }
 
-func TestClaudeODDOnlyOrchestrator(t *testing.T) {
-	content := MustRead("claude/orchestrator.md")
-	for _, required := range []string{
-		"{{GENTLE_AI_ODD_SECTION:Organic Driven Development Is The Default Workflow (MANDATORY)}}",
-		"{{GENTLE_AI_ODD_SECTION:Language Domain Contract}}",
-		"{{GENTLE_AI_ODD_SECTION:Delegated Verification Gate (MANDATORY)}}",
-		"Lossless Blocking Prompts", "Gentle AI Provider Defect Handoff",
-		"Native Checking Contract", "Review Execution Contract", "#### Delegation Triggers", // S9 C4 renamed the heading
-		"installed `gentle-ai-explore` agent", "installed `gentle-ai-worker` agent",
-		"installed `gentle-ai-verify` agent", "Claude ODD worker assignments",
-		"pass that table's `model` and `effort`", "including when to omit `effort`",
-	} {
-		if !strings.Contains(content, required) {
-			t.Errorf("Claude orchestrator missing %q", required)
-		}
-	}
-	for _, forbidden := range []string{
-		"{{GENTLE_AI_SDD_SECTION:", "SDD Workflow", "SDD Edit-Authority", "sdd-apply",
-		"sdd-verify", "sdd-orchestrator-workflow.md", "optional SDD", "Optional SDD rule",
-		"sdd-model-assignments", "SDD phase", "OpenSpec", "{{GENTLE_AI_RESEARCH_LIFECYCLE}}",
-		"2.1.292", // The routing table owns the effort compatibility rule.
-		"not installed named agents",
-	} {
-		if strings.Contains(content, forbidden) {
-			t.Errorf("Claude orchestrator retains %q", forbidden)
-		}
-	}
-}
-
-func TestPrimaryODDOnlyOrchestrator(t *testing.T) {
-	for _, runtime := range []string{"generic"} {
-		t.Run(runtime, func(t *testing.T) {
-			content := MustRead(runtime + "/orchestrator.md")
-			for _, required := range []string{
-				"{{GENTLE_AI_ODD_SECTION:Organic Driven Development Is The Default Workflow (MANDATORY)}}",
-				"{{GENTLE_AI_ODD_SECTION:Delegated Verification Gate (MANDATORY)}}",
-				"Lossless Blocking Prompts", "Gentle AI Provider Defect Handoff",
-				"#### Delegation Triggers", "Native Checking Contract", "Review Execution Contract", // S9 C4 renamed the heading
-			} {
-				if !strings.Contains(content, required) {
-					t.Errorf("missing %q", required)
-				}
-			}
-			for _, forbidden := range []string{
-				"{{GENTLE_AI_SDD_SECTION:", "{{GENTLE_AI_RESEARCH_LIFECYCLE}}",
-				"SDD Workflow", "SDD Edit-Authority", "SDD Session Preflight", "sdd-apply",
-				"sdd-verify", "sdd-init", "sdd-model-assignments", "optional SDD",
-				"Optional SDD rule", "SDD phase", "OpenSpec", "openspec", "{{CODEX_PHASE_EFFORTS}}",
-			} {
-				if strings.Contains(content, forbidden) {
-					t.Errorf("retains %q", forbidden)
-				}
-			}
-		})
-	}
-}
-
 // retiredWorkRunCeremonyTokens enumerates the managed-WorkRun control-plane
 // vocabulary that organic routing retires. Prompt assets are the one place this
 // ceremony can outlive its Go source, because nothing compiles them — so every
@@ -181,65 +78,6 @@ var retiredWorkRunCeremonyTokens = []string{
 	"GENTLE_AI_PRODUCTIVE_RUNTIME",
 	"{{GENTLE_AI_RUNTIME_AGENT_ID}}",
 	"--contract gentle-ai.work-",
-}
-
-func TestODDOrchestratorsCarryNoRetiredWorkRunCeremony(t *testing.T) {
-	paths := allODDOrchestratorAssetPaths(t)
-
-	for _, path := range paths {
-		// Fold case so a re-cased reintroduction ("workrun", "WORK-START")
-		// cannot slip past the guard.
-		content := strings.ToLower(MustRead(path))
-		for _, token := range retiredWorkRunCeremonyTokens {
-			t.Run(path+"#"+token, func(t *testing.T) {
-				if strings.Contains(content, strings.ToLower(token)) {
-					t.Fatalf("%s retains retired WorkRun ceremony token %q", path, token)
-				}
-			})
-		}
-	}
-}
-
-// pain-point-iteration S9 C4: delegation triggers hold only when their
-// condition truly holds (none by default, inline when in doubt), and a writer
-// unit is one independent behavior with its code, tests, and docs and several
-// minutes of work, never a test/doc/code split or a dependent delivery.
-func TestOrchestratorsDelegateOnlyWhenATriggerTrulyHolds(t *testing.T) {
-	for _, path := range allODDOrchestratorAssetPaths(t) {
-		content := MustRead(path)
-		for _, required := range []string{
-			"#### Delegation Triggers",
-			"Each trigger holds only when its condition truly holds, and only then is it mandatory; no trigger holds by default, and when in doubt work inline.",
-			"parallel units launched together in one turn (two or more independent units of behavior with disjoint edit surfaces, each needing several minutes of work: several files or roughly 100+ changed lines, because a subagent spends one to two minutes reading before it writes) or the context backstop",
-			"A unit is one independent piece of behavior with its code, tests, and docs together: never split one behavior into test, docs, and code writers, and a delivery that depends on another is not independent; several small independent changes run inline, one after another.",
-		} {
-			if !strings.Contains(content, required) {
-				t.Errorf("%s missing delegation-trigger clause %q", path, required)
-			}
-		}
-		for _, retired := range []string{"Mandatory Delegation Trigger", "each clearly heavier than starting a subagent"} {
-			if strings.Contains(content, retired) {
-				t.Errorf("%s keeps retired %q", path, retired)
-			}
-		}
-	}
-	shared := MustRead("skills/_shared/odd-orchestrator-sections.md")
-	for _, required := range []string{
-		"only when a Delegation Trigger's condition truly holds and names a reason",
-		// The trigger-holds rule (only when its condition truly holds, then
-		// mandatory, none by default, inline when in doubt) is pinned once per
-		// asset under #### Delegation Triggers above; the shared section keeps
-		// only the clause no asset restates.
-		"Delegation follows named reasons, never size or complexity alone.",
-		"A writer reason is parallel units launched together in one turn (independent units of behavior, each with its code, tests, and docs and several minutes of work) or the context backstop",
-	} {
-		if !strings.Contains(shared, required) {
-			t.Errorf("shared orchestrator sections missing %q", required)
-		}
-	}
-	if strings.Contains(shared, "Mandatory Delegation Trigger") {
-		t.Error("shared orchestrator sections keep the retired Mandatory Delegation Trigger framing")
-	}
 }
 
 // gentle-ai#6067 (Gentle Shell parity): parallel writer units launch together
@@ -274,137 +112,6 @@ func TestShippedAssetsLaunchParallelUnitsInOneTurn(t *testing.T) {
 	}
 }
 
-func TestOrchestratorsProjectOrganicRouting(t *testing.T) {
-	paths := allODDOrchestratorAssetPaths(t)
-
-	for _, path := range paths {
-		content := MustRead(path)
-		for _, required := range []string{
-			// pain-point-iteration S9 C4 renamed the heading: triggers hold only
-			// when their condition truly holds, so they are no longer "Mandatory".
-			"#### Delegation Triggers",
-			"Evidence budget rule", "one parallel batch",
-			"Mapping rule", "one read-only explorer",
-			"Write rule", "delegate a writer only for a named reason",
-			"parallel writers follow the **Parallel writers** rule under `## Implementation Routing`",
-			"Context rule", "reading that prepares a write", "broad research",
-			"delegated direct",
-		} {
-			if !strings.Contains(strings.ToLower(content), strings.ToLower(required)) {
-				t.Fatalf("%s missing organic routing/native authority contract %q", path, required)
-			}
-		}
-		for _, retired := range []string{
-			"#### Review Lens Selection", "run exactly ONE lens", "run the full 4R set",
-			"review/start(target)", "gentle-ai.review-integration/v1 --next-transition",
-		} {
-			if strings.Contains(content, retired) {
-				t.Fatalf("%s retained prompt-owned review ceremony %q", path, retired)
-			}
-		}
-		// gentle-shell#1731: writers are delegated for a reason, and parallel
-		// writers follow one rule instead of a single-writer ban.
-		for _, retired := range []string{
-			"a large task delegates one writer per task", "one writer per task",
-			"Use a single writer thread", "Preserve one writer thread",
-			"Keep one writer and", "Keep one writer.", "Keep one writer;",
-		} {
-			if strings.Contains(content, retired) {
-				t.Fatalf("%s retained size-based or single-writer routing %q", path, retired)
-			}
-		}
-
-		delegationHeading := "### Delegation Rules"
-		start := strings.Index(content, delegationHeading)
-		end := strings.Index(content, "#### Delegation Triggers")
-		if start < 0 || end <= start {
-			t.Fatalf("%s missing bounded general delegation section", path)
-		}
-		delegation := content[start:end]
-		for _, required := range []string{"delegated direct", "does this inflate"} {
-			if !strings.Contains(strings.ToLower(delegation), strings.ToLower(required)) {
-				t.Fatalf("%s general delegation section missing route-neutral clause %q", path, required)
-			}
-		}
-		for _, forbidden := range []string{
-			"4+ files) | — | ✅ `sdd-explore`",
-			"4+ files) | — | ✅ run as sdd-explore",
-			"multiple files, new logic) | — | ✅ run as sdd-apply",
-			"tests, builds, installs | — | ✅ `sdd-verify`",
-			"Phase boundaries are not optional",
-		} {
-			if strings.Contains(delegation, forbidden) {
-				t.Fatalf("%s general delegation section routes ordinary work through SDD %q", path, forbidden)
-			}
-		}
-	}
-}
-
-func TestAllShippedOrchestratorsKeepDeliveryUnmanaged(t *testing.T) {
-	const ordinaryDelivery = "Commit, push, PR, direct-main, emergency, and release gates are informational and unmanaged; ordinary repository policy decides delivery and they never reopen review for unchanged content."
-	const receiptValidation = "Commit, push, PR, direct-main, emergency, and release gates validate the same exact owner-issued receipt/authorization"
-
-	for _, path := range allSDDOrchestratorAssetPaths(t) {
-		content := MustRead(path)
-		if !strings.Contains(content, ordinaryDelivery) {
-			t.Fatalf("%s does not leave delivery to ordinary repository policy", path)
-		}
-		if strings.Contains(content, receiptValidation) {
-			t.Fatalf("%s retains receipt-gated delivery guidance", path)
-		}
-	}
-}
-
-func TestOrchestratorsRejectDelegationBypassLanguage(t *testing.T) {
-	contents := make(map[string]string)
-	for _, path := range allODDOrchestratorAssetPaths(t) {
-		contents[path] = MustRead(path)
-	}
-	for path, content := range contents {
-		for _, forbidden := range []string{
-			"MUST delegate, complete the required fresh review/audit",
-			"why delegation would be unsafe or wasteful",
-			"delegate one writer or continue inline only if",
-			"pause and delegate instead of silently continuing monolithically",
-			"delegate a writer, or require a fresh review",
-		} {
-			if strings.Contains(content, forbidden) {
-				t.Fatalf("%s contains delegation bypass wording %q", path, forbidden)
-			}
-		}
-
-		contentWords := normalizedWords(content)
-		for _, forbidden := range []string{
-			"delegate a writer or require a fresh review",
-		} {
-			if strings.Contains(contentWords, normalizedWords(forbidden)) {
-				t.Fatalf("%s contains equivalent delegation bypass wording %q", path, forbidden)
-			}
-		}
-	}
-}
-
-// allODDOrchestratorAssetPaths discovers the shipped top-level runtime prompts.
-// Requiring the known runtime roots prevents an accidentally empty glob or a
-// dropped agent from silently narrowing the negative guards.
-func allODDOrchestratorAssetPaths(t *testing.T) []string {
-	t.Helper()
-	paths, err := fs.Glob(FS, "*/orchestrator.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, runtime := range []string{"claude", "generic"} {
-		path := runtime + "/orchestrator.md"
-		if !slices.Contains(paths, path) {
-			t.Errorf("missing retained ODD orchestrator %s", path)
-		}
-	}
-	if len(paths) == 0 {
-		t.Fatal("no retained ODD orchestrator assets found")
-	}
-	return paths
-}
-
 func normalizedWords(s string) string {
 	var b strings.Builder
 	lastWasSpace := true
@@ -427,8 +134,7 @@ func normalizedWords(s string) string {
 // TestAllEmbeddedAssetsAreReadable checks every shipped asset through the
 // public reader and pins the ODD routing and review payloads that must survive.
 func TestAllEmbeddedAssetsAreReadable(t *testing.T) {
-	for _, path := range append(allODDOrchestratorAssetPaths(t),
-		"skills/_shared/odd-orchestrator-sections.md",
+	for _, path := range append([]string(nil),
 		"skills/_shared/review-ledger-contract.md",
 		"claude/agents/review-risk.md",
 		"skills/go-testing/SKILL.md",
@@ -476,7 +182,7 @@ func TestClaudeEmbeddedAssetLayout(t *testing.T) {
 		seen[entry.Name()] = true
 	}
 
-	for _, name := range []string{"agents", "persona-gentleman.md", "orchestrator.md"} {
+	for _, name := range []string{"agents", "persona-gentleman.md", "minimal-guidance.md"} {
 		if !seen[name] {
 			t.Fatalf("claude embedded assets missing %q", name)
 		}
@@ -656,14 +362,6 @@ func TestGentlemanLanguageInstructionsDoNotBiasEnglishSessions(t *testing.T) {
 				if !strings.Contains(content, required) {
 					t.Fatalf("%s missing output-style guardrail %q", path, required)
 				}
-			}
-		})
-	}
-
-	for _, path := range allODDOrchestratorAssetPaths(t) {
-		t.Run(path, func(t *testing.T) {
-			if strings.Contains(MustRead(path), "haceme un SDD para X") {
-				t.Fatalf("%s still contains a Spanish example that biases English sessions", path)
 			}
 		})
 	}
@@ -899,8 +597,8 @@ func TestEmbeddedAssetCount(t *testing.T) {
 
 	// Only retained skills with embedded files count; deleted SDD directories
 	// contain no embedded assets.
-	if skillDirs != 15 {
-		t.Fatalf("expected 15 retained skill directories, got %d", skillDirs)
+	if skillDirs != 17 {
+		t.Fatalf("expected 17 retained skill directories, got %d", skillDirs)
 	}
 
 	// Verify each skill directory has a SKILL.md.
@@ -909,7 +607,7 @@ func TestEmbeddedAssetCount(t *testing.T) {
 			continue
 		}
 		if entry.Name() == "_shared" {
-			for _, sharedFile := range []string{"README.md", "persistence-contract.md", "engram-convention.md", "odd-orchestrator-sections.md", "review-ledger-contract.md", "research-lifecycle.md", "skill-resolver.md"} {
+			for _, sharedFile := range []string{"README.md", "persistence-contract.md", "engram-convention.md", "review-ledger-contract.md", "research-lifecycle.md", "skill-resolver.md"} {
 				sharedPath := "skills/_shared/" + sharedFile
 				if _, err := Read(sharedPath); err != nil {
 					t.Fatalf("shared directory missing %q: %v", sharedFile, err)
@@ -920,64 +618,6 @@ func TestEmbeddedAssetCount(t *testing.T) {
 		skillPath := "skills/" + entry.Name() + "/SKILL.md"
 		if _, err := Read(skillPath); err != nil {
 			t.Fatalf("skill directory %q missing SKILL.md: %v", entry.Name(), err)
-		}
-	}
-}
-
-func TestODDOrchestratorsDoNotRequireRetiredRuntimeAttempts(t *testing.T) {
-	for _, path := range allODDOrchestratorAssetPaths(t) {
-		content := MustRead(path)
-		for _, retired := range []string{"sdd-attempt acquire", "sdd-attempt settle", "Native Runtime Attempt Authority"} {
-			if strings.Contains(content, retired) {
-				t.Errorf("%s retains %q", path, retired)
-			}
-		}
-	}
-}
-
-func TestODDOrchestratorsProjectNativeCheckingWithoutPromptOwnedLenses(t *testing.T) {
-	for _, path := range allODDOrchestratorAssetPaths(t) {
-		content := MustRead(path)
-		section := markdownSection(content, "#### Native Checking Contract")
-		if section == "" {
-			t.Fatalf("%s missing Native Checking Contract", path)
-		}
-		for _, required := range []string{
-			"Native RAR owns verification applicability",
-			"bounded zero/one/four-lens plan",
-			"never select lenses or author PASS",
-			"passive ordinary document or image",
-			"structural readback",
-			"trivial passive documentation-only edit",
-			"structural readback is the complete proportional check",
-			"do not open a separate semantic-verification or heavy review ceremony",
-			"applicable verifier is unavailable",
-			"preserve the typed unavailable result",
-			"never invent PASS, retry indefinitely, or escalate into extra ceremony",
-			"A failed check is diagnosed, fixed and rerun within its limits. An applicable quick check runs once.",
-			"Long or very-long work gets one cost/side-effect forecast",
-			// harness-continuity S3: continuity and missing proof are stated
-			// once, in the ODD Close; checking points at it and never keeps a
-			// generic decision license.
-			"Continuity and missing proof follow the ODD Close (step 7).",
-			"Functional proof and adversarial review both project as **Checking**",
-			"at most one scoped correction",
-			"never reopen review for unchanged content",
-		} {
-			if !strings.Contains(section, required) {
-				t.Fatalf("%s native checking contract missing %q", path, required)
-			}
-		}
-		if strings.Contains(section, "**Needs your decision**") {
-			t.Fatalf("%s native checking contract keeps the retired generic decision license", path)
-		}
-		for _, retired := range []string{
-			"Review Lens Selection", "review-risk", "review-readability",
-			"review-reliability", "review-resilience", "loop-until-dry",
-		} {
-			if strings.Contains(content, retired) {
-				t.Fatalf("%s retained prompt-owned review mechanism %q", path, retired)
-			}
 		}
 	}
 }
@@ -995,17 +635,6 @@ func markdownSection(content, heading string) string {
 		}
 	}
 	return section[:end]
-}
-
-func TestODDOrchestratorAssetsScopedToParent(t *testing.T) {
-	for _, assetPath := range allODDOrchestratorAssetPaths(t) {
-		t.Run(assetPath, func(t *testing.T) {
-			content := MustRead(assetPath)
-			if !strings.Contains(content, "Bind this to") || !strings.Contains(content, "Do NOT apply it to") {
-				t.Fatalf("%s must scope its orchestrator instructions away from workers", assetPath)
-			}
-		})
-	}
 }
 
 // #1731 parity: the shared persistence contract
@@ -1051,19 +680,5 @@ func TestDelegationSkillsDelegateForReasonAndForwardTestDiscipline(t *testing.T)
 				}
 			}
 		})
-	}
-}
-
-func TestClaudeOrchestratorRelaysConsentV4Choices(t *testing.T) {
-	content := MustRead("claude/orchestrator.md")
-	for _, required := range []string{
-		"`gentle-ai.review-integration.consent/v4`",
-		"`granted-session`",
-		"all three choices",
-		"`AskUserQuestion`",
-	} {
-		if !strings.Contains(content, required) {
-			t.Errorf("Claude orchestrator missing consent/v4 relay text %q", required)
-		}
 	}
 }

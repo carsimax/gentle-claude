@@ -1,8 +1,6 @@
 package assets
 
 import (
-	"io/fs"
-	"path"
 	"strings"
 	"testing"
 )
@@ -14,38 +12,6 @@ const plannedPathCarveOut = "A path the artifact explicitly marks as planned (to
 
 func rejectsPlannedPaths(content string) bool {
 	return strings.Contains(content, "FAILS the gate.") && !strings.Contains(content, plannedPathCarveOut)
-}
-
-func TestEveryODDOrchestratorDoesNotRejectPlannedPaths(t *testing.T) {
-	seen := map[string]bool{}
-	err := fs.WalkDir(FS, ".", func(assetPath string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if entry.IsDir() || path.Base(assetPath) != "orchestrator.md" {
-			return nil
-		}
-		seen[path.Dir(assetPath)] = true
-		content := MustRead(assetPath)
-		if !strings.Contains(content, "GENTLE_AI_ODD_SECTION:") {
-			t.Errorf("%s no longer carries the ODD contract", assetPath)
-		}
-		if rejectsPlannedPaths(content) {
-			t.Errorf("%s rejects unresolved paths without the planned-path carve-out", assetPath)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk ODD orchestrators: %v", err)
-	}
-	for _, runtime := range []string{"claude", "generic"} {
-		if !seen[runtime] {
-			t.Errorf("missing ODD orchestrator for %s", runtime)
-		}
-	}
-	if len(seen) != 2 {
-		t.Errorf("ODD orchestrator inventory changed: got %d runtimes, want 2", len(seen))
-	}
 }
 
 func TestPlannedPathGateDistinguishesUnqualifiedRejection(t *testing.T) {

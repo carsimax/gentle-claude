@@ -66,22 +66,6 @@
     },
     {
       "context": "ACI",
-      "invariant": "the orchestrator prompt carries organic routing under systemic order and no remote work vocabulary",
-      "path": "internal/assets/claude/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
-      "invariant": "the orchestrator prompt carries organic routing under systemic order and no remote work vocabulary",
-      "path": "internal/assets/generic/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
       "invariant": "the embedded key skills/_shared/review-ledger-contract.md is unchanged so existing installs still resolve it",
       "path": "internal/assets/skills/_shared/review-ledger-contract.md",
       "proof": [
@@ -199,22 +183,6 @@
       "path": "internal/components/agentguidance/inject_test.go",
       "proof": [
         "internal/components/agentguidance/inject_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
-      "invariant": "routing guidance renders semantically equal across adapters and omits retired control-plane vocabulary",
-      "path": "internal/components/agentguidance/routing.go",
-      "proof": [
-        "internal/components/agentguidance/routing_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
-      "invariant": "an unregistered agent is rejected rather than rendered with guessed guidance",
-      "path": "internal/components/agentguidance/routing_test.go",
-      "proof": [
-        "internal/components/agentguidance/routing_test.go"
       ]
     },
     {

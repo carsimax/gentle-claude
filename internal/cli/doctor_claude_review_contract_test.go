@@ -65,60 +65,84 @@ func claudeContractPath(t *testing.T, home string) string {
 	return path
 }
 
-func writeClaudeMD(t *testing.T, home, content string) {
+func claudeRDDReviewSkillPath(t *testing.T, home string) string {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(home, ".claude", "CLAUDE.md"), []byte(content), 0o644); err != nil {
+	return filepath.Join(adapter.SkillsDir(home), "rdd-review", "SKILL.md")
+}
+
+func writeFileMkdir(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
 
+// The review lifecycle lives in the rdd-review skill and the shared review
+// execution contract it loads; CLAUDE.md no longer carries a pointer, so the
+// check inspects those two installed files and never reads CLAUDE.md.
 func TestDoctorClaudeReviewContract(t *testing.T) {
-	const pointer = "Before review, read `_shared/review-execution-contract.md` from the skills directory.\n"
 	const claude = `["claude-code"]`
-	withPointer := func(home string) { writeClaudeMD(t, home, pointer) }
-	writeContract := func(content string) func(home string) {
+	withSkill := func(home string) {
+		writeFileMkdir(t, claudeRDDReviewSkillPath(t, home), "---\nname: rdd-review\n---\n")
+	}
+	withContract := func(content string) func(home string) {
 		return func(home string) {
-			withPointer(home)
-			path := claudeContractPath(t, home)
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-				t.Fatal(err)
-			}
+			withSkill(home)
+			writeFileMkdir(t, claudeContractPath(t, home), content)
 		}
 	}
 
-	t.Run("skipped without pointer", func(t *testing.T) {
-		_, line := runDoctorForClaudeContract(t, claude, func(home string) { writeClaudeMD(t, home, "# no review pointer\n") })
-		if !strings.Contains(line, "[ok]") || !strings.Contains(line, "skipped") {
-			t.Errorf("want ok+skipped, got %q", line)
+	t.Run("warn when nothing is installed", func(t *testing.T) {
+		home, line := runDoctorForClaudeContract(t, claude, nil)
+		if !strings.Contains(line, "[!!]") || !strings.Contains(line, claudeRDDReviewSkillPath(t, home)) || !strings.Contains(line, "sync") {
+			t.Errorf("want warn naming the rdd-review skill path and sync, got %q", line)
 		}
 	})
-	t.Run("skipped without CLAUDE.md", func(t *testing.T) {
-		_, line := runDoctorForClaudeContract(t, claude, nil)
-		if !strings.Contains(line, "[ok]") || !strings.Contains(line, "skipped") {
-			t.Errorf("want ok+skipped, got %q", line)
+	t.Run("warn when the skill is missing and the contract is present", func(t *testing.T) {
+		want, err := reviewassets.ReviewExecutionContractFor(model.AgentClaudeCode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		home, line := runDoctorForClaudeContract(t, claude, func(home string) { writeFileMkdir(t, claudeContractPath(t, home), want) })
+		if !strings.Contains(line, "[!!]") || !strings.Contains(line, "rdd-review") || !strings.Contains(line, claudeRDDReviewSkillPath(t, home)) || !strings.Contains(line, "sync") {
+			t.Errorf("want warn naming the rdd-review skill and sync, got %q", line)
 		}
 	})
-	t.Run("warn on missing file", func(t *testing.T) {
-		home, line := runDoctorForClaudeContract(t, claude, withPointer)
+	t.Run("a CLAUDE.md without the pointer no longer skips the check", func(t *testing.T) {
+		_, line := runDoctorForClaudeContract(t, claude, func(home string) {
+			if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(home, ".claude", "CLAUDE.md"), []byte("# minimal\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if strings.Contains(line, "skipped") || !strings.Contains(line, "[!!]") {
+			t.Errorf("want a warn, not a skip, got %q", line)
+		}
+	})
+	t.Run("warn on missing contract file", func(t *testing.T) {
+		home, line := runDoctorForClaudeContract(t, claude, withSkill)
 		if !strings.Contains(line, "[!!]") || !strings.Contains(line, claudeContractPath(t, home)) || !strings.Contains(line, "sync") {
 			t.Errorf("want warn naming path and sync, got %q", line)
 		}
 	})
 	t.Run("warn on stale file", func(t *testing.T) {
-		_, line := runDoctorForClaudeContract(t, claude, writeContract("old contract"))
+		_, line := runDoctorForClaudeContract(t, claude, withContract("old contract"))
 		if !strings.Contains(line, "[!!]") || !strings.Contains(line, "out of date") || !strings.Contains(line, "sync") {
 			t.Errorf("want out-of-date warn, got %q", line)
 		}
 	})
 	t.Run("warn on directory", func(t *testing.T) {
 		home, line := runDoctorForClaudeContract(t, claude, func(home string) {
-			withPointer(home)
+			withSkill(home)
 			if err := os.MkdirAll(claudeContractPath(t, home), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -127,18 +151,18 @@ func TestDoctorClaudeReviewContract(t *testing.T) {
 			t.Errorf("want warn naming path and sync, got %q", line)
 		}
 	})
-	t.Run("pass when current", func(t *testing.T) {
+	t.Run("pass when the skill and the current contract are installed", func(t *testing.T) {
 		want, err := reviewassets.ReviewExecutionContractFor(model.AgentClaudeCode)
 		if err != nil {
 			t.Fatal(err)
 		}
-		home, line := runDoctorForClaudeContract(t, claude, writeContract(want))
+		home, line := runDoctorForClaudeContract(t, claude, withContract(want))
 		if !strings.Contains(line, "[ok]") || !strings.Contains(line, claudeContractPath(t, home)) {
 			t.Errorf("want ok naming path, got %q", line)
 		}
 	})
 	t.Run("not registered without claude-code", func(t *testing.T) {
-		_, line := runDoctorForClaudeContract(t, `["codex"]`, withPointer)
+		_, line := runDoctorForClaudeContract(t, `["codex"]`, nil)
 		if line != "" {
 			t.Errorf("check must not be registered, got %q", line)
 		}

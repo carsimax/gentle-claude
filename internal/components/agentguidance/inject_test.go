@@ -7,96 +7,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/carsimax/gentle-claude/v5/internal/agents"
 	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
-
-func TestClaudeODDRoutingRendersRoleModelTable(t *testing.T) {
-	home := t.TempDir()
-	options := RoutingOptions{}
-	if _, err := InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
-		t.Fatal(err)
-	}
-	body := readFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
-	for _, want := range []string{
-		"### Claude ODD worker assignments", "native Agent `model` and `effort`", "ODD, not RDD",
-		"Omit `effort` for `default`", "when Agent lacks it", "Claude Code 2.1.292+",
-		"General delegation fills only unassigned roles.",
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("Claude routing missing %q", want)
-		}
-	}
-	for _, unwanted := range []string{"reasoning_effort", "Codex ODD worker assignments", "an unassigned `odd-verify`"} {
-		if strings.Contains(body, unwanted) {
-			t.Errorf("Claude routing unexpectedly contains %q", unwanted)
-		}
-	}
-}
 
 func TestRemoteAuthorizationSectionPreservesUserText(t *testing.T) {
 	const personal = "Personal instructions: do not deploy.\n"
 	first := InjectRemoteAuthorization(personal)
 	if !strings.HasPrefix(first, personal) || InjectRemoteAuthorization(first) != first {
 		t.Fatal("section projection lost user text or was not idempotent")
-	}
-	routing, err := RenderRouting(model.AgentClaudeCode)
-	if err != nil || strings.Contains(routing, "remote-authorization") {
-		t.Fatal("routing-only renderer gained the remote boundary")
-	}
-}
-
-func TestRemoteAuthorizationPrimaryCarriers(t *testing.T) {
-	covered := 0
-	for _, agent := range claudeAgents() {
-		covered++
-		t.Run(string(agent.ID), func(t *testing.T) {
-			home := t.TempDir()
-			first, err := InjectRoutingWithOptions(home, agent.ID, RoutingOptions{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			prompt := deliveredGuidance(t, first.Files[0])
-			for _, required := range []string{
-				"<!-- gentle-ai:remote-authorization -->",
-				"destination", "operation", "credential/session",
-				"SSH agents", "ControlMaster", "not a sandbox",
-			} {
-				if !strings.Contains(prompt, required) {
-					t.Errorf("primary carrier missing %q", required)
-				}
-			}
-			second, err := InjectRoutingWithOptions(home, agent.ID, RoutingOptions{})
-			if err != nil || second.Changed {
-				t.Fatalf("repeat injection = %+v, %v", second, err)
-			}
-		})
-	}
-	if covered != 1 {
-		t.Fatalf("covered %d clients, want 1", covered)
-	}
-}
-
-func TestInjectRoutingDeliversOnlyODDWorkflow(t *testing.T) {
-	t.Parallel()
-	for _, agent := range claudeAgents() {
-		t.Run(string(agent.ID), func(t *testing.T) {
-			t.Parallel()
-			result, err := InjectRoutingWithOptions(t.TempDir(), agent.ID, RoutingOptions{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			block := managedRoutingBlock(deliveredGuidance(t, result.Files[0]))
-			if !strings.Contains(block, "### ODD protocol") {
-				t.Fatal("installed routing has no ODD protocol")
-			}
-			if strings.Contains(strings.ToLower(block), "sdd") {
-				t.Fatalf("agent %q received an SDD route in installed routing", agent.ID)
-			}
-		})
 	}
 }
 
@@ -129,25 +49,18 @@ func TestInjectRoutingInstallsGuidanceForEverySupportedAgent(t *testing.T) {
 			}
 
 			path := result.Files[0]
-			// Read the scope the agent actually loads, not merely the bytes on
-			// disk: adapters whose guidance lives inside a settings document
-			// carry the block as an encoded string, never as raw markdown.
 			written := deliveredGuidance(t, path)
-			rendered, err := RenderRouting(agent.ID)
+			rendered, err := RenderOrchestrator(agent.ID)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderOrchestrator(%q) error = %v", agent.ID, err)
 			}
 			if !strings.Contains(written, rendered) {
 				t.Fatalf("InjectRouting(%q) did not write the rendered guidance:\n%s", agent.ID, written)
 			}
-			if !strings.Contains(written, "<!-- gentle-ai:"+RoutingSectionID+" -->") {
-				t.Fatalf("InjectRouting(%q) did not open the managed section:\n%s", agent.ID, written)
-			}
-			if !strings.Contains(written, "<!-- /gentle-ai:"+RoutingSectionID+" -->") {
-				t.Fatalf("InjectRouting(%q) did not close the managed section:\n%s", agent.ID, written)
-			}
-			if !strings.Contains(written, "First establish whether the requested outcome explicitly authorizes a change.") {
-				t.Fatalf("InjectRouting(%q) did not deliver the outcome-authorization guard:\n%s", agent.ID, written)
+			for _, marker := range []string{"<!-- gentle-ai:" + OrchestratorSectionID + " -->", "<!-- /gentle-ai:" + OrchestratorSectionID + " -->"} {
+				if !strings.Contains(written, marker) {
+					t.Fatalf("InjectRouting(%q) is missing the managed marker %q:\n%s", agent.ID, marker, written)
+				}
 			}
 		})
 	}
@@ -411,148 +324,11 @@ func TestInjectRoutingIsIdempotentForEverySupportedAgent(t *testing.T) {
 	}
 }
 
-// Only the three policy evidence sizes are exempt; other token vocabulary
-// remains forbidden. Rune-aware boundaries reject word continuations, including
-// Unicode numbers/marks, and numeric prefixes such as 1.2k or -2k. This shared
-// test helper changes neither rendered guidance nor runtime behavior.
-func routingBlockWithoutEvidenceSizes(block string) string {
-	isContinuation := func(r rune) bool {
-		return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) ||
-			(unicode.IsSymbol(r) && r != '`') || unicode.Is(unicode.Pc, r) || unicode.Is(unicode.Pd, r) || unicode.Is(unicode.Cf, r) || r == utf8.RuneError
-	}
-	for _, phrase := range []string{"10k tokens", "2k tokens", "150k parent-context tokens"} {
-		for offset := 0; offset < len(block); {
-			next := strings.Index(block[offset:], phrase)
-			if next < 0 {
-				break
-			}
-			start := offset + next
-			end := start + len(phrase)
-			left, right := true, true
-			if start > 0 {
-				r, _ := utf8.DecodeLastRuneInString(block[:start])
-				left = !isContinuation(r) && r != '.' && r != ',' && r != '+'
-			}
-			if end < len(block) {
-				r, _ := utf8.DecodeRuneInString(block[end:])
-				right = !isContinuation(r)
-			}
-			if left && right {
-				block = block[:start] + "evidence size" + block[end:]
-				offset = start + len("evidence size")
-			} else {
-				offset = end
-			}
-		}
-	}
-	return block
-}
-
-func TestInjectedRoutingTokenGuardSelectiveExceptions(t *testing.T) {
-	for _, test := range []struct {
-		name      string
-		block     string
-		forbidden bool
-	}{
-		{"inline budget", "approximately 10k tokens of evidence", false},
-		{"handoff budget", "at most approximately 2k tokens with path:line evidence", false},
-		{"context budget", "approximately 150k parent-context tokens, advisory", false},
-		{"combined budgets", "10k tokens; 2k tokens; 150k parent-context tokens", false},
-		{"repeated budget", "10k tokens and 10k tokens", false},
-		{"punctuated budgets", "(10k tokens), `2k tokens`; [150k parent-context tokens].", false},
-		{"authorization vocabulary", "authorization token", true},
-		{"budget does not hide other vocabulary", "10k tokens and access token", true},
-		{"unapproved evidence size", "20k tokens", true},
-		{"prefixed size", "110k tokens", true},
-		{"decimal prefix", "1.2k tokens", true},
-		{"decimal prefix inline", "1.10k tokens", true},
-		{"decimal prefix context", "1.150k parent-context tokens", true},
-		{"fraction without integer", ".2k tokens", true},
-		{"negative size", "-2k tokens", true},
-		{"positive sign", "+2k tokens", true},
-		{"Unicode minus", "−2k tokens", true},
-		{"comma prefix", "1,2k tokens", true},
-		{"Unicode letter prefix", "é2k tokens", true},
-		{"Unicode letter suffix", "10k tokensé", true},
-		{"Unicode number prefix", "٢2k tokens", true},
-		{"Unicode number suffix", "10k tokens٢", true},
-		{"Unicode combining prefix", "\u03012k tokens", true},
-		{"Unicode combining suffix", "10k tokens\u0301", true},
-		{"Unicode format continuation", "10k tokens\u200d", true},
-		{"embedded word", "budget2k tokens", true},
-		{"hyphenated continuation", "10k tokens-extra", true},
-		{"singular token", "10k token", true},
-		{"suffixed word", "10k tokens_extra", true},
-		{"other retired vocabulary", "10k tokens and work-start", true},
-	} {
-		for _, guard := range []struct {
-			name  string
-			check func(string, string) string
-		}{
-			{"injection", func(block, _ string) string { return routingBlockWithoutEvidenceSizes(block) }},
-			{"routing", routingVocabularyForGuard},
-		} {
-			t.Run(guard.name+"/"+test.name, func(t *testing.T) {
-				forbidden := false
-				for _, word := range retiredRemoteControlPlaneVocabulary {
-					checked := strings.ToLower(guard.check(test.block, word))
-					forbidden = forbidden || strings.Contains(checked, strings.ToLower(word))
-				}
-				if forbidden != test.forbidden {
-					t.Errorf("guard rejects %q = %t, want %t", test.block, forbidden, test.forbidden)
-				}
-			})
-		}
-	}
-}
-
-func TestInjectRoutingDeliversNoRetiredControlPlaneVocabulary(t *testing.T) {
-	t.Parallel()
-
-	for _, agent := range claudeAgents() {
-		t.Run(string(agent.ID), func(t *testing.T) {
-			t.Parallel()
-
-			targetDir := t.TempDir()
-
-			result, err := InjectRoutingWithOptions(targetDir, agent.ID, RoutingOptions{})
-			if err != nil {
-				t.Fatalf("InjectRouting(%q) error = %v", agent.ID, err)
-			}
-
-			block := managedRoutingBlock(deliveredGuidance(t, result.Files[0]))
-			if strings.TrimSpace(block) == "" {
-				t.Fatalf("InjectRouting(%q) delivered no managed routing block", agent.ID)
-			}
-			lowered := strings.ToLower(routingBlockWithoutEvidenceSizes(block))
-			for _, forbidden := range retiredRemoteControlPlaneVocabulary {
-				if strings.Contains(lowered, strings.ToLower(forbidden)) {
-					t.Fatalf("InjectRouting(%q) delivered retired vocabulary %q:\n%s", agent.ID, forbidden, block)
-				}
-			}
-		})
-	}
-}
-
 // deliveredGuidance returns the guidance text an agent actually loads from the
 // written file.
 func deliveredGuidance(t *testing.T, path string) string {
 	t.Helper()
 	return readFile(t, path)
-}
-
-// managedRoutingBlock returns only the content Gentle AI owns, so assertions
-// about the block never accidentally inspect surrounding user content.
-func managedRoutingBlock(content string) string {
-	open := "<!-- gentle-ai:" + RoutingSectionID + " -->"
-	closing := "<!-- /gentle-ai:" + RoutingSectionID + " -->"
-
-	start := strings.Index(content, open)
-	end := strings.Index(content, closing)
-	if start < 0 || end <= start {
-		return ""
-	}
-	return content[start+len(open) : end]
 }
 
 func writeJSON(t *testing.T, path string, value map[string]any) {

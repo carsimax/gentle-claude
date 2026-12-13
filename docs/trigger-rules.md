@@ -200,11 +200,14 @@ in-flight work is never one keystroke away.
 
 ## Installation and refresh
 
-`gentle-claude install` and `gentle-claude sync` project the same canonical rules into
-the Claude Code adapter:
+`gentle-claude install` and `gentle-claude sync` deliver the guidance in two parts:
 
-- Claude Code receives the managed `agent-routing` marker in its
-  adapter-owned system-prompt file.
+- Claude Code receives one minimal `orchestrator` block (safety rules, a few
+  work-approach rules and two pointers) in its adapter-owned system-prompt file.
+  Sync retires the earlier `agent-routing` and `remote-authorization` blocks.
+- The full ODD protocol, delegation triggers and the review lifecycle are the
+  on-demand `odd-workflow` and `rdd-review` skills, installed with the default
+  skills.
 
 ```bash
 gentle-claude install   # full install
@@ -215,10 +218,13 @@ Refresh is idempotent: the managed projection is replaced without duplication.
 
 ## Source of truth
 
-The rendered projection comes from
-[`internal/components/agentguidance/routing.go`](../internal/components/agentguidance/routing.go),
+The minimal block comes from
+[`internal/assets/claude/minimal-guidance.md`](../internal/assets/claude/minimal-guidance.md),
 and its adapter delivery is owned by
 [`internal/components/agentguidance/inject.go`](../internal/components/agentguidance/inject.go).
+The protocol text lives in the skills under
+[`internal/assets/skills/odd-workflow/`](../internal/assets/skills/odd-workflow/)
+and [`internal/assets/skills/rdd-review/`](../internal/assets/skills/rdd-review/).
 Canonical route facts come from
 [`internal/agents/capabilitymanifest/manifest.go`](../internal/agents/capabilitymanifest/manifest.go).
 Review mode is implemented in

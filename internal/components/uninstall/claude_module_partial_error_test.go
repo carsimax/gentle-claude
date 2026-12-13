@@ -9,7 +9,7 @@ import (
 	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
 )
 
-// #5256 U2c: a failed pilot retirement only claims partial changes when its
+// A failed pilot retirement only claims partial changes when its
 // rollback did not complete. This drives the report from a retirement Result;
 // it does not reproduce the failed restore that would produce it.
 

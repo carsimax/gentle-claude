@@ -534,8 +534,6 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 	// managed assets are in place before guidance is merged.
 	for _, agent := range r.agentIDs {
 		apply = append(apply, agentRoutingGuidanceStep{
-			claudeModels: r.selection.ClaudeModelAssignments,
-			claudePhases: r.selection.ClaudePhaseAssignments,
 			promptOnly:   r.scope == ScopeWorkspace && agent == model.AgentClaudeCode,
 			id:           "sync:agent-guidance:" + string(agent),
 			agent:        agent,

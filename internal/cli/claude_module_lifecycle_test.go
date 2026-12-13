@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"maps"
@@ -8,26 +9,40 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
+	"github.com/carsimax/gentle-claude/v5/internal/managedownership"
 	"github.com/carsimax/gentle-claude/v5/internal/model"
 	"github.com/carsimax/gentle-claude/v5/internal/planner"
 )
 
-// #5256 U2b-1: install and sync continue an installed user-global Claude
-// module pilot instead of folding it back into the monolithic orchestrator.
-// They never create one; only the global Claude scope looks for its ledger.
+// Install and sync retire an installed user-global Claude module pilot (the
+// retired --claude-orchestrator-modules install option) behind the minimal
+// block. They never create one; only the global Claude scope looks for its ledger.
 
-// seedClaudeModulePilot installs the pilot the way a pilot-enabled global
-// install leaves it and returns the nine paths it plans: core, modules, ledger.
+// seedClaudeModulePilot lays down what a pilot-enabled global install left: a
+// core that reads three modules, the modules and their ledger. It returns the
+// nine paths the pilot plans: core, every known module name, ledger.
 func seedClaudeModulePilot(t *testing.T, home string) []string {
 	t.Helper()
 
-	options := agentguidance.RoutingOptions{ClaudeGlobalModules: true, ReviewContract: routingReviewContract}
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
-		t.Fatalf("seed Claude module pilot: %v", err)
+	configDir := filepath.Join(home, ".claude")
+	moduleDir := filepath.Join(configDir, "gentle-ai", "orchestrator")
+	mustWriteFile(t, filepath.Join(configDir, "CLAUDE.md"), []byte("# My rules\n\n<!-- gentle-ai:orchestrator -->\ncore that reads "+moduleDir+"\n<!-- /gentle-ai:orchestrator -->\n"))
+	files := map[string]string{}
+	for _, name := range []string{"delegation", "verification", "writer"} {
+		file := "orchestrator-" + name + ".md"
+		content := []byte("module " + name + "\n")
+		mustWriteFile(t, filepath.Join(moduleDir, file), content)
+		files[file] = managedownership.Hash(content)
 	}
+	ledger, err := json.Marshal(map[string]any{"version": managedownership.Version, "files": files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustWriteFile(t, filepath.Join(moduleDir, ".gentle-ai-orchestrator-module-ownership.json"), append(ledger, '\n'))
 	paths, err := agentguidance.ClaudeGlobalModulePaths(home)
 	if err != nil || len(paths) != 9 {
 		t.Fatalf("ClaudeGlobalModulePaths() = %v, %v; want the nine pilot paths", paths, err)
@@ -157,7 +172,7 @@ func TestClaudeInstalledModulePilotLeavesOtherRoutingUnchanged(t *testing.T) {
 					t.Fatalf("routing step changed pre-existing %q: %q -> %q", rel, entry, homeAfter[rel])
 				}
 			}
-			// The step continues a pilot but never creates one.
+			// The step retires a pilot but never creates one.
 			moduleDir := filepath.Join(".claude", "gentle-ai", "orchestrator")
 			if _, created := homeAfter[moduleDir]; created && !tc.pilot {
 				t.Fatalf("routing step created module directory %q under home", moduleDir)
@@ -169,51 +184,54 @@ func TestClaudeInstalledModulePilotLeavesOtherRoutingUnchanged(t *testing.T) {
 	}
 }
 
-func TestClaudeInstalledModulePilotSurvivesGlobalRoutingStep(t *testing.T) {
+func TestClaudeInstalledModulePilotIsRetiredByGlobalRoutingStep(t *testing.T) {
 	home := t.TempDir()
-	seedClaudeModulePilot(t, home)
-	pilot := snapshotTree(t, filepath.Join(home, ".claude", "gentle-ai"))
-	core := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode))
+	paths := seedClaudeModulePilot(t, home)
+	corePath := systemPromptFileFor(t, home, model.AgentClaudeCode)
 
-	for _, run := range []string{"reinjection", "identical second run"} {
-		var changed []string
-		if err := claudeRoutingStep(home, "", ScopeGlobal, &changed).Run(); err != nil {
-			t.Fatalf("%s: Run() error = %v", run, err)
+	var changed []string
+	if err := claudeRoutingStep(home, "", ScopeGlobal, &changed).Run(); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	core := readTextFile(t, corePath)
+	minimal, err := agentguidance.RenderOrchestrator(model.AgentClaudeCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(core, strings.TrimSpace(minimal)) || strings.Contains(core, "orchestrator-") || !strings.HasPrefix(core, "# My rules\n") {
+		t.Fatalf("core is not the user text and the minimal block:\n%s", core)
+	}
+	for _, path := range paths[1:] {
+		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("pilot file %s survived the sync: %v", path, err)
 		}
-		if got := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode)); got != core {
-			t.Fatalf("%s rewrote the pilot core CLAUDE.md:\n%s", run, got)
-		}
-		if got := snapshotTree(t, filepath.Join(home, ".claude", "gentle-ai")); !maps.Equal(got, pilot) {
-			t.Fatalf("%s changed the pilot modules or ledger", run)
-		}
-		if run == "identical second run" && len(changed) != 0 {
-			t.Fatalf("identical second run reported changes: %v", changed)
-		}
+	}
+	if !slices.Contains(changed, corePath) {
+		t.Fatalf("changed files %v do not report the core", changed)
+	}
+
+	before := snapshotTree(t, home)
+	changed = nil
+	if err := claudeRoutingStep(home, "", ScopeGlobal, &changed).Run(); err != nil {
+		t.Fatalf("second Run() error = %v", err)
+	}
+	if len(changed) != 0 || !maps.Equal(snapshotTree(t, home), before) {
+		t.Fatalf("second run changed the tree or reported %v", changed)
 	}
 }
 
-func TestClaudeInstalledModulePilotFailsClosedBeforeAnyWrite(t *testing.T) {
-	t.Run("modified referenced module", func(t *testing.T) {
+func TestClaudeInstalledModulePilotRetirementFailsClosedBeforeAnyWrite(t *testing.T) {
+	t.Run("a module the user edited is kept", func(t *testing.T) {
 		home := t.TempDir()
 		paths := seedClaudeModulePilot(t, home)
-		var module string
-		for _, path := range paths[1 : len(paths)-1] {
-			if _, err := os.Stat(path); err == nil {
-				module = path
-				break
-			}
-		}
-		if module == "" {
-			t.Fatal("seeded pilot wrote no module; the test proves nothing")
-		}
-		mustWriteFile(t, module, []byte(readTextFile(t, module)+"user edit\n"))
-		before := snapshotTree(t, home)
+		module := filepath.Join(filepath.Dir(paths[len(paths)-1]), "orchestrator-writer.md")
+		mustWriteFile(t, module, []byte("user edit\n"))
 
-		if err := claudeRoutingStep(home, "", ScopeGlobal, nil).Run(); err == nil {
-			t.Fatal("Run() over a modified pilot module error = nil, want fail closed")
+		if err := claudeRoutingStep(home, "", ScopeGlobal, nil).Run(); err != nil {
+			t.Fatalf("Run() error = %v", err)
 		}
-		if changed := changedPilotFile(t, home, paths, before, snapshotTree(t, home)); changed != "" {
-			t.Fatalf("failed routing step changed pilot file %q", changed)
+		if got := readTextFile(t, module); got != "user edit\n" {
+			t.Fatalf("edited module = %q, want it kept", got)
 		}
 	})
 

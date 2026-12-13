@@ -46,14 +46,6 @@
     },
     {
       "contributor": "@Alan-TheGentleman",
-      "path": "internal/assets/claude/orchestrator.md"
-    },
-    {
-      "contributor": "@Alan-TheGentleman",
-      "path": "internal/assets/generic/orchestrator.md"
-    },
-    {
-      "contributor": "@Alan-TheGentleman",
       "path": "internal/assets/skills/_shared/review-ledger-contract.md"
     },
     {
@@ -207,14 +199,6 @@
     {
       "contributor": "@Alan-TheGentleman",
       "path": "internal/components/agentguidance/inject_test.go"
-    },
-    {
-      "contributor": "@Alan-TheGentleman",
-      "path": "internal/components/agentguidance/routing.go"
-    },
-    {
-      "contributor": "@Alan-TheGentleman",
-      "path": "internal/components/agentguidance/routing_test.go"
     },
     {
       "contributor": "@Alan-TheGentleman",

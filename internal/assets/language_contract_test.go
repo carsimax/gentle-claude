@@ -1,10 +1,8 @@
 package assets
 
 import (
-	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"testing"
 )
@@ -61,82 +59,6 @@ func TestManagedDirectReplyAssetsEnforceEnglishNoCodeSwitching(t *testing.T) {
 			for _, required := range directReplyEnglishNoCodeSwitchRequired {
 				if !strings.Contains(content, required) {
 					t.Fatalf("%s (combined=%q) missing direct-reply English no-code-switch contract %q", tc.path, tc.combineWith, required)
-				}
-			}
-		})
-	}
-}
-
-func TestODDOrchestratorAssetsEnforceLanguageContract(t *testing.T) {
-	assetPaths := allSDDOrchestratorAssetPaths(t)
-	if len(assetPaths) != 2 {
-		t.Fatalf("ODD orchestrator asset count = %d, want 2", len(assetPaths))
-	}
-
-	for _, path := range assetPaths {
-		t.Run(path, func(t *testing.T) {
-			content := oddLanguageContractContent(t, path)
-			for _, required := range oddOrchestratorLanguageContractRequired {
-				if !strings.Contains(content, required) {
-					t.Fatalf("%s missing language contract wording %q", path, required)
-				}
-			}
-			for _, fallback := range oddLanguageSpecificFallbacks {
-				if strings.Contains(content, fallback) {
-					t.Fatalf("%s contains language-specific fallback wording %q", path, fallback)
-				}
-			}
-			for _, leak := range oddKnownLanguageLeaks {
-				if strings.Contains(content, leak) {
-					t.Fatalf("%s contains persona-agnostic language leak %q", path, leak)
-				}
-			}
-		})
-	}
-}
-
-// The templated prompts use the shared ODD language section. Verify the
-// binding before examining effective wording.
-func oddLanguageContractContent(t *testing.T, path string) string {
-	t.Helper()
-	content := MustRead(path)
-	const placeholder = "{{GENTLE_AI_ODD_SECTION:Language Domain Contract}}"
-	if strings.Count(content, placeholder) != 1 {
-		t.Fatalf("%s must reference the shared ODD language contract exactly once", path)
-	}
-	shared := MustRead("skills/_shared/odd-orchestrator-sections.md")
-	const start = "<!-- odd-orchestrator-section:Language Domain Contract:start -->"
-	const end = "<!-- odd-orchestrator-section:Language Domain Contract:end -->"
-	from := strings.Index(shared, start)
-	to := strings.Index(shared, end)
-	if from < 0 || to <= from {
-		t.Fatal("shared ODD language section is missing")
-	}
-	section := shared[from+len(start) : to]
-	if !strings.Contains(section, "When delegating, forward this contract to the executor") {
-		t.Fatal("shared ODD language section must forward the contract to delegated reviewers and writers")
-	}
-	return strings.Replace(content, placeholder, section, 1)
-}
-
-func TestSupportedAgentODDLanguageMatrix(t *testing.T) {
-	tests := []struct {
-		agent string
-		path  string
-	}{
-		{agent: "claude-code", path: "claude/orchestrator.md"},
-		{agent: "vscode-copilot", path: "generic/orchestrator.md"},
-		{agent: "openclaw", path: "generic/orchestrator.md"},
-		{agent: "pi", path: "generic/orchestrator.md"},
-		{agent: "trae-ide", path: "generic/orchestrator.md"},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.agent, func(t *testing.T) {
-			content := oddLanguageContractContent(t, tc.path)
-			for _, required := range oddOrchestratorLanguageContractRequired {
-				if !strings.Contains(content, required) {
-					t.Fatalf("agent %s asset %s missing language contract wording %q", tc.agent, tc.path, required)
 				}
 			}
 		})
@@ -281,27 +203,6 @@ func TestNeutralOutputStyleAssetsProvideMeaningfulContract(t *testing.T) {
 			}
 		})
 	}
-}
-
-func allSDDOrchestratorAssetPaths(t *testing.T) []string {
-	t.Helper()
-	var paths []string
-	if err := fs.WalkDir(FS, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		if strings.HasSuffix(path, "/orchestrator.md") {
-			paths = append(paths, path)
-		}
-		return nil
-	}); err != nil {
-		t.Fatalf("WalkDir embedded assets: %v", err)
-	}
-	sort.Strings(paths)
-	return paths
 }
 
 func allReviewLifecycleAssetPaths(t *testing.T) []string {

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/carsimax/gentle-claude/v5/internal/agents"
-	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
 	"github.com/carsimax/gentle-claude/v5/internal/components/engram"
 	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
 	"github.com/carsimax/gentle-claude/v5/internal/doctor"
@@ -123,12 +122,10 @@ func RunDoctor(ctx context.Context, w io.Writer) error {
 	return nil
 }
 
-// claudeReviewContractPointer is the reference the Claude Code orchestrator
-// carries to the review execution contract file.
-const claudeReviewContractPointer = agentguidance.ClaudeReviewContractFile
-
-// checkClaudeReviewContract warns when the Claude Code orchestrator points at
-// the on-demand review execution contract but the file is missing or stale.
+// checkClaudeReviewContract warns when the on-demand review lifecycle is not
+// installed: the rdd-review skill and the shared review execution contract it
+// loads must both be present, and the contract must be current. CLAUDE.md
+// carries no review pointer, so the check never reads it.
 func checkClaudeReviewContract(homeDir string) CheckResult {
 	const id = doctor.CheckClaudeReviewContract
 	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
@@ -139,15 +136,23 @@ func checkClaudeReviewContract(homeDir string) CheckResult {
 	if path == "" {
 		return CheckResult{Name: id, Status: CheckStatusPass, Detail: "skipped: Claude Code keeps no review contract file"}
 	}
-	prompt, err := os.ReadFile(adapter.SystemPromptFile(homeDir))
+	// A dangling config symlink is reported (read-only) by state:json; running
+	// sync would not repair it, so this check stays out of the way.
+	configDir := adapter.GlobalConfigDir(homeDir)
+	if _, lstatErr := os.Lstat(configDir); lstatErr == nil {
+		if _, statErr := os.Stat(configDir); errors.Is(statErr, os.ErrNotExist) {
+			return CheckResult{Name: id, Status: CheckStatusPass, Detail: fmt.Sprintf("skipped: Claude Code config directory %s is a dangling symlink", configDir)}
+		}
+	}
+	skillPath := filepath.Join(adapter.SkillsDir(homeDir), "rdd-review", "SKILL.md")
+	skillInfo, err := os.Lstat(skillPath)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return CheckResult{Name: id, Status: CheckStatusPass, Detail: "skipped: CLAUDE.md does not reference the review execution contract"}
+		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("the rdd-review skill is missing at %s — %s", skillPath, doctorAssetSyncRemediation())}
 	case err != nil:
-		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("could not read CLAUDE.md: %v", err)}
-	}
-	if !strings.Contains(string(prompt), claudeReviewContractPointer) {
-		return CheckResult{Name: id, Status: CheckStatusPass, Detail: "skipped: CLAUDE.md does not reference the review execution contract"}
+		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("could not inspect the rdd-review skill at %s: %v", skillPath, err)}
+	case !skillInfo.Mode().IsRegular():
+		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("the rdd-review skill at %s is not a regular file — %s", skillPath, doctorAssetSyncRemediation())}
 	}
 	info, err := os.Lstat(path)
 	switch {

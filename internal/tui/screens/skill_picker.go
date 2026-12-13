@@ -28,6 +28,8 @@ var additionalSkillLabels = map[model.SkillID]string{
 	model.SkillRDDDefectWorkflow:   "RDD Defect Workflow",
 	model.SkillSystemicIssueTriage: "Systemic Issue Triage",
 	model.SkillGentleAIBench:       "Gentle AI Bench",
+	model.SkillODDWorkflow:         "ODD Workflow",
+	model.SkillRDDReview:           "RDD Review",
 }
 
 // SkillPickerOptions returns the action buttons shown after the skill checkboxes.

@@ -335,7 +335,7 @@ func reviewStopHookReasonText(targetIdentity, root, runtimeAgent, startCommand s
 	statusCommand := fmt.Sprintf("gentle-claude review status --cwd %s --contract %s --agent %s --next-transition", root, ReviewIntegrationContractV2, runtimeAgent)
 	return strings.Join([]string{
 		"Receipt-driven development is enabled for this repository, and it holds an unreviewed candidate (target_identity " + targetIdentity + ").",
-		"By the review contract entry rule, you must run the selectorless STATUS preflight below and route only from its returned next_transition before reporting completion; never infer a command from prose or a stale reply.",
+		"By the rdd-review skill's entry rule (use the `rdd-review` skill), you must run the selectorless STATUS preflight below and route only from its returned next_transition before reporting completion; never infer a command from prose or a stale reply.",
 		"Run: " + statusCommand,
 		"STATUS returned this exact provider-issued START (carrying --consent=relay); run it unchanged: " + startCommand,
 		"If that START returns a consent envelope, relay it to the human losslessly and never answer it on the human's behalf.",

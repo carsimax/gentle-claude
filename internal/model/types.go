@@ -74,6 +74,8 @@ const (
 	SkillRDDDefectWorkflow   SkillID = "rdd-defect-workflow"
 	SkillSystemicIssueTriage SkillID = "systemic-issue-triage"
 	SkillGentleAIBench       SkillID = "gentle-ai-bench"
+	SkillODDWorkflow         SkillID = "odd-workflow"
+	SkillRDDReview           SkillID = "rdd-review"
 )
 
 type PersonaID string

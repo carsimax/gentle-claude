@@ -560,7 +560,7 @@ func isPathWithinDir(dir, path string) bool {
 }
 
 // retireClaudeGlobalModules returns a complete Claude removal from the module
-// pilot to the monolithic orchestrator, and does nothing without a module
+// pilot to the minimal orchestrator block, and does nothing without a module
 // ledger. Each known path is reported as it is on disk afterwards: removed or
 // changed when retirement touched it, and kept for manual review otherwise.
 // Nothing else in the module directory is enumerated.
@@ -569,7 +569,7 @@ func (s *Service) retireClaudeGlobalModules(result *Result) error {
 	if err != nil || paths == nil {
 		return err
 	}
-	retired, err := agentguidance.RetireClaudeGlobalModules(s.homeDir, reviewassets.ReviewExecutionContractFor)
+	retired, err := agentguidance.RetireClaudeGlobalModules(s.homeDir)
 	return reportClaudeModuleRetirement(result, paths, retired, err)
 }
 

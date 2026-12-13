@@ -130,7 +130,7 @@ func TestOrchestratorModeHelpMarksFlagDeprecated(t *testing.T) {
 	}
 }
 
-func TestInstallAndSyncWithoutOrchestratorModeStayOrganic(t *testing.T) {
+func TestInstallAndSyncWithoutOrchestratorModeWriteNoModeText(t *testing.T) {
 	home := stubClaudeModeHome(t)
 	notice := captureOrchestratorModeNotice(t)
 
@@ -152,13 +152,10 @@ func TestSyncRewritesLegacyFullDelegationSectionAndLegacyState(t *testing.T) {
 	claudeModeInstall(t)
 	organic := claudeMD(t, home)
 
-	// A pre-removal install: the managed routing section ends with the old
-	// full delegation text and state.json carries the saved mode.
+	// A pre-removal install: a managed routing section ends with the old full
+	// delegation text and state.json carries the saved mode.
 	path := filepath.Join(home, ".claude", "CLAUDE.md")
-	legacy := strings.Replace(organic, "<!-- /gentle-ai:agent-routing -->", "\n\n"+fullDelegationHeading+"\n\nYou are a COORDINATOR in full delegation mode: you never implement.\n<!-- /gentle-ai:agent-routing -->", 1)
-	if legacy == organic {
-		t.Fatal("fixture marker not found in CLAUDE.md")
-	}
+	legacy := organic + "\n<!-- gentle-ai:agent-routing -->\nrouting text\n\n" + fullDelegationHeading + "\n\nYou are a COORDINATOR in full delegation mode: you never implement.\n<!-- /gentle-ai:agent-routing -->\n"
 	if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -175,10 +172,10 @@ func TestSyncRewritesLegacyFullDelegationSectionAndLegacyState(t *testing.T) {
 		t.Fatal("sync must drop the stale full delegation section")
 	}
 	if got != organic {
-		t.Fatal("sync must restore the organic render byte for byte")
+		t.Fatal("sync must restore the minimal render byte for byte")
 	}
-	if strings.Count(got, "<!-- gentle-ai:agent-routing -->") != 1 {
-		t.Fatal("routing section must not be duplicated")
+	if strings.Contains(got, "<!-- gentle-ai:agent-routing -->") {
+		t.Fatal("the retired routing section must be removed")
 	}
 	if strings.Contains(stateText(t, home), "claude_orchestrator_mode") {
 		t.Fatalf("the next state write must drop the legacy key:\n%s", stateText(t, home))
@@ -195,12 +192,7 @@ func TestLegacyFullDelegationMigrationPreservesUserContentAndIsIdempotent(t *tes
 		middle = "USER-LINE-MIDDLE keep me"
 		bottom = "USER-LINE-BOTTOM keep me"
 	)
-	closing := "<!-- /gentle-ai:agent-routing -->"
-	legacy := strings.Replace(organic, closing, "\n\n"+fullDelegationHeading+"\n\nYou are a COORDINATOR in full delegation mode: you never implement.\n"+closing+"\n\n"+middle+"\n", 1)
-	if legacy == organic {
-		t.Fatal("fixture marker not found in CLAUDE.md")
-	}
-	legacy = top + "\n\n" + legacy + "\n" + bottom + "\n"
+	legacy := top + "\n\n" + organic + "\n<!-- gentle-ai:agent-routing -->\n\n" + fullDelegationHeading + "\n\nYou are a COORDINATOR in full delegation mode: you never implement.\n<!-- /gentle-ai:agent-routing -->\n\n" + middle + "\n\n" + bottom + "\n"
 	path := filepath.Join(home, ".claude", "CLAUDE.md")
 	if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
 		t.Fatal(err)
@@ -216,8 +208,8 @@ func TestLegacyFullDelegationMigrationPreservesUserContentAndIsIdempotent(t *tes
 	if strings.Contains(first, "COORDINATOR in full delegation") {
 		t.Fatal("legacy full delegation text must be dropped")
 	}
-	if n := strings.Count(first, "<!-- gentle-ai:agent-routing -->"); n != 1 {
-		t.Fatalf("agent-routing marker count = %d, want 1", n)
+	if n := strings.Count(first, "<!-- gentle-ai:agent-routing -->"); n != 0 {
+		t.Fatalf("agent-routing marker count = %d, want 0", n)
 	}
 
 	claudeModeSync(t)

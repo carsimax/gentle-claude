@@ -110,29 +110,11 @@ func agentGuidanceRows() []Row {
 			Publication: unpublished(),
 		},
 		{
-			Path:        "internal/components/agentguidance/routing.go",
-			Disposition: DispositionKeep,
-			Context:     ContextACI,
-			Invariant:   "routing guidance renders semantically equal across adapters and omits retired control-plane vocabulary",
-			Proof:       []string{"internal/components/agentguidance/routing_test.go"},
-			Contributor: recoveryContributor,
-			Publication: unpublished(),
-		},
-		{
 			Path:        "internal/components/agentguidance/inject_test.go",
 			Disposition: DispositionKeep,
 			Context:     ContextACI,
 			Invariant:   "injection failure leaves no partially written agent configuration",
 			Proof:       []string{"internal/components/agentguidance/inject_test.go"},
-			Contributor: recoveryContributor,
-			Publication: unpublished(),
-		},
-		{
-			Path:        "internal/components/agentguidance/routing_test.go",
-			Disposition: DispositionKeep,
-			Context:     ContextACI,
-			Invariant:   "an unregistered agent is rejected rather than rendered with guessed guidance",
-			Proof:       []string{"internal/components/agentguidance/routing_test.go"},
 			Contributor: recoveryContributor,
 			Publication: unpublished(),
 		},
@@ -542,8 +524,8 @@ func retiredSDDRows() []Row {
 		},
 		// The trigger-rules injector is published, so it is removed in systemic
 		// order rather than early. Its retained obligation — that organic routing
-		// guidance reaches every configured agent — is carried by the ACI routing
-		// projection, which is proven today.
+		// guidance reaches every configured agent — is carried by the minimal
+		// orchestrator block, which is proven today.
 		{
 			Path:             "internal/components/sdd/triggerrules.go",
 			Disposition:      DispositionDelete,
@@ -551,8 +533,8 @@ func retiredSDDRows() []Row {
 			Invariant:        "organic routing guidance reaches every configured agent",
 			Contributor:      recoveryContributor,
 			Publication:      published(),
-			DestinationPath:  "internal/components/agentguidance/routing.go",
-			DestinationProof: []string{"internal/components/agentguidance/routing_test.go"},
+			DestinationPath:  "internal/components/agentguidance/orchestrator.go",
+			DestinationProof: []string{"internal/components/agentguidance/minimal_guidance_test.go"},
 		},
 		{
 			Path:             "internal/components/sdd/triggerrules_test.go",
@@ -561,8 +543,8 @@ func retiredSDDRows() []Row {
 			Invariant:        "the rendered routing guidance is asserted for every supported adapter",
 			Contributor:      recoveryContributor,
 			Publication:      published(),
-			DestinationPath:  "internal/components/agentguidance/routing_test.go",
-			DestinationProof: []string{"internal/components/agentguidance/routing_test.go"},
+			DestinationPath:  "internal/components/agentguidance/minimal_guidance_test.go",
+			DestinationProof: []string{"internal/components/agentguidance/minimal_guidance_test.go"},
 		},
 		{
 			Path:                "internal/sddstatus/runtime_ledger.go",
@@ -1112,21 +1094,5 @@ func regenerationRows() []Row {
 		},
 	}
 
-	// Every remaining adapter receives the renamed orchestrator prompt. These
-	// new path names were absent from the captured refs; the former SDD
-	// filenames were published, but their publication evidence cannot be
-	// assigned to a rename. The same test asserts all adapters.
-	adapters := []string{"claude", "generic"}
-	for _, adapter := range adapters {
-		rows = append(rows, Row{
-			Path:        "internal/assets/" + adapter + "/orchestrator.md",
-			Disposition: DispositionRegenerate,
-			Context:     ContextACI,
-			Invariant:   "the orchestrator prompt carries organic routing under systemic order and no remote work vocabulary",
-			Proof:       []string{"internal/assets/assets_test.go"},
-			Contributor: recoveryContributor,
-			Publication: unpublished(),
-		})
-	}
 	return rows
 }

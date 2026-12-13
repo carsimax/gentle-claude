@@ -29,11 +29,6 @@ const (
 	compatibilityRuntimeSlot = "<runtime>"
 )
 
-// internalSharedSources are embedded under skills/_shared as source material
-// for rendered prompts only. No installed text references them and v3.7.0
-// never installed them.
-var internalSharedSources = map[string]bool{"odd-orchestrator-sections.md": true}
-
 // SharedReferencePaths returns every skills/_shared file the skills
 // component writes into skillDir.
 func SharedReferencePaths(skillDir string) ([]string, error) {
@@ -58,9 +53,6 @@ func sharedReferences(skillDir string) ([]directoryAsset, error) {
 	}
 	references := make([]directoryAsset, 0, len(names))
 	for _, name := range names {
-		if internalSharedSources[name] {
-			continue
-		}
 		references = append(references, directoryAsset{
 			source:      assets.SharedSkillDir + "/" + name,
 			destination: filepath.Join(skillDir, sharedDirName, filepath.FromSlash(name)),

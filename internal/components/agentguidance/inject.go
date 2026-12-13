@@ -1,3 +1,7 @@
+// Package agentguidance owns the always-loaded working guidance projected into
+// Claude Code's system prompt: one minimal block of safety and work-approach
+// rules that points at the on-demand skills carrying ODD, delegation and the
+// review lifecycle. It also retires the blocks earlier installs wrote.
 package agentguidance
 
 import (
@@ -12,9 +16,9 @@ import (
 	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
-// RoutingSectionID is the managed marker section that owns routing guidance.
-// It is deliberately independent of the SDD sections so that installing or
-// removing optional SDD assets can never add or drop routing guidance.
+// RoutingSectionID is the marker section earlier installs used for the routing
+// guidance. The minimal harness no longer writes it: every sync removes it, and
+// uninstall still recognises it in old installs.
 const RoutingSectionID = "agent-routing"
 
 // ErrInvalidTarget rejects an unusable installation root before any write, so
@@ -29,51 +33,34 @@ type Result struct {
 	Files   []string
 }
 
-// RoutingOptions supplies a caller-resolved settings path for adapters whose
-// guidance is delivered through a managed orchestrator definition. The adapter
-// retains its normal targetDir-derived path when SettingsPath is empty.
-//
-// ReviewContract renders the native review execution contract embedded in the
-// orchestrator of a receipt-driven development runtime. It takes precedence
-// over the package-level fallback (SetReviewContractSource); installers must
-// always set it.
+// RoutingOptions tunes where InjectRoutingWithOptions and RoutingPathsWithOptions
+// look. The zero value is the ordinary install.
 type RoutingOptions struct {
-	ReviewContract         ReviewContractSource
-	ClaudeModelAssignments map[string]model.ClaudeModelAlias
-	ClaudePhaseAssignments map[string]model.ClaudePhaseAssignment
-	// ClaudeGlobalModules opts the user-global Claude install into a core
-	// CLAUDE.md plus on-demand modules under its config directory. Only a
-	// caller installing the global scope may set it; every other agent and
-	// the default keep the monolithic delivery.
+	// ClaudeGlobalModules makes RoutingPathsWithOptions also report the module
+	// files and ledger of the retired user-global module pilot, so a snapshot
+	// taken before a sync covers their retirement. It never changes what is
+	// written: the modules are retired by every injection that finds a ledger.
 	ClaudeGlobalModules bool
 }
 
-// InjectRoutingWithOptions installs the organic routing guidance for one
+// InjectRoutingWithOptions installs the always-loaded working guidance for one
 // supported agent under targetDir, which is the installation root the adapter
-// resolves its configuration paths from, using a caller-resolved settings path
-// when the adapter's effective configuration authority differs from its
-// ordinary targetDir-derived path.
+// resolves its configuration paths from.
 //
-// Delivery is strategy-aware: writing one markdown file for every adapter would
-// land the guidance in a scope the agent never loads, or inside a template its
-// own installer rewrites from an embedded asset on the next sync.
-//
-// Claude Code also receives its orchestrator instructions as a second
-// managed section placed ahead of routing (see RenderOrchestrator); a v3.7.0
-// sdd-orchestrator block is converted in place so exactly one remains.
+// Claude Code receives one managed orchestrator section (see
+// RenderOrchestrator). A v3.7.0 sdd-orchestrator block is converted in place,
+// the agent-routing block and the remote-authorization block nested in it are
+// removed, and the files of the retired user-global module pilot are retired in
+// the same transaction, so exactly one block remains.
 //
 // Only the marked sections are owned by Gentle AI: everything a user wrote
 // around them is preserved verbatim, and a second identical injection is a no-op.
 func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options RoutingOptions) (Result, error) {
 	// Render before resolving the delivery so an unsupported agent is rejected
 	// without having touched the filesystem.
-	rendered, err := RenderRouting(agent)
+	orchestrator, err := RenderOrchestrator(agent)
 	if err != nil {
 		return Result{}, err
-	}
-	if agent == model.AgentClaudeCode {
-		rendered += "\n\n### Claude ODD worker assignments\n\nUse the selected role’s values as native Agent `model` and `effort` for ODD, not RDD; the installed `gentle-ai-explore`, `gentle-ai-worker`, and `gentle-ai-verify` agents already carry them. Omit `effort` for `default` or when Agent lacks it (requires Claude Code 2.1.292+). General delegation fills only unassigned roles.\n\n" +
-			model.RenderClaudeODDAssignments(options.ClaudeModelAssignments, options.ClaudePhaseAssignments)
 	}
 
 	delivery, err := resolveRoutingDelivery(targetDir, agent, options)
@@ -81,37 +68,12 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 		return Result{}, err
 	}
 
-	// Keep the boundary in the unconditional guidance carrier, independent of
-	// persona and SDD selection. Nesting inside the owned routing section also
-	// preserves it when other component writers retain that section.
-	rendered = InjectRemoteAuthorization(rendered)
-
-	// The orchestrator travels with routing into the same always-loaded scope
-	// and the same write, so the two can never land in different files or be
-	// half-applied. With Claude global modules that scope receives the core,
-	// which keeps every critical policy, and the modules it points at.
-	var orchestrator string
-	var modules []orchestratorModule
-	if delivery.kind == deliveryOrchestratorModules {
-		// Pointers name the absolute directory of the planned module paths.
-		bundle, err := buildOrchestratorModules(agent, options.ReviewContract, filepath.Dir(delivery.paths[1]))
-		if err != nil {
-			return Result{}, err
-		}
-		orchestrator, modules = bundle.core, bundle.modules
-	} else {
-		orchestrator, err = RenderOrchestratorWithSource(agent, options.ReviewContract)
-		if err != nil {
-			return Result{}, err
-		}
-	}
 	merge := func(existing string) string {
-		existing = injectOrchestratorSection(existing, orchestrator)
-		return filemerge.InjectMarkdownSection(existing, RoutingSectionID, rendered)
+		return removeRetiredGuidanceSections(injectOrchestratorSection(existing, orchestrator))
 	}
 
-	if delivery.kind == deliveryOrchestratorModules {
-		return commitOrchestratorCoreAt(filepath.Dir(delivery.paths[0]), delivery.paths[0], merge, modules)
+	if delivery.moduleLedger {
+		return retireModulesWithCore(delivery.configDir, delivery.paths[0], merge)
 	}
 	return injectPromptSection(delivery, merge)
 }
@@ -135,26 +97,22 @@ func RoutingPathsWithOptions(targetDir string, agent model.AgentID, options Rout
 	return delivery.paths, nil
 }
 
-// routingDeliveryKind names the scopes Claude Code loads guidance from.
-type routingDeliveryKind int
-
-const (
-	deliveryPromptSection routingDeliveryKind = iota
-	// deliveryOrchestratorModules is a user-global core plus modules; its paths
-	// are the core, every known module name and the ledger.
-	deliveryOrchestratorModules
-)
-
 // routingDelivery is the single resolution of how and where guidance reaches
 // Claude Code. It is intentionally pure so the path reporter and the injector
 // can share it without the reporter gaining write side effects.
 type routingDelivery struct {
-	kind    routingDeliveryKind
 	adapter agents.Adapter
-	paths   []string
+	// paths[0] is the system prompt file; the retired module files follow when
+	// they are planned.
+	paths []string
+	// configDir is the absolute runtime config directory, set with moduleLedger.
+	configDir string
+	// moduleLedger reports that the retired module pilot left its ledger, so the
+	// injection retires the modules together with the core.
+	moduleLedger bool
 }
 
-// resolveRoutingDelivery selects the delivery strategy and its target paths.
+// resolveRoutingDelivery selects the target paths.
 //
 // It fails closed on anything that would make the guidance unreachable, because
 // an unreachable target is exactly the failure this component exists to
@@ -173,23 +131,30 @@ func resolveRoutingDelivery(targetDir string, agent model.AgentID, options Routi
 		return routingDelivery{}, fmt.Errorf("resolve routing guidance adapter for %q: %w", agent, err)
 	}
 
-	if options.ClaudeGlobalModules {
-		configDir := adapter.GlobalConfigDir(targetDir)
-		if !filepath.IsAbs(configDir) {
-			return routingDelivery{}, fmt.Errorf("%w: %s global modules need an absolute config dir, got %q", ErrInvalidTarget, agent, configDir)
-		}
-		corePath := adapter.SystemPromptFile(targetDir)
-		if !filepath.IsAbs(corePath) || filepath.Dir(corePath) != configDir {
-			return routingDelivery{}, fmt.Errorf("%w: %s global module core %q is outside config dir %q", ErrInvalidTarget, agent, corePath, configDir)
-		}
-		return routingDelivery{kind: deliveryOrchestratorModules, adapter: adapter, paths: orchestratorCorePathsFor(configDir, filepath.Base(corePath))}, nil
-	}
-
 	promptPath := adapter.SystemPromptFile(targetDir)
 	if strings.TrimSpace(promptPath) == "" {
 		return routingDelivery{}, fmt.Errorf("%w: adapter %q exposes no system prompt file", ErrInvalidTarget, agent)
 	}
-	return routingDelivery{kind: deliveryPromptSection, adapter: adapter, paths: []string{promptPath}}, nil
+	delivery := routingDelivery{adapter: adapter, paths: []string{promptPath}}
+
+	// The module pilot only ever lived in an absolute user-global config
+	// directory with the core beside it; anything else has no ledger to find.
+	configDir := adapter.GlobalConfigDir(targetDir)
+	if !filepath.IsAbs(configDir) || !filepath.IsAbs(promptPath) || filepath.Dir(promptPath) != configDir {
+		if options.ClaudeGlobalModules {
+			return routingDelivery{}, fmt.Errorf("%w: %s global modules need an absolute config dir with the core inside it, got %q and %q", ErrInvalidTarget, agent, configDir, promptPath)
+		}
+		return delivery, nil
+	}
+	_, _, present, err := globalModuleLedger(targetDir, agent)
+	if err != nil {
+		return routingDelivery{}, err
+	}
+	if present || options.ClaudeGlobalModules {
+		delivery.paths = orchestratorCorePathsFor(configDir, filepath.Base(promptPath))
+	}
+	delivery.configDir, delivery.moduleLedger = configDir, present
+	return delivery, nil
 }
 
 // guidanceMerge folds every managed guidance section into existing content.

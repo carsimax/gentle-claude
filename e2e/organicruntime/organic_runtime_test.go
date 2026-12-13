@@ -671,10 +671,19 @@ func runOrganicProviderCaptureFake(agent string) int {
 	return 0
 }
 
+// organicMinimalGuidanceFragments pins what the always-loaded CLAUDE.md keeps:
+// the minimal orchestrator block and its pointers to the on-demand skills.
+var organicMinimalGuidanceFragments = []string{
+	"<!-- gentle-ai:orchestrator -->",
+	"`odd-workflow` skill",
+	"`rdd-review` skill",
+}
+
 // organicRoutingGuidanceRequiredFragments pins the ODD routes, applicable
-// test-first policy, and independent review guidance every configured agent
-// must receive, shared with organic_runtime_real_agent_detection_test.go's
-// Claude Code case (see that file for why it is split).
+// test-first policy, and independent review guidance the on-demand
+// odd-workflow skill files carry, shared with
+// organic_runtime_real_agent_detection_test.go's Claude Code case (see that
+// file for why it is split).
 var organicRoutingGuidanceRequiredFragments = []string{
 	"Organic Driven Development",
 	"Direct inline",
@@ -686,8 +695,7 @@ var organicRoutingGuidanceRequiredFragments = []string{
 }
 
 // organicRoutingGuidanceRDDFragments pins the receipt-driven development
-// switch. Only RDD-capable runtimes (Claude Code) receive
-// it; every other runtime is ODD-only and must not.
+// switch text the on-demand rdd-review skill carries.
 var organicRoutingGuidanceRDDFragments = []string{
 	"gentle-claude review mode enable|disable|status",
 	"disabled/unmanaged",

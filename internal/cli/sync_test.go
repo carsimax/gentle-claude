@@ -2806,7 +2806,7 @@ func runSyncComponentSteps(t *testing.T, home string, selection model.Selection)
 	}
 }
 
-func TestSyncRemoteAuthorizationUpdatesExistingInstallation(t *testing.T) {
+func TestSyncMinimalGuidanceUpdatesExistingInstallation(t *testing.T) {
 	home := t.TempDir()
 	path := systemPromptFileFor(t, home, model.AgentClaudeCode)
 	const personal = "Personal instruction: ask before deployment.\n"
@@ -2819,8 +2819,8 @@ func TestSyncRemoteAuthorizationUpdatesExistingInstallation(t *testing.T) {
 	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}
 	runSyncInjectionSteps(t, home, selection)
 	first := readTextFile(t, path)
-	if !strings.Contains(first, personal) || !strings.Contains(first, "<!-- gentle-ai:remote-authorization -->") {
-		t.Fatal("component-independent sync lost personal text or omitted remote authorization")
+	if !strings.Contains(first, personal) || !strings.Contains(first, "explicit user authorization for the destination") || strings.Contains(first, "<!-- gentle-ai:remote-authorization -->") {
+		t.Fatal("component-independent sync lost personal text or omitted the remote authorization line of the minimal block")
 	}
 	runSyncInjectionSteps(t, home, selection)
 	if got := readTextFile(t, path); got != first {
@@ -2828,7 +2828,7 @@ func TestSyncRemoteAuthorizationUpdatesExistingInstallation(t *testing.T) {
 	}
 }
 
-func TestSyncDeliversRoutingGuidanceWithoutSDDComponent(t *testing.T) {
+func TestSyncDeliversMinimalGuidanceWithoutSDDComponent(t *testing.T) {
 	home := t.TempDir()
 
 	runSyncInjectionSteps(t, home, model.Selection{
@@ -2838,12 +2838,12 @@ func TestSyncDeliversRoutingGuidanceWithoutSDDComponent(t *testing.T) {
 	})
 
 	prompt := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode))
-	if !strings.Contains(prompt, routingOpenMarker) || !strings.Contains(prompt, routingCloseMarker) {
-		t.Fatalf("sync without the SDD component left the agent unrouted:\n%s", prompt)
+	if !strings.Contains(prompt, orchestratorOpenMarker) || !strings.Contains(prompt, "`odd-workflow` skill") || strings.Contains(prompt, routingOpenMarker) {
+		t.Fatalf("sync without the SDD component left the agent without the minimal guidance:\n%s", prompt)
 	}
 }
 
-func TestSyncRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
+func TestSyncMinimalGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		selection model.Selection
@@ -2855,8 +2855,8 @@ func TestSyncRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 			home := t.TempDir()
 			runSyncInjectionSteps(t, home, tc.selection)
 			prompt := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode))
-			if !strings.Contains(prompt, routingOpenMarker) || !strings.Contains(prompt, routingCloseMarker) || !strings.Contains(prompt, "Implementation Routing") {
-				t.Fatalf("sync lost routing guidance for %s:\n%s", tc.name, prompt)
+			if !strings.Contains(prompt, orchestratorOpenMarker) || !strings.Contains(prompt, "`odd-workflow` skill") || strings.Contains(prompt, routingOpenMarker) {
+				t.Fatalf("sync lost the minimal guidance for %s:\n%s", tc.name, prompt)
 			}
 			if strings.Contains(prompt, "<!-- gentle-ai:sdd-orchestrator -->") {
 				t.Fatalf("sync reintroduced retired SDD instructions for %s:\n%s", tc.name, prompt)

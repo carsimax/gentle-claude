@@ -17,10 +17,6 @@ type InstallInput struct {
 	Scope     InstallScope
 	Channel   InstallChannel
 	DryRun    bool
-
-	// ClaudeOrchestratorModules opts a global install that selects Claude into
-	// the user-global module pilot (#5256).
-	ClaudeOrchestratorModules bool
 }
 
 func NormalizeInstallFlags(flags InstallFlags, detection system.DetectionResult) (InstallInput, error) {
@@ -74,27 +70,6 @@ func NormalizeInstallFlags(flags InstallFlags, detection system.DetectionResult)
 	if err != nil {
 		return InstallInput{}, err
 	}
-	// Rejected here, before the runtime is created or anything is written.
-	if flags.ClaudeOrchestratorModules {
-		hasClaude := containsAgent(selection.Agents, model.AgentClaudeCode)
-		if scope != ScopeGlobal || !hasClaude {
-			// --agent selects installation targets here, not the runtime calling
-			// review. Preserve the caller's selection in the corrected command.
-			agentNames := make([]string, 0, len(selection.Agents)+1)
-			for _, agent := range selection.Agents {
-				agentNames = append(agentNames, string(agent))
-			}
-			if !hasClaude {
-				agentNames = append(agentNames, string(model.AgentClaudeCode))
-			}
-			agents := strings.Join(agentNames, ",")
-			if scope != ScopeGlobal {
-				return InstallInput{}, fmt.Errorf("--claude-orchestrator-modules requires --scope global, got %q; rerun gentle-claude install --agent %s --scope global --claude-orchestrator-modules", scope, agents)
-			}
-			return InstallInput{}, fmt.Errorf("--claude-orchestrator-modules requires the claude-code agent in the selection; rerun gentle-claude install --agent %s --scope global --claude-orchestrator-modules", agents)
-		}
-	}
-
 	if flags.ClaudePermissionMode != "" {
 		mode, err := model.ParseClaudePermissionMode(flags.ClaudePermissionMode)
 		if err != nil {
@@ -115,7 +90,7 @@ func NormalizeInstallFlags(flags InstallFlags, detection system.DetectionResult)
 		return InstallInput{}, err
 	}
 
-	return InstallInput{Selection: selection, Scope: scope, Channel: channel, DryRun: flags.DryRun, ClaudeOrchestratorModules: flags.ClaudeOrchestratorModules}, nil
+	return InstallInput{Selection: selection, Scope: scope, Channel: channel, DryRun: flags.DryRun}, nil
 }
 
 // validateInstallModifierConsumers checks explicit payloads against the final plan,
@@ -317,6 +292,16 @@ const orchestratorModeNotice = "--orchestrator-mode is deprecated and ignored: o
 
 // orchestratorModeNoticeWriter is swappable in tests.
 var orchestratorModeNoticeWriter io.Writer = os.Stderr
+
+// claudeOrchestratorModulesNotice is printed once when the retired
+// --claude-orchestrator-modules flag is passed.
+const claudeOrchestratorModulesNotice = "--claude-orchestrator-modules is deprecated and ignored: the orchestrator is one minimal block, and install and sync retire any installed module pilot"
+
+// warnDeprecatedClaudeOrchestratorModules reports the retired flag on the same
+// writer the retired --orchestrator-mode flag uses.
+func warnDeprecatedClaudeOrchestratorModules() {
+	fmt.Fprintln(orchestratorModeNoticeWriter, claudeOrchestratorModulesNotice)
+}
 
 // acceptDeprecatedOrchestratorMode keeps the retired --orchestrator-mode flag
 // parsing for existing scripts: both former values are accepted, ignored, and

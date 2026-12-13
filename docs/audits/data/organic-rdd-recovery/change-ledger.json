@@ -57,16 +57,6 @@
     },
     {
       "context": "ACI",
-      "disposition": "REGENERATE",
-      "path": "internal/assets/claude/orchestrator.md"
-    },
-    {
-      "context": "ACI",
-      "disposition": "REGENERATE",
-      "path": "internal/assets/generic/orchestrator.md"
-    },
-    {
-      "context": "ACI",
       "disposition": "KEEP",
       "path": "internal/assets/skills/_shared/review-ledger-contract.md"
     },
@@ -259,16 +249,6 @@
       "context": "ACI",
       "disposition": "KEEP",
       "path": "internal/components/agentguidance/inject_test.go"
-    },
-    {
-      "context": "ACI",
-      "disposition": "KEEP",
-      "path": "internal/components/agentguidance/routing.go"
-    },
-    {
-      "context": "ACI",
-      "disposition": "KEEP",
-      "path": "internal/components/agentguidance/routing_test.go"
     },
     {
       "context": "ACI",

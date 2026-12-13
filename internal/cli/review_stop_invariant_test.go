@@ -326,3 +326,27 @@ func TestReviewStopInvariantToolFaultColumnIsWellFormed(t *testing.T) {
 		}
 	}
 }
+
+// The entry rule lives in the on-demand rdd-review skill, not in CLAUDE.md, so
+// the stop reminder must send the agent to that skill while keeping the
+// provider-issued STATUS and START mechanics unchanged.
+func TestStopHookReasonTextPointsAtRDDReviewSkill(t *testing.T) {
+	const start = "gentle-claude review start --contract x --consent=relay"
+	text := reviewStopHookReasonText("target-1", "/repo", "claude-code", start)
+	if !strings.Contains(text, "By the rdd-review skill's entry rule (use the `rdd-review` skill), you must run the selectorless STATUS preflight below and route only from its returned next_transition before reporting completion; never infer a command from prose or a stale reply.") {
+		t.Fatalf("stop-hook text does not point at the rdd-review skill entry rule:\n%s", text)
+	}
+	if strings.Contains(text, "review contract entry rule") {
+		t.Fatalf("stop-hook text still names the retired review contract entry rule:\n%s", text)
+	}
+	for _, want := range []string{
+		"target_identity target-1",
+		"Run: gentle-claude review status --cwd /repo --contract " + ReviewIntegrationContractV2 + " --agent claude-code --next-transition",
+		"STATUS returned this exact provider-issued START (carrying --consent=relay); run it unchanged: " + start,
+		"This hook never runs review start itself, and it reminds once per session and candidate.",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("stop-hook text lost %q:\n%s", want, text)
+		}
+	}
+}

@@ -207,8 +207,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 			strings.Join(detection.Dependencies.MissingRequired, ", "),
 			system.FormatMissingDepsMessage(detection.Dependencies))
 	}
-	runtime.claudeOrchestratorModules = input.ClaudeOrchestratorModules
-
 	stagePlan = installStagePlan(runtime)
 	result.Plan = stagePlan
 
@@ -625,11 +623,6 @@ type installRuntime struct {
 	state        *runtimeState
 	progress     pipeline.ProgressFunc
 
-	// claudeOrchestratorModules is the explicit install opt-in for the
-	// user-global Claude module pilot. stagePlan hands it to both the backup
-	// planner and the routing step, so it must be set before the plan is built.
-	claudeOrchestratorModules bool
-
 	// forceCommunityTools is the --force-community-tools opt-in. stagePlan
 	// hands it to every community-tool step so the installer reinstalls the
 	// tool at @latest even when the installed CLI is current and reconciled.
@@ -711,7 +704,7 @@ func newInstallRuntime(homeDir string, scope InstallScope, channel InstallChanne
 }
 
 func (r *installRuntime) stagePlan() pipeline.StagePlan {
-	targets, targetErr := installBackupTargets(r.homeDir, r.workspaceDir, r.scope, r.selection, r.resolved, r.claudeOrchestratorModules)
+	targets, targetErr := installBackupTargets(r.homeDir, r.workspaceDir, r.scope, r.selection, r.resolved)
 	prepare := []pipeline.Step{
 		prepareBackupStep{
 			id:          "prepare:backup-snapshot",
@@ -767,14 +760,11 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 	// components so their managed assets are in place before guidance is merged.
 	for _, agent := range r.resolved.Agents {
 		apply = append(apply, agentRoutingGuidanceStep{
-			claudeModels:  r.selection.ClaudeModelAssignments,
-			claudePhases:  r.selection.ClaudePhaseAssignments,
-			id:            "agent-guidance:" + string(agent),
-			agent:         agent,
-			homeDir:       r.homeDir,
-			workspaceDir:  r.workspaceDir,
-			scope:         r.scope,
-			claudeModules: r.claudeOrchestratorModules,
+			id:           "agent-guidance:" + string(agent),
+			agent:        agent,
+			homeDir:      r.homeDir,
+			workspaceDir: r.workspaceDir,
+			scope:        r.scope,
 		})
 	}
 
@@ -978,13 +968,6 @@ func nativeReviewPreservedAction(path string) string {
 
 const legacyTriggerRulesSection = "trigger-rules"
 
-// routingReviewContract renders the native review execution contract the
-// orchestrator guidance embeds. reviewassets already depends on agentguidance,
-// so the installer passes it through RoutingOptions.ReviewContract instead of
-// agentguidance importing it. It is a variable only so tests can prove the
-// routing step fails closed without it.
-var routingReviewContract agentguidance.ReviewContractSource = reviewassets.ReviewExecutionContractFor
-
 // agentRoutingGuidanceStep delivers the organic routing guidance for one agent.
 //
 // It is deliberately not a component step. Routing guidance is what lets an
@@ -992,18 +975,12 @@ var routingReviewContract agentguidance.ReviewContractSource = reviewassets.Revi
 // configured agent receives it whether or not the optional SDD component was
 // selected (issue #1794).
 type agentRoutingGuidanceStep struct {
-	claudeModels map[string]model.ClaudeModelAlias
-	claudePhases map[string]model.ClaudePhaseAssignment
 	promptOnly   bool // refresh prompt guidance only, installing no hooks
 	id           string
 	agent        model.AgentID
 	homeDir      string
 	workspaceDir string
 	scope        InstallScope
-
-	// claudeModules is install's explicit opt-in for the user-global Claude
-	// module pilot. Sync leaves it false and only continues an installed pilot.
-	claudeModules bool
 
 	// changedFiles is the shared sync accumulator. Install leaves it nil and
 	// reports progress through the pipeline instead.
@@ -1019,7 +996,7 @@ func (s agentRoutingGuidanceStep) Run() error {
 	}
 	// Resolve delivery before any write, so a Claude module pilot that cannot
 	// be inspected fails this step with nothing changed.
-	options, err := scopedRoutingGuidanceOptions(s.homeDir, s.workspaceDir, s.scope, adapter, s.claudeModules)
+	options, err := scopedRoutingGuidanceOptions(s.homeDir, s.workspaceDir, s.scope, adapter)
 	if err != nil {
 		return err
 	}
@@ -1066,10 +1043,6 @@ func (s agentRoutingGuidanceStep) applyGuidance(adapter agents.Adapter, options 
 		return err
 	}
 
-	if s.agent == model.AgentClaudeCode {
-		options.ClaudeModelAssignments = s.claudeModels
-		options.ClaudePhaseAssignments = s.claudePhases
-	}
 	injected, err := agentguidance.InjectRoutingWithOptions(targetDir, s.agent, options)
 	if err != nil {
 		return fmt.Errorf("inject routing guidance for %q: %w", s.agent, err)
@@ -1964,7 +1937,7 @@ func selectedSkillIDs(selection model.Selection) []model.SkillID {
 // installBackupTargets lists every path an install is about to rewrite. An
 // install that carries the explicit Claude module opt-in also plans every
 // pilot path, so the snapshot can restore it.
-func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, resolved planner.ResolvedPlan, claudeModules bool) ([]string, error) {
+func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, resolved planner.ResolvedPlan) ([]string, error) {
 	paths := map[string]struct{}{}
 	adapters := resolveAdapters(resolved.Agents)
 
@@ -2005,7 +1978,7 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 	// Routing guidance is delivered per agent outside the component loop, so a
 	// selection whose components do not happen to cover the same file would be
 	// rewritten without ever having been snapshotted (issue #1794).
-	for _, path := range routingGuidancePathsWithClaudeModules(homeDir, workspaceDir, scope, adapters, claudeModules) {
+	for _, path := range routingGuidancePaths(homeDir, workspaceDir, scope, adapters) {
 		paths[path] = struct{}{}
 	}
 	for _, path := range retiredSDDAssetBackupPaths(homeDir, workspaceDir, scope, resolved.Agents) {
@@ -2139,12 +2112,6 @@ func claudeMCPSettingsCleanupPaths(homeDir, workspaceDir string, scope InstallSc
 // the paths themselves come from the injector's own delivery dispatch, so the
 // backup contract cannot drift from what is actually written.
 func routingGuidancePaths(homeDir, workspaceDir string, scope InstallScope, adapters []agents.Adapter) []string {
-	return routingGuidancePathsWithClaudeModules(homeDir, workspaceDir, scope, adapters, false)
-}
-
-// routingGuidancePathsWithClaudeModules also takes install's explicit Claude
-// module opt-in.
-func routingGuidancePathsWithClaudeModules(homeDir, workspaceDir string, scope InstallScope, adapters []agents.Adapter, claudeModules bool) []string {
 	paths := []string{}
 	for _, adapter := range adapters {
 		// Mirrors the same skip agentRoutingGuidanceStep.Run() applies: an
@@ -2154,7 +2121,7 @@ func routingGuidancePathsWithClaudeModules(homeDir, workspaceDir string, scope I
 			continue
 		}
 		targetDir := routingGuidanceDir(homeDir, workspaceDir, scope, adapter)
-		options, err := scopedRoutingGuidanceOptions(homeDir, workspaceDir, scope, adapter, claudeModules)
+		options, err := scopedRoutingGuidanceOptions(homeDir, workspaceDir, scope, adapter)
 		if err != nil {
 			// The guidance step runs the same detection before any write and
 			// fails loudly, so there is nothing of this agent to snapshot.
@@ -2267,11 +2234,11 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 	return paths
 }
 
-// scopedRoutingGuidanceOptions resolves the routing-guidance options. Every
-// runtime receives the review contract source its orchestrator render needs.
-// Claude continues its explicit module pilot opt-in and any installed pilot,
-// in the global scope only. The Claude ledger is always looked up, so a ledger
-// that cannot be inspected is an error with or without the opt-in.
+// scopedRoutingGuidanceOptions resolves the routing-guidance options. Claude's
+// installed module pilot (the retired --claude-orchestrator-modules install
+// option) is looked up in the global scope, so a ledger that cannot be
+// inspected is an error before anything is written, and an installed pilot is
+// retired by the guidance step.
 //
 // The routing step and the install/sync snapshot planner both resolve through
 // here, so the snapshot covers the core, every module and the ledger. After a
@@ -2279,8 +2246,8 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 // other: an edit made while the run was in progress can be overwritten and a
 // file created meanwhile removed. Nothing here makes that restore concurrency
 // safe or atomic.
-func scopedRoutingGuidanceOptions(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter, claudeModules bool) (agentguidance.RoutingOptions, error) {
-	options := agentguidance.RoutingOptions{ReviewContract: routingReviewContract}
+func scopedRoutingGuidanceOptions(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter) (agentguidance.RoutingOptions, error) {
+	options := agentguidance.RoutingOptions{}
 	if scope != ScopeGlobal || adapter.Agent() != model.AgentClaudeCode {
 		return options, nil
 	}
@@ -2288,7 +2255,7 @@ func scopedRoutingGuidanceOptions(homeDir, workspaceDir string, scope InstallSco
 	if err != nil {
 		return agentguidance.RoutingOptions{}, fmt.Errorf("detect installed Claude module pilot: %w", err)
 	}
-	options.ClaudeGlobalModules = claudeModules || len(pilot) > 0
+	options.ClaudeGlobalModules = len(pilot) > 0
 	return options, nil
 }
 
@@ -2455,15 +2422,6 @@ func isRetiredManagedPath(path string) bool {
 func hasComponent(components []model.ComponentID, target model.ComponentID) bool {
 	for _, c := range components {
 		if c == target {
-			return true
-		}
-	}
-	return false
-}
-
-func containsAgent(agents []model.AgentID, target model.AgentID) bool {
-	for _, agent := range agents {
-		if agent == target {
 			return true
 		}
 	}

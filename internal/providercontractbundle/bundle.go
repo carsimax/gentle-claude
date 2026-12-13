@@ -23,7 +23,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
 	"github.com/carsimax/gentle-claude/v5/internal/model"
 	"github.com/carsimax/gentle-claude/v5/internal/reviewerprovider"
 )
@@ -42,7 +41,7 @@ const (
 	// maxBundleFileCount bounds the raw tar header pre-check before the
 	// canonical inventory is known: the fixed files plus one entry per closed
 	// orchestration runtime and one per closed routing runtime. It must grow
-	// only alongside orchestrationRuntimeIdentities and routingRuntimeIdentities.
+	// only alongside orchestrationRuntimeIdentities.
 	maxBundleFileCount = bundleFixedFileCount + 1 + 1
 )
 
@@ -204,33 +203,13 @@ func canonicalOrchestrationEntries() ([]orchestrationEntry, error) {
 	return entries, nil
 }
 
-// routingRuntimeIdentities is closed like orchestrationRuntimeIdentities: a
-// runtime is added only when Gentle AI renders its ODD routing block but does
-// not install it, so this bundle is the block's sole channel. No runtime is closed in the
-// Claude-only fork.
-var routingRuntimeIdentities = []string{}
-
-// canonicalRoutingEntries renders the ODD routing block of every closed routing
-// runtime, in sorted runtime order, as the one source Generate and Verify read.
+// canonicalRoutingEntries is the routing inventory of the bundle: empty in the
+// Claude-only fork, because the implementation-routing guidance is installed
+// as the minimal CLAUDE.md block and the on-demand odd-workflow skill, never
+// through this provider-contract bundle. The manifest keeps its "routing" array
+// (empty) for contract-version compatibility.
 func canonicalRoutingEntries() ([]orchestrationEntry, error) {
-	runtimes := slices.Clone(routingRuntimeIdentities)
-	sort.Strings(runtimes)
-	entries := make([]orchestrationEntry, 0, len(runtimes))
-	for index, runtime := range runtimes {
-		if index > 0 && runtimes[index-1] == runtime {
-			return nil, fmt.Errorf("%w: routing runtime %q is duplicated", errInvalidBundle, runtime)
-		}
-		agent := model.AgentID(runtime)
-		if !reviewerprovider.RegisteredRuntime(agent) {
-			return nil, fmt.Errorf("%w: routing runtime %q is not a registered review runtime", errInvalidBundle, runtime)
-		}
-		content, err := agentguidance.RenderRouting(agent)
-		if err != nil {
-			return nil, fmt.Errorf("%w: routing runtime %q: %v", errInvalidBundle, runtime, err)
-		}
-		entries = append(entries, orchestrationEntry{runtime: runtime, content: []byte(content)})
-	}
-	return entries, nil
+	return []orchestrationEntry{}, nil
 }
 
 var bundleREADME = []byte(`# Gentle AI review provider contract

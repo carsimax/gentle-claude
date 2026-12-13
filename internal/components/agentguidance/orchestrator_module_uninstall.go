@@ -11,9 +11,10 @@ import (
 	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
-// #5256 U2c: retiring the user-global Claude module pilot back to the
-// monolithic orchestrator. The uninstall service calls it only when Claude is
-// removed completely. The explicit global install opt-in enables the pilot.
+// Retiring the user-global Claude module pilot (the retired
+// --claude-orchestrator-modules install option). A sync retires it through
+// InjectRoutingWithOptions; the uninstall service calls RetireClaudeGlobalModules
+// when Claude is removed completely.
 
 // ClaudeGlobalModulePaths reports every file RetireClaudeGlobalModules may
 // change under homeDir: CLAUDE.md, each known module name and the module
@@ -32,35 +33,38 @@ func globalModulePaths(homeDir string, agent model.AgentID) ([]string, error) {
 }
 
 // RetireClaudeGlobalModules replaces the module core in the user-global
-// CLAUDE.md with the monolithic orchestrator rendered from contract, then
-// removes the modules the ledger still owns and the ledger itself.
+// CLAUDE.md with the minimal block, then removes the modules the ledger still
+// owns and the ledger itself.
 //
 // Without a ledger it changes nothing and claims nothing: the install never
 // used modules. An invalid ledger, an unsafe module directory or a non-regular
 // known module path fails before any write. Modified, unowned and unknown
-// files stay, and so does the directory. Only the orchestrator section of
-// CLAUDE.md changes; routing and user text around it are preserved.
+// files stay, and so does the directory. Only the managed guidance sections of
+// CLAUDE.md change; persona, engram and user text around them are preserved.
 //
-// It runs the install transaction with nothing referenced, so the monolith is
-// published before any module is removed and a failure restores the core
-// before any module; the same limits apply (see commitOrchestratorCoreAt).
-func RetireClaudeGlobalModules(homeDir string, contract ReviewContractSource) (Result, error) {
-	return retireGlobalModules(homeDir, model.AgentClaudeCode, contract)
-}
-
-func retireGlobalModules(homeDir string, agent model.AgentID, contract ReviewContractSource) (Result, error) {
-	configDir, corePath, present, err := globalModuleLedger(homeDir, agent)
+// It runs the transaction with nothing referenced, so the core is published
+// before any module is removed and a failure restores the core before any
+// module; the same limits apply (see commitPreparedOrchestratorCoreAt).
+func RetireClaudeGlobalModules(homeDir string) (Result, error) {
+	configDir, corePath, present, err := globalModuleLedger(homeDir, model.AgentClaudeCode)
 	if err != nil || !present {
 		return Result{}, err
 	}
-	monolith, err := RenderOrchestratorWithSource(agent, contract)
+	minimal, err := RenderOrchestrator(model.AgentClaudeCode)
 	if err != nil {
 		return Result{}, err
 	}
-	merge := func(existing string) string { return injectOrchestratorSection(existing, monolith) }
+	return retireModulesWithCore(configDir, corePath, func(existing string) string {
+		return removeRetiredGuidanceSections(injectOrchestratorSection(existing, minimal))
+	})
+}
+
+// retireModulesWithCore publishes merge's core and retires the modules the
+// ledger owns in one transaction.
+func retireModulesWithCore(configDir, corePath string, merge guidanceMerge) (Result, error) {
 	return commitPreparedOrchestratorCoreAt(configDir, corePath, merge, func() (*orchestratorModuleInstall, error) {
 		return prepareOrchestratorModuleRemoval(configDir)
-	}, func() error { return nil })
+	})
 }
 
 func globalModuleLedger(homeDir string, agent model.AgentID) (configDir, corePath string, present bool, err error) {

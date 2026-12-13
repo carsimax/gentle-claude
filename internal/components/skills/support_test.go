@@ -32,7 +32,6 @@ func TestInjectWritesSupportFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared = slices.DeleteFunc(shared, func(name string) bool { return internalSharedSources[name] })
 	for _, tt := range []struct {
 		agent        model.AgentID
 		wantCommands []string

@@ -1534,42 +1534,6 @@
     },
     {
       "earlyDeviation": false,
-      "path": "internal/assets/claude/orchestrator.md",
-      "publication": [
-        {
-          "present": false,
-          "ref": "origin/main"
-        },
-        {
-          "present": false,
-          "ref": "main"
-        },
-        {
-          "present": false,
-          "ref": "v2.1.11"
-        }
-      ]
-    },
-    {
-      "earlyDeviation": false,
-      "path": "internal/assets/generic/orchestrator.md",
-      "publication": [
-        {
-          "present": false,
-          "ref": "origin/main"
-        },
-        {
-          "present": false,
-          "ref": "main"
-        },
-        {
-          "present": false,
-          "ref": "v2.1.11"
-        }
-      ]
-    },
-    {
-      "earlyDeviation": false,
       "path": "internal/assets/skills/_shared/review-ledger-contract.md",
       "publication": [
         {
@@ -2255,42 +2219,6 @@
     {
       "earlyDeviation": false,
       "path": "internal/components/agentguidance/inject_test.go",
-      "publication": [
-        {
-          "present": false,
-          "ref": "origin/main"
-        },
-        {
-          "present": false,
-          "ref": "main"
-        },
-        {
-          "present": false,
-          "ref": "v2.1.11"
-        }
-      ]
-    },
-    {
-      "earlyDeviation": false,
-      "path": "internal/components/agentguidance/routing.go",
-      "publication": [
-        {
-          "present": false,
-          "ref": "origin/main"
-        },
-        {
-          "present": false,
-          "ref": "main"
-        },
-        {
-          "present": false,
-          "ref": "v2.1.11"
-        }
-      ]
-    },
-    {
-      "earlyDeviation": false,
-      "path": "internal/components/agentguidance/routing_test.go",
       "publication": [
         {
           "present": false,

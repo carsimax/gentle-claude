@@ -4,21 +4,14 @@ import (
 	"os"
 	"testing"
 
-	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
-	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
 	"github.com/carsimax/gentle-claude/v5/internal/testenv"
 )
 
-// TestMain wires the production review contract source the installer
-// registers, so rendered prompts in this package match what users receive.
-// It also neutralizes ambient agent runtime-dir overrides (PI_CODING_AGENT_DIR
-// and friends): this package's many claudeAgents() loops resolve Pi's
-// config path, and a developer shell exporting that var (Gentle Shell does)
-// would otherwise redirect these tests into the real ~/.pi. Finally, it pins a
-// supported Codex runtime version, because the Codex GPT-5.6 check shells out
-// to `codex --version` and would otherwise let the host binary decide results.
+// TestMain neutralizes ambient agent runtime-dir overrides (PI_CODING_AGENT_DIR
+// and friends): this package's claudeAgents() loops would otherwise let a
+// developer shell that exports them redirect these tests into a real config
+// directory.
 func TestMain(m *testing.M) {
 	testenv.Isolate()
-	agentguidance.SetReviewContractSource(reviewassets.ReviewExecutionContractFor)
 	os.Exit(m.Run())
 }

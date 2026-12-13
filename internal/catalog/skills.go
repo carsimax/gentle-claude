@@ -39,6 +39,9 @@ var mvpSkills = []Skill{
 	{ID: model.SkillWorkUnitCommits, Name: "work-unit-commits", Category: "workflow", Priority: "p0"},
 	{ID: model.SkillRDDDefectWorkflow, Name: "rdd-defect-workflow", Category: "workflow", Priority: "p0"},
 	{ID: model.SkillSystemicIssueTriage, Name: "systemic-issue-triage", Category: "workflow", Priority: "p0"},
+	// On-demand workflow skills moved out of the always-loaded prompt
+	{ID: model.SkillODDWorkflow, Name: "odd-workflow", Category: "workflow", Priority: "p0"},
+	{ID: model.SkillRDDReview, Name: "rdd-review", Category: "workflow", Priority: "p0"},
 }
 
 func MVPSkills() []Skill {

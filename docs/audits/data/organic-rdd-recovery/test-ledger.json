@@ -49,18 +49,6 @@
       ]
     },
     {
-      "path": "internal/assets/claude/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "path": "internal/assets/generic/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
       "path": "internal/assets/skills/_shared/review-ledger-contract.md",
       "proof": [
         "internal/assets/shared_skill_files_test.go",
@@ -164,18 +152,6 @@
       ]
     },
     {
-      "path": "internal/components/agentguidance/routing.go",
-      "proof": [
-        "internal/components/agentguidance/routing_test.go"
-      ]
-    },
-    {
-      "path": "internal/components/agentguidance/routing_test.go",
-      "proof": [
-        "internal/components/agentguidance/routing_test.go"
-      ]
-    },
-    {
       "path": "internal/components/golden_test.go",
       "proof": [
         "internal/components/golden_test.go"
@@ -208,13 +184,13 @@
     },
     {
       "destinationProof": [
-        "internal/components/agentguidance/routing_test.go"
+        "internal/components/agentguidance/minimal_guidance_test.go"
       ],
       "path": "internal/components/sdd/triggerrules.go"
     },
     {
       "destinationProof": [
-        "internal/components/agentguidance/routing_test.go"
+        "internal/components/agentguidance/minimal_guidance_test.go"
       ],
       "path": "internal/components/sdd/triggerrules_test.go"
     },
