@@ -930,3 +930,56 @@ func TestInjectWithOptionsReInjectConvergesFullToSlimAndBack(t *testing.T) {
 		t.Fatalf("expected exactly 1 open marker after re-inject back to full (no duplication), got %d", n)
 	}
 }
+
+// TestInstalledEngramBlockStaysSmallAndKeepsCoreRules pins the always-loaded
+// engram-protocol block under a size cap (S9): the Engram MCP server
+// instructions and the SessionStart hook already carry the full protocol, so
+// CLAUDE.md keeps only the rules nothing else delivers.
+func TestInstalledEngramBlockStaysSmallAndKeepsCoreRules(t *testing.T) {
+	const maxBlockBytes = 1536
+
+	for _, version := range []string{"", aboveFloorVersion} {
+		t.Run("version="+version, func(t *testing.T) {
+			home := t.TempDir()
+			if _, err := InjectWithOptions(home, claudeAdapter(), InjectOptions{Version: version}); err != nil {
+				t.Fatalf("InjectWithOptions() error = %v", err)
+			}
+			raw, err := os.ReadFile(filepath.Join(home, ".claude", "CLAUDE.md"))
+			if err != nil {
+				t.Fatalf("ReadFile(CLAUDE.md) error = %v", err)
+			}
+			text := string(raw)
+			const open = "<!-- gentle-ai:engram-protocol -->"
+			const closing = "<!-- /gentle-ai:engram-protocol -->"
+			start := strings.Index(text, open)
+			end := strings.Index(text, closing)
+			if start < 0 || end < start {
+				t.Fatalf("engram-protocol markers missing or out of order:\n%s", text)
+			}
+			block := text[start : end+len(closing)]
+			if len(block) > maxBlockBytes {
+				t.Errorf("installed engram block is %d bytes, cap is %d", len(block), maxBlockBytes)
+			}
+			for _, rule := range []string{
+				"`mem_save`",
+				"`mem_context`",
+				"`mem_search`",
+				"`mem_get_observation`",
+				"`mem_current_project`",
+				"never invent or guess a project",
+				"`ambiguous_project`",
+				"never the reply",
+				"never blocks",
+			} {
+				if !strings.Contains(block, rule) {
+					t.Errorf("installed engram block missing kept rule %q", rule)
+				}
+			}
+			for _, booster := range []string{"MANDATORY", "CRITICAL", "MUST"} {
+				if strings.Contains(block, booster) {
+					t.Errorf("installed engram block carries booster %q", booster)
+				}
+			}
+		})
+	}
+}

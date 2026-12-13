@@ -390,8 +390,10 @@ func TestGentlemanLanguageInstructionsDoNotBiasEnglishSessions(t *testing.T) {
 		})
 	}
 
+	// The always-loaded engram/protocol.md no longer carries the lifecycle
+	// rules (S9): the Engram MCP server instructions deliver them. The shared
+	// skill convention still pins them.
 	for _, path := range []string{
-		"engram/protocol.md",
 		"skills/_shared/engram-convention.md",
 	} {
 		t.Run(path+"/lifecycle", func(t *testing.T) {

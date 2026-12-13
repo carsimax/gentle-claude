@@ -1,5 +1,5 @@
 c6e38e5f523fd1058de50ae0ac74f0a74e8f166d370a53e9010707f0e86801dc  600  .claude.json
-8513903623814a82df70201b7b2f415e45fdce7392fc7db637cde92087683e80  644  .claude/CLAUDE.md
+0570e1391c672d8afd62ee47352e466ac264c32af09a6620954eb54d9e8f5ca5  644  .claude/CLAUDE.md
 92341dc63576206fa589cacacde0bee44cf52ee6067c193555d112a67afb4e82  644  .claude/agents/.gentle-ai-native-agent-ownership.json
 9cec2c47e6d7ab1595b19cee3cec9785177730b25984cfe9ff900906c4c2000d  644  .claude/agents/gentle-ai-explore.md
 f5afbaa09dd9ff11539cb86bc2f7e275055b22ae16404c1be7efb4e66f13aedb  644  .claude/agents/gentle-ai-verify.md

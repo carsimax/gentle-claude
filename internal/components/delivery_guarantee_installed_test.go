@@ -19,26 +19,17 @@ type installedDeliveryGuaranteeInvariant struct {
 // whitespace-normalized, lowercased content so assertions survive reformatting
 // and line wraps, unlike golden byte-equality.
 var deliveryGuaranteePhrases = []installedDeliveryGuaranteeInvariant{
-	{"memory-is-bookkeeping", "bookkeeping"},
-	{"saving-never-counts-as-answering", "never counts as answering"},
-	{"turn-ends-with-answer-as-final-message", "final message"},
-	{"save-before-composing-the-reply", "before composing"},
-}
-
-var installedFullFailureContract = []installedDeliveryGuaranteeInvariant{
-	{"failure-delivers-complete-answer", "fails or times out, deliver the complete answer anyway and note the failure briefly"},
-	{"failure-never-blocks-truncates-or-replaces", "failed or slow memory operation never blocks, truncates, or replaces the reply"},
+	{"memory-is-bookkeeping", "bookkeeping, never the reply"},
+	{"save-before-the-final-answer", "save before the final answer"},
+	{"turn-ends-with-the-answer", "end the turn with that answer"},
 }
 
 var installedSlimFailureContract = []installedDeliveryGuaranteeInvariant{
-	{"failure-delivers-answer", "fails or times out, deliver the answer anyway"},
-	{"failure-never-blocks-or-replaces", "memory failures never block or replace the reply"},
+	{"failure-never-blocks", "a failed memory call never blocks it"},
 }
 
-const fullPositiveFailureContract = "If a memory call (`mem_save`, `mem_judge`, `mem_session_summary`) fails or times out, deliver the complete answer anyway and note the failure briefly — a failed or slow memory operation never blocks, truncates, or replaces the reply."
-const fullOppositeFailureContract = "If a memory call (`mem_save`, `mem_judge`, `mem_session_summary`) fails or times out, do not deliver the complete answer anyway; a failed or slow memory operation may block, truncate, or replace the reply."
-const slimPositiveFailureContract = "If a memory call fails or times out, deliver the answer anyway — memory failures never block or replace the reply."
-const slimOppositeFailureContract = "If a memory call fails or times out, do not deliver the answer anyway — memory failures may block or replace the reply."
+const slimPositiveFailureContract = "a failed memory call never blocks it"
+const slimOppositeFailureContract = "a failed memory call may block it"
 
 func normalizeInstalledDeliveryGuarantee(content string) string {
 	return strings.ToLower(strings.Join(strings.Fields(content), " "))
