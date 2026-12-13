@@ -45,11 +45,42 @@ func TestProtocolFullKeepsRulesAroundSaveCadence(t *testing.T) {
 		"- **scope**:",
 		"- **topic_key**",
 		"- **content**",
-		"### SESSION CLOSE PROTOCOL (mandatory)",
+		"### SESSION CLOSE PROTOCOL",
 		"### AFTER COMPACTION",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("protocolFull() lost kept rule %q", want)
 		}
+	}
+}
+
+// mem_session_summary is for significant explicit closure or a handoff, in
+// line with the Engram MCP server guidance; ordinary completion never needs it.
+func TestProtocolSessionSummaryIsNotRequiredOnEveryDone(t *testing.T) {
+	full, slim := protocolFull(), protocolSlim()
+
+	for _, stale := range []string{
+		`saying "done"`,
+		`Before saying "done"`,
+		"This is NOT optional",
+		"SESSION CLOSE PROTOCOL (mandatory)",
+	} {
+		for name, got := range map[string]string{"full": full, "slim": slim} {
+			if strings.Contains(got, stale) {
+				t.Errorf("%s protocol still carries %q", name, stale)
+			}
+		}
+	}
+	for name, got := range map[string]string{"full": full, "slim": slim} {
+		if !strings.Contains(got, "significant explicit closure or") {
+			t.Errorf("%s protocol missing the significant-closure wording", name)
+		}
+		if !strings.Contains(strings.ToLower(got), "ordinary") {
+			t.Errorf("%s protocol must say ordinary completion needs no summary", name)
+		}
+	}
+	// The after-compaction rule is unchanged.
+	if !strings.Contains(full, "IMMEDIATELY call `mem_session_summary` with the compacted summary content") {
+		t.Error("full protocol lost the after-compaction rule")
 	}
 }

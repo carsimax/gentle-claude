@@ -2064,8 +2064,16 @@ func TestRunSyncRegeneratesPersonaBlockBetweenMarkers(t *testing.T) {
 	if strings.Contains(got, "Skills (Auto-load based on context)") {
 		t.Errorf("CLAUDE.md still contains the stale Auto-load table; got:\n%s", got)
 	}
-	if !strings.Contains(got, "Contextual Skill Loading (MANDATORY)") {
-		t.Errorf("CLAUDE.md missing the new Contextual Skill Loading directive; got:\n%s", got)
+	if !strings.Contains(got, "## Contextual Skill Loading\n") {
+		t.Errorf("CLAUDE.md missing the Contextual Skill Loading heading; got:\n%s", got)
+	}
+	if !strings.Contains(got, "Claude Code lists the installed skills in its system context") {
+		t.Errorf("CLAUDE.md missing the factual skill-loading text; got:\n%s", got)
+	}
+	for _, banned := range []string{"<available_skills>", "discipline failure"} {
+		if strings.Contains(got, banned) {
+			t.Errorf("CLAUDE.md still carries stale skill-loading text %q; got:\n%s", banned, got)
+		}
 	}
 }
 

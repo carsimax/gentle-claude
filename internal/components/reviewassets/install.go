@@ -12,6 +12,7 @@ import (
 	"github.com/carsimax/gentle-claude/v5/internal/agents"
 	"github.com/carsimax/gentle-claude/v5/internal/assets"
 	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
+	"github.com/carsimax/gentle-claude/v5/internal/components/communitytool"
 	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
 	"github.com/carsimax/gentle-claude/v5/internal/components/mutationjournal"
 	"github.com/carsimax/gentle-claude/v5/internal/model"
@@ -204,10 +205,11 @@ func renderNativeAgent(adapter agents.Adapter, name string, opts InstallOptions)
 	content = engramToolPlaceholder.ReplaceAllString(content, "mcp__engram__$1, mcp__plugin_engram_engram__$1")
 	if filepath.Ext(name) == ".md" {
 		content = InjectCodeGraphToolGrant(content, adapter.Agent(), opts.CodeGraphGuidanceMarkdown)
-		if strings.TrimSpace(opts.CodeGraphGuidanceMarkdown) != "" {
-			content = filemerge.InjectMarkdownSection(content, "codegraph-guidance", opts.CodeGraphGuidanceMarkdown)
+		tools := frontmatterTools(content)
+		if guidance := codeGraphGuidanceFor(tools, opts.CodeGraphGuidanceMarkdown); guidance != "" {
+			content = filemerge.InjectMarkdownSection(content, "codegraph-guidance", guidance)
 		}
-		content = filemerge.InjectMarkdownSection(content, "agent-language-contract", strings.TrimSpace(assets.MustRead("generic/agent-language-contract.md")))
+		content = filemerge.InjectMarkdownSection(content, "agent-language-contract", languageContractFor(tools))
 		content = agentguidance.InjectRemoteAuthorization(content)
 	}
 	return content, nil
@@ -252,4 +254,76 @@ func claudeAssignmentKey(opts InstallOptions, phase string) string {
 		return role
 	}
 	return phase
+}
+
+// agentTools is the parsed `tools:` frontmatter line of a native agent. A
+// missing line inherits every tool.
+type agentTools struct {
+	present bool
+	entries []string
+}
+
+// frontmatterTools parses the `tools:` frontmatter line, if any.
+func frontmatterTools(prompt string) agentTools {
+	end := strings.Index(prompt, "\n---\n")
+	if end < 0 {
+		return agentTools{}
+	}
+	for _, line := range strings.Split(prompt[:end], "\n") {
+		value, found := strings.CutPrefix(line, "tools:")
+		if !found {
+			continue
+		}
+		value = strings.Trim(strings.TrimSpace(value), "[]")
+		var entries []string
+		for _, entry := range strings.Split(value, ",") {
+			if entry = strings.TrimSpace(entry); entry != "" {
+				entries = append(entries, entry)
+			}
+		}
+		return agentTools{present: true, entries: entries}
+	}
+	return agentTools{}
+}
+
+func (t agentTools) toolFree() bool { return t.present && len(t.entries) == 0 }
+
+// canWrite reports whether the agent can modify files. An agent without an
+// explicit tools line inherits every tool, so it counts as a writer.
+func (t agentTools) canWrite() bool {
+	if !t.present {
+		return true
+	}
+	for _, entry := range t.entries {
+		if entry == "Write" || entry == "Edit" {
+			return true
+		}
+	}
+	return false
+}
+
+// codeGraphGuidanceFor selects the CodeGraph block by capability: the full
+// block for writers, a query-only block for read-only agents, nothing for
+// tool-free agents. An empty guidance means CodeGraph is not selected.
+func codeGraphGuidanceFor(tools agentTools, guidance string) string {
+	switch {
+	case strings.TrimSpace(guidance) == "" || tools.toolFree():
+		return ""
+	case tools.canWrite():
+		return guidance
+	default:
+		return communitytool.CodeGraphQueryGuidanceMarkdown()
+	}
+}
+
+const languageContractReverifyLine = "Before any Write/Edit whose content is an artifact, re-verify these artifact language rules."
+
+// languageContractFor omits the pre-write re-verify line for agents that
+// cannot write or edit files.
+func languageContractFor(tools agentTools) string {
+	contract := strings.TrimSpace(assets.MustRead("generic/agent-language-contract.md"))
+	if tools.canWrite() {
+		return contract
+	}
+	return strings.TrimSpace(strings.Replace(contract, languageContractReverifyLine, "", 1))
 }

@@ -794,21 +794,20 @@ func TestClaudeGentlemanPersonaPreventsEnglishGreetingCodeSwitching(t *testing.T
 }
 
 // TestPersonasContainContextualSkillLoadingDirective verifies that every
-// persona asset injected into a host's system prompt carries the mandatory
-// "Contextual Skill Loading" directive (design Decisions 1 and 2 of the
-// contextual-skill-loading change). The hardcoded "Skills (Auto-load based
-// on context)" table MUST be removed at the same time.
-//
-// Claude variant references the native `Skill` tool by name. Non-Claude
-// variants instruct the model to read the matching SKILL.md using their
-// agent's read mechanism, since they have no Skill tool.
+// persona asset injected into a host's system prompt carries the "Contextual
+// Skill Loading" guidance and no hardcoded skill table. The Claude variants
+// (installed for Claude Code) state facts about how Claude Code lists skills
+// and name the `Skill` tool; they carry no booster language and no reference
+// to a prompt block Claude Code does not produce. The generic variants are not
+// installed for Claude and keep their own wording.
 func TestPersonasContainContextualSkillLoadingDirective(t *testing.T) {
 	tests := []struct {
 		path      string
 		isClaude  bool
 		invokeMsg string // wording specific to the agent family
 	}{
-		{path: "claude/persona-gentleman.md", isClaude: true, invokeMsg: "invoke it via the built-in `Skill` tool"},
+		{path: "claude/persona-gentleman.md", isClaude: true, invokeMsg: "invoke it with the `Skill` tool before doing the work"},
+		{path: "claude/persona-neutral-residual.md", isClaude: true, invokeMsg: "invoke it with the `Skill` tool before doing the work"},
 		{path: "generic/persona-gentleman.md", isClaude: false, invokeMsg: "read the matching SKILL.md"},
 		{path: "generic/persona-neutral.md", isClaude: false, invokeMsg: "read the matching SKILL.md"},
 	}
@@ -825,33 +824,45 @@ func TestPersonasContainContextualSkillLoadingDirective(t *testing.T) {
 				t.Errorf("%s still contains the hardcoded skill trigger table header — must be replaced by the contextual directive", tc.path)
 			}
 
-			// The new directive MUST be present.
-			for _, required := range []string{
-				"## Contextual Skill Loading (MANDATORY)",
-				"<available_skills>",
-				"Self-check BEFORE every response",
-				"blocking requirement",
-			} {
+			if !strings.Contains(content, "## Contextual Skill Loading") {
+				t.Errorf("%s missing the Contextual Skill Loading heading", tc.path)
+			}
+			if !strings.Contains(content, tc.invokeMsg) {
+				t.Errorf("%s missing agent-specific invocation phrasing %q", tc.path, tc.invokeMsg)
+			}
+
+			if tc.isClaude {
+				for _, required := range []string{
+					"Claude Code lists the installed skills in its system context",
+					"`Skill` tool",
+					"Several skills can apply at once",
+				} {
+					if !strings.Contains(content, required) {
+						t.Errorf("%s missing factual skill-loading text %q", tc.path, required)
+					}
+				}
+				for _, banned := range []string{
+					"<available_skills>",
+					"discipline failure",
+					"blocking requirement",
+					"Self-check BEFORE every response",
+					"(MANDATORY)",
+				} {
+					if strings.Contains(content, banned) {
+						t.Errorf("%s still carries stale or booster text %q", tc.path, banned)
+					}
+				}
+				return
+			}
+			// Non-Claude personas keep the legacy directive and must NOT
+			// reference the Skill tool — that would mislead agents lacking it.
+			for _, required := range []string{"<available_skills>", "Self-check BEFORE every response", "blocking requirement"} {
 				if !strings.Contains(content, required) {
 					t.Errorf("%s missing required directive substring %q", tc.path, required)
 				}
 			}
-
-			// Claude variant references the Skill tool; non-Claude variants
-			// instruct the model to read SKILL.md directly.
-			if !strings.Contains(content, tc.invokeMsg) {
-				t.Errorf("%s missing agent-specific invocation phrasing %q", tc.path, tc.invokeMsg)
-			}
-			if tc.isClaude {
-				if !strings.Contains(content, "`Skill` tool") {
-					t.Errorf("claude variant must name the `Skill` tool: %s", tc.path)
-				}
-			} else {
-				// Non-Claude personas must NOT reference the Skill tool — that
-				// would mislead users on agents that lack it.
-				if strings.Contains(content, "`Skill` tool") {
-					t.Errorf("non-Claude variant must not reference the `Skill` tool: %s", tc.path)
-				}
+			if strings.Contains(content, "`Skill` tool") {
+				t.Errorf("non-Claude variant must not reference the `Skill` tool: %s", tc.path)
 			}
 		})
 	}

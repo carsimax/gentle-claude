@@ -110,9 +110,9 @@ Also search PROACTIVELY when:
 - User mentions a topic you have no context on
 - User's FIRST message references the project, a feature, or a problem — call `mem_search` with keywords from their message to check for prior work before responding
 
-### SESSION CLOSE PROTOCOL (mandatory)
+### SESSION CLOSE PROTOCOL
 
-Before ending a session or saying "done" / "that's it" (or the equivalent in the user's language), call `mem_session_summary`:
+On significant explicit closure or an explicit handoff (the user ends the session, hands the work off, or the session produced decisions the next one needs), call `mem_session_summary`. Ordinary task completion does not require it:
 
 ## Goal
 [What we were working on this session]
@@ -132,7 +132,7 @@ Before ending a session or saying "done" / "that's it" (or the equivalent in the
 ## Relevant Files
 - path/to/file — [what it does or what changed]
 
-This is NOT optional. If you skip this, the next session starts blind.
+Skip it for routine completions; a significant closure or handoff without it leaves the next session blind.
 
 ### AFTER COMPACTION
 
@@ -167,7 +167,7 @@ MCP server instructions and the SessionStart hook. Always-on rules:
   or config change — do not wait to be asked. Use `capture_prompt: false` for
   automated artifacts.
 - On any reference to past work: `mem_context` → `mem_search` → `mem_get_observation`.
-- Before saying "done", call `mem_session_summary`.
+- Call `mem_session_summary` on significant explicit closure or an explicit handoff; ordinary completion does not require it.
 - Saving to memory is bookkeeping, never the reply: it NEVER counts as answering.
   End every turn with the complete user-facing answer as the final message (no
   tool calls after it), and save memory before composing it — never collapse the

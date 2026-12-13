@@ -63,6 +63,17 @@ func CodeGraphGuidanceMarkdown() string {
 	}, "\n")
 }
 
+// CodeGraphQueryGuidanceMarkdown is the short block for read-only agents
+// (no Write, Edit or Bash-for-indexing duty). Indexing stays parent-owned, so
+// the block only asks them to query an existing index.
+func CodeGraphQueryGuidanceMarkdown() string {
+	return strings.Join([]string{
+		"## CodeGraph",
+		"",
+		"For structural or codebase questions, use `codegraph_explore` when it is available, or the read-only CLI intelligence commands (`codegraph status`, `query`, `explore`, `node`, `files`, `callers`, `callees`, `impact`, `affected`). Indexing is parent-owned: never run `codegraph init`, `codegraph sync` or `codegraph index`. When CodeGraph is unavailable or the index is missing, fall back to Read, Grep and Glob.",
+	}, "\n")
+}
+
 // InjectCodeGraphGuidanceIfSelected is the central community-tool hook for
 // agent guidance. It is a no-op unless CodeGraph is among the selected tools.
 func InjectCodeGraphGuidanceIfSelected(homeDir string, selected []model.CommunityToolID) (GuidanceInjectionResult, error) {
