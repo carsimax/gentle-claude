@@ -16,6 +16,7 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
 - S9 Slim Engram block. The always-loaded `engram-protocol` block shrinks to a few lines (save durable decisions with `mem_save`; search when the user refers to past work), because the Engram MCP server instructions and SessionStart hook already carry the full protocol. Measured against the T8 install and `min` before closing.
 - S10 Large eval task that can exercise delegation: a multi-unit feature in the ledger fixture with independent parts and a hidden checker, so delegation, skill loading and verification can be measured before T4.
 - S11 Trim the `odd-workflow` skill to its essentials (task size, the Risk line with the high-risk list, the feature-document format and work-unit commits, a few lines on delegation) and measure on `multi-feature` whether the cur-vs-min overhead from L30 drops.
+- S12 Ablation of the always-loaded pieces (the CodeGraph block, `agents/`, `skills/`) on `multi-feature`, to find which one causes the extra turns and cost of the HEAD install against `min`.
 
 ## Tasks
 
@@ -33,6 +34,7 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
 - [x] T9 (S9) route: delegated writer; done; commit `7eb2de866`.
 - [x] T10 (S10) route: delegated writer; done; commit `4d3f8d92a`.
 - [x] T11 (S11) route: delegated writer; done; commit `52fcbf2de`.
+- [x] T12 (S12) route: delegated writer (measurement); done; evidence odd/evidence/t12-ablation-always-loaded.jsonl, committed with this doc.
 
 ## Log
 
@@ -111,3 +113,15 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
 
   Overhead vs `min`: `cur` +30.5% ($0.686), `trim` +25.4% ($0.659). The trim saves about 4% cost and 9% input tokens and drops one of the three skill loads, but turns stay at 12 against 8, so the overhead is mostly not the skill text: it is the rest of the always-loaded CLAUDE.md, the agents and the skill listing, plus the turn spent loading the skill. Evidence: `odd/evidence/t11-trim-odd-workflow.jsonl`.
   Parent real-tree verification after removing the two references files (commit `52fcbf2de`): assets, components/skills and e2e/organicruntime tests pass; invariance `--check` OK with 42 entries.
+- L33 (2026-12-13) user question: "¿Hago una ablación de lo siempre cargado (bloque codegraph, agentes, listado de skills) para ver qué causa los 4 turnos extra?" User answer: "ok".
+- L34 T12 measurement result (measurement only, no source changes). Setup: one fresh fork install at HEAD 814cff458 (`scripts/claude-invariance-snapshot.sh --keep`, then `snapshot-home` against that fake HOME); `full` = the snapshot (CLAUDE.md 7,404 bytes with the CodeGraph block, 11 agents, 11 skill dirs); `no-codegraph` = full with the `gentle-ai:codegraph-guidance` block removed (3,052 bytes); `no-agents` = full minus `agents/`; `no-skills` = full minus `skills/`; `min` = `odd/evidence/minimal-variant-CLAUDE.md`, no agents, no skills, same settings and output style. opus (`claude-opus-5-5`), `multi-feature`, 3 reps, `--max-budget-usd 6`, 15 runs; every run passed all parts.
+
+  | Variant | success | cost (median) | turns | input tokens | subagent spawns | skill loads |
+  |---|---|---|---|---|---|---|
+  | full | 3/3 | $0.683 | 12 | 416,400 | 0 | 1,1,1 |
+  | no-codegraph | 3/3 | $0.631 | 11 | 330,300 | 0 | 1,1,1 |
+  | no-agents | 3/3 | $0.699 | 11 | 353,100 | 0 | 1,1,1 |
+  | no-skills | 3/3 | $0.628 | 9 | 314,200 | 0 | 0,0,0 |
+  | min | 3/3 | $0.538 | 8 | 254,800 | 0 | 0,0,0 |
+
+  Vs `min`: full +27.1% cost and +50% turns; no-codegraph +17.3% and +37.5%; no-agents +30.0% and +37.5%; no-skills +16.8% and +12.5%. Reading: removing `skills/` is the only ablation that removes the `odd-workflow` load and it recovers most of the turns (12 to 9) and about 8% of the cost; removing the agents changes nothing (within noise); removing the CodeGraph block saves about 7% but its IQR is wide ($0.077) and it still loads the skill every run, so treat it as weak evidence. What remains in `no-skills` against `min` (+17% cost, +1 turn) is the rest of the always-loaded CLAUDE.md (persona, engram, orchestrator and CodeGraph blocks) and the output style. Turn cause from the raw streams (`raw/`, tool_use sequences): in `full` the model's first calls are the same as in `min` (`git ls-files`, read the sources), then one `Skill:odd-workflow` turn (the skill body, 5.6 KB, enters the context and is re-read on every later turn), then it adds verification steps `min` skips: a baseline `go test ./...` before editing and a `gofmt -w ... && git diff ledger/` after the shared-helper change (full-0: 10 calls; min-0: 7 calls without the baseline test run or the diff). No CodeGraph tool or probe, no Engram call and no `ToolSearch` appears in any of the 15 runs (the harness loads no MCP servers), so the codegraph block cost is its prompt tokens only. One outlier: no-agents rep 0 used 18 turns (7 `Write`, 1 `Edit`), a different working style rather than an effect of the missing agents (its reps 1 and 2 took 10 and 11). Evidence: `odd/evidence/t12-ablation-always-loaded.jsonl`.
