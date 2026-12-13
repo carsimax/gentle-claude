@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -180,5 +182,81 @@ func TestSyncRewritesLegacyFullDelegationSectionAndLegacyState(t *testing.T) {
 	}
 	if strings.Contains(stateText(t, home), "claude_orchestrator_mode") {
 		t.Fatalf("the next state write must drop the legacy key:\n%s", stateText(t, home))
+	}
+}
+
+func TestLegacyFullDelegationMigrationPreservesUserContentAndIsIdempotent(t *testing.T) {
+	home := stubClaudeModeHome(t)
+	claudeModeInstall(t)
+	organic := claudeMD(t, home)
+
+	const (
+		top    = "USER-LINE-TOP keep me"
+		middle = "USER-LINE-MIDDLE keep me"
+		bottom = "USER-LINE-BOTTOM keep me"
+	)
+	closing := "<!-- /gentle-ai:agent-routing -->"
+	legacy := strings.Replace(organic, closing, "\n\n"+fullDelegationHeading+"\n\nYou are a COORDINATOR in full delegation mode: you never implement.\n"+closing+"\n\n"+middle+"\n", 1)
+	if legacy == organic {
+		t.Fatal("fixture marker not found in CLAUDE.md")
+	}
+	legacy = top + "\n\n" + legacy + "\n" + bottom + "\n"
+	path := filepath.Join(home, ".claude", "CLAUDE.md")
+	if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	claudeModeSync(t)
+	first := claudeMD(t, home)
+	for _, line := range []string{top, middle, bottom} {
+		if !strings.Contains(first, line) {
+			t.Fatalf("user line %q was lost:\n%s", line, first)
+		}
+	}
+	if strings.Contains(first, "COORDINATOR in full delegation") {
+		t.Fatal("legacy full delegation text must be dropped")
+	}
+	if n := strings.Count(first, "<!-- gentle-ai:agent-routing -->"); n != 1 {
+		t.Fatalf("agent-routing marker count = %d, want 1", n)
+	}
+
+	claudeModeSync(t)
+	if second := claudeMD(t, home); second != first {
+		t.Fatalf("second sync changed CLAUDE.md:\n--- first ---\n%s\n--- second ---\n%s", first, second)
+	}
+}
+
+func fileSHA256(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+func TestOrchestratorModeInvalidValueDoesNotMutateAndRepeatWarnsOnce(t *testing.T) {
+	home := stubClaudeModeHome(t)
+	claudeModeInstall(t)
+	statePath := state.Path(home)
+	mdPath := filepath.Join(home, ".claude", "CLAUDE.md")
+	stateBefore, mdBefore := fileSHA256(t, statePath), fileSHA256(t, mdPath)
+
+	if _, err := RunSync([]string{"--agent", "claude-code", "--scope", "global", "--orchestrator-mode", "bogus"}); err == nil {
+		t.Fatal("sync with an invalid --orchestrator-mode must fail")
+	}
+	if got := fileSHA256(t, statePath); got != stateBefore {
+		t.Fatal("state.json changed after a rejected sync")
+	}
+	if got := fileSHA256(t, mdPath); got != mdBefore {
+		t.Fatal("CLAUDE.md changed after a rejected sync")
+	}
+
+	notice := captureOrchestratorModeNotice(t)
+	if _, err := ParseSyncFlags([]string{"--orchestrator-mode", "organic", "--orchestrator-mode", "full-delegation"}); err != nil {
+		t.Fatalf("ParseSyncFlags error = %v", err)
+	}
+	if got := notice.String(); got != orchestratorModeDeprecation {
+		t.Fatalf("repeated flag stderr = %q, want exactly one %q", got, orchestratorModeDeprecation)
 	}
 }
