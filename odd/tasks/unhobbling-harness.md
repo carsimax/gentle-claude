@@ -19,10 +19,10 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
 
 - [x] T1 (S1) eval tool; route delegated (bounded writer); done; commits 548ecb012 and 1196ceff2.
 - [x] T2 (S2) baseline run; route inline by parent; done. Static and behavioral baselines recorded (see `odd/ROADMAP.md` Baseline); evidence commit pending.
-- [ ] T3 (S3) pending.
+- [x] T3 (S3) covered by T8 (moved out of always-loaded) and T5 (skill text de-boosted); the always-loaded ODD block no longer exists after T8.
 - [ ] T4 (S4) pending.
-- [ ] T5 (S5) route: delegated writer; U1 removes the full-delegation mode (measured first). In progress.
-- [ ] T6 (S6) pending.
+- [x] T5 (S5) route: delegated writer; done; commit `346ace9a7`. U1 (`f86f697ea`) did the full-delegation removal earlier.
+- [x] T6 (S6) route: delegated writer; done; commit pending (parent). Hooks were not changed: the attribution rule moved to a settings key instead.
 - [-] T7 (S7) dropped: superseded by `odd/tasks/claude-only-fork.md`; there will be no other runtimes to propagate to.
 - [x] T8 (S8) route: delegated writers U-A (minimal render), U-B (skills), U-C (hook/doctor/baselines), plus one correction batch; done. Commits:
   - `4d104e0fa`: minimal CLAUDE.md plus skills. The two original commits were squashed into one after the verifier's B4 finding that the first of them did not build alone. The pre-squash backup branch is `backup/t8-pre-squash`.
@@ -76,3 +76,14 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
   | shared-helper | 0.245 | 0.230 | 0.175 |
 
   t9 vs t8: -6% to -18%. t9 vs min: +22% to +32%, down from +40% to +50% at t8. Caveat: the harness loads no MCP servers (`"mcp_servers":[]`), so Engram was never called in any variant; the effect of the slim block on memory use is unmeasured. Separately, the earlier ablation in `odd/evidence/ablation-claudemd-blocks.jsonl` (72 runs) found that removing the engram block saved 12-19%, agents+skills 8-15%, codegraph 4-8%, and persona was neutral. The remaining gap to min is the rest of CLAUDE.md (codegraph 4.4KB, orchestrator, persona) plus agents and skills. The next cut needs a user decision.
+- L27 T5 measurement. The `odd-workflow` skill went from 38,810 to 20,454 bytes. 12 runs with `--prompt-prefix "Use the odd-workflow skill for this task. "`; feature and shared-helper, 3 reps each; all succeeded. The skill loaded in 6 of 6 runs per variant; subagent spawns were 0. Median cost: feature $0.330 -> $0.305 (-7.7%), shared-helper $0.306 -> $0.319 (+4.2%), within noise. Delegation is still unexercised. Evidence: `odd/evidence/t5-delegation-guidance.jsonl`.
+- L28 T6 outcome. The persona went from 1,637 to 322 bytes (neutral) and from 1,829 to 514 (gentleman). The output styles went from 5,446 to 5,427 and from 7,128 to 6,679. The installed CLAUDE.md went from 8,727 to 7,412 bytes. Attribution is enforced by `settings.json` `attribution: {commit: "", pr: ""}`, the documented key (`includeCoAuthoredBy` is deprecated since v2.0.62). User values are kept, and uninstall removes only the blank keys. Measurement, 24 runs, all succeeded:
+
+  | Task | Before | After | Delta |
+  |---|---|---|---|
+  | bugfix | $0.159 | $0.162 | +2.1% |
+  | feature | $0.311 | $0.320 | +2.9% |
+  | question | $0.201 | $0.197 | -1.8% |
+  | shared-helper | $0.210 | $0.224 | +6.5% |
+
+  Cost-neutral within noise, which matches the ablation. The change is for correctness and de-duplication, not cost. Evidence: `odd/evidence/t6-persona-dedupe.jsonl`. Caveat: the eval harness `snapshot-home` does not carry the settings `attribution` key.
