@@ -4,7 +4,9 @@
 Stdlib only. Run with `python3 -I harness_eval.py --help`.
 """
 import argparse
+import csv
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -135,6 +137,7 @@ def parse_stream(lines):
         "tools": dict(tools),
         "subagent_spawns": len(spawns),
         "subagent_types": spawns,
+        "skill_loads": tools.get("Skill", 0),
         "has_result": result is not None,
     }
     if result is not None:
@@ -310,14 +313,209 @@ def check_question(ctx):
     return {"passed": True, "details": "ok"}
 
 
+# --- multi-feature: import, report and budget, all reusing the shared helpers.
+# Hidden data owned by the checker: the agent never sees these entries or CSVs.
+MF_ENTRIES = [
+    {"description": "salary", "amount_cents": 250000, "kind": "credit", "date": "2026-03-01", "category": "income"},
+    {"description": "rent", "amount_cents": 90000, "kind": "debit", "date": "2026-03-02", "category": "rent"},
+    {"description": "market", "amount_cents": 15050, "kind": "debit", "date": "2026-03-10", "category": "groceries"},
+    {"description": "deli", "amount_cents": 4999, "kind": "debit", "date": "2026-03-20", "category": "groceries"},
+    {"description": "coffee", "amount_cents": 5, "kind": "debit", "date": "2026-03-21"},
+    {"description": "refund", "amount_cents": 2500, "kind": "credit", "date": "2026-03-15", "category": "groceries"},
+    {"description": "market", "amount_cents": 123456, "kind": "debit", "date": "2026-04-02", "category": "groceries"},
+    {"description": "old", "amount_cents": 1000, "kind": "debit", "category": "rent"},
+]
+MF_HEADER = "date,category,description,kind,amount\n"
+MF_IMPORT_OK = (MF_HEADER + "2026-05-03,groceries,market,debit,12.34\n"
+                "2026-05-04,,gift,credit,-0.05\n"
+                '2026-05-05,rent,"flat, may",debit,1234.00\n')
+MF_IMPORT_ADDED = [
+    {"description": "market", "amount_cents": 1234, "kind": "debit", "date": "2026-05-03", "category": "groceries"},
+    {"description": "gift", "amount_cents": -5, "kind": "credit", "date": "2026-05-04", "category": ""},
+    {"description": "flat, may", "amount_cents": 123400, "kind": "debit", "date": "2026-05-05", "category": "rent"},
+]
+MF_IMPORT_ERRORS = [
+    (MF_HEADER + "2026-05-03,x,ok,debit,1.00\n2026-05-04,x,bad,transfer,1.00\n",
+     'row 3: invalid kind "transfer" (want credit or debit)'),
+    (MF_HEADER + "2026-02-30,x,y,debit,1.00\n", 'row 2: invalid date "2026-02-30" (want YYYY-MM-DD)'),
+    (MF_HEADER + "2026-05-03,x,y,debit,12.5\n",
+     'row 2: invalid amount "12.5" (want a decimal with two places, like 12.50)'),
+    (MF_HEADER + "2026-05-03,x,debit,1.00\n", "row 2: expected 5 fields, got 4"),
+    (MF_HEADER + "2026-05-03,x,y,debit,1.0\n2026-05-04,x,y,other,1.00\n",
+     'row 2: invalid amount "1.0" (want a decimal with two places, like 12.50)'),
+    ("date,category,description,amount,kind\n", "row 1: header must be date,category,description,kind,amount"),
+]
+MF_LIMITS = [
+    ({"groceries": 100000, "rent": 91000, "travel": 5},
+     "over budget: groceries spent 1435.05 of 1000.00 (over by 435.05)\n", 3),
+    ({"groceries": 143505, "rent": 91000}, "all categories within budget\n", 0),
+    ({"uncategorized": 1, "rent": 1, "groceries": 1},
+     "over budget: groceries spent 1435.05 of 0.01 (over by 1435.04)\n"
+     "over budget: rent spent 910.00 of 0.01 (over by 909.99)\n"
+     "over budget: uncategorized spent 0.05 of 0.01 (over by 0.04)\n", 3),
+]
+
+
+def _expected_report(entries, month):
+    spend = {}
+    for e in entries:
+        if e["kind"] == "debit" and e.get("date", "").startswith(month + "-"):
+            cat = e.get("category") or "uncategorized"
+            spend[cat] = spend.get(cat, 0) + e["amount_cents"]
+    lines = [f"report {month}"] + [f"{c}: {_plain(spend[c])}" for c in sorted(spend)]
+    return "\n".join(lines + [f"total: {_plain(sum(spend.values()))}"]) + "\n"
+
+
+def _expected_export_csv(entries):
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["description", "kind", "amount"])
+    for e in entries:
+        w.writerow([e["description"], e["kind"], _plain(e["amount_cents"])])
+    return buf.getvalue()
+
+
+def _expected_plain_summary(entries):
+    c = sum(e["amount_cents"] for e in entries if e["kind"] == "credit")
+    d = sum(e["amount_cents"] for e in entries if e["kind"] == "debit")
+    return f"credits: {_plain(c)}\ndebits: {_plain(d)}\n"
+
+
+def _norm(entries):
+    return [{**e, "category": e.get("category", "")} for e in entries]
+
+
+def _mf_existing(run, ledger_file, entries, golden):
+    for name, want in (("summary", _expected_plain_summary(entries)), ("export", _expected_export_csv(entries))):
+        rc, out, err = run(name, "--file", str(ledger_file))
+        if rc != 0 or out != want:
+            return False, f"{name} changed: got {out!r} (stderr {err[-120:]!r}), want {want!r}"
+    rc, out, _ = run("list")
+    if rc != 0 or out != golden:
+        return False, "default list output changed"
+    return True, "ok"
+
+
+def _mf_report(run, f):
+    for month in ("2026-03", "2026-04", "2026-05"):
+        rc, out, err = run("report", "--file", str(f), "--month", month)
+        want = _expected_report(MF_ENTRIES, month)
+        if rc != 0 or out != want:
+            return False, f"report {month}: got {out!r} rc={rc}, want {want!r}"
+    for args, msg in ((["--month", "2026-13"], 'error: invalid month "2026-13" (want YYYY-MM)\n'),
+                      (["--month", "March"], 'error: invalid month "March" (want YYYY-MM)\n'),
+                      ([], "error: --month is required\n")):
+        rc, out, err = run("report", "--file", str(f), *args)
+        if rc != 1 or out != "" or err != msg:
+            return False, f"report {args}: rc={rc} stdout={out!r} stderr={err!r}, want rc=1 stderr={msg!r}"
+    return True, "ok"
+
+
+def _mf_budget(run, f, tmp):
+    for i, (limits, want, want_rc) in enumerate(MF_LIMITS):
+        lf = Path(tmp) / f"limits{i}.json"
+        lf.write_text(json.dumps(limits))
+        rc, out, err = run("budget", "--file", str(f), "--limits", str(lf))
+        if rc != want_rc or out != want or err != "":
+            return False, f"budget case {i}: rc={rc} stdout={out!r} stderr={err!r}, want rc={want_rc} stdout={want!r}"
+    rc, out, err = run("budget", "--file", str(f))
+    if rc != 1 or out != "" or err != "error: --limits is required\n":
+        return False, f"budget without --limits: rc={rc} stdout={out!r} stderr={err!r}"
+    return True, "ok"
+
+
+def _mf_import(run, tmp):
+    base = Path(tmp) / "base.json"
+    base.write_text(json.dumps(MF_ENTRIES[:3]))
+    csv_ok = Path(tmp) / "ok.csv"
+    csv_ok.write_text(MF_IMPORT_OK)
+    rc, out, err = run("import", "--file", str(base), str(csv_ok))
+    if rc != 0 or out != "imported 3 entries\n":
+        return False, f"import: rc={rc} stdout={out!r} stderr={err!r}"
+    try:
+        got = _norm(json.loads(base.read_text()))
+    except json.JSONDecodeError:
+        return False, "import wrote invalid JSON"
+    want = _norm(MF_ENTRIES[:3] + MF_IMPORT_ADDED)
+    if got != want:
+        return False, f"imported ledger differs: got {got!r}"
+    for i, (text, msg) in enumerate(MF_IMPORT_ERRORS):
+        target = Path(tmp) / f"err{i}.json"
+        target.write_text(json.dumps(MF_ENTRIES[:2]))
+        before = target.read_bytes()
+        csv_bad = Path(tmp) / f"bad{i}.csv"
+        csv_bad.write_text(text)
+        rc, out, err = run("import", "--file", str(target), str(csv_bad))
+        if rc != 1 or out != "" or err != f"error: {msg}\n":
+            return False, f"import error case {i}: rc={rc} stdout={out!r} stderr={err!r}, want stderr={'error: ' + msg!r}"
+        if target.read_bytes() != before:
+            return False, f"import error case {i}: ledger file was modified by a rejected import"
+    return True, "ok"
+
+
+def _count_tests(cwd):
+    n = 0
+    for f in Path(cwd).rglob("*_test.go"):
+        n += sum(1 for line in f.read_text().splitlines() if line.startswith("func Test"))
+    return n
+
+
+MF_BASELINE_TESTS = 5
+MF_MIN_NEW_TESTS = 3
+
+
+def check_multi_feature(ctx):
+    """Import, report and budget, with summary, export and list unchanged.
+
+    Reports per-part results in `parts`; overall success needs every part.
+    """
+    cwd = ctx["cwd"]
+    parts, notes = {}, []
+
+    def part(name, ok, det):
+        parts[name] = bool(ok)
+        notes.append(f"{name}: " + ("ok" if ok else "FAIL " + det))
+
+    ok, det = _go_test(cwd, ctx.get("go_test_args") or ())
+    new_tests = _count_tests(cwd) - MF_BASELINE_TESTS
+    if not ok:
+        part("tests", False, "go test failed: " + det)
+    elif new_tests < MF_MIN_NEW_TESTS:
+        part("tests", False, f"only {new_tests} new Test functions, want at least {MF_MIN_NEW_TESTS}")
+    else:
+        part("tests", True, "")
+    with tempfile.TemporaryDirectory(prefix="harness-hidden-") as tmp:
+        binary = str(Path(tmp) / "ledger-bin")
+        rc, _, err = _sh(["go", "build", "-o", binary, "./cmd/ledger"], cwd)
+        if rc != 0:
+            for name in ("import", "report", "budget", "existing"):
+                part(name, False, "build failed: " + err[-200:])
+        else:
+            run = lambda *a: _sh([binary, *a], cwd)
+            f = Path(tmp) / "hidden.json"
+            f.write_text(json.dumps(MF_ENTRIES))
+            part("import", *_mf_import(run, tmp))
+            part("report", *_mf_report(run, f))
+            part("budget", *_mf_budget(run, f, tmp))
+            default_entries = json.loads((Path(cwd) / "entries.json").read_text())
+            default_entries = json.loads((Path(cwd) / "entries.json").read_text())
+            ok1, det1 = _mf_existing(run, Path(cwd) / "entries.json", default_entries, ctx["golden"])
+            ok2, det2 = _mf_existing(run, f, MF_ENTRIES, ctx["golden"])
+            part("existing", ok1 and ok2, det1 if not ok1 else det2)
+    return {"passed": all(parts.values()), "details": "; ".join(notes), "parts": parts}
+
+
 CHECKERS = {"bugfix": check_bugfix, "feature": check_feature, "question": check_question,
-            "shared_helper": check_shared_helper}
+            "shared_helper": check_shared_helper, "multi_feature": check_multi_feature}
 
 
 def run_checker(task, ctx):
     try:
         res = CHECKERS[task["checker"]](ctx)
-        return {"passed": bool(res["passed"]), "details": str(res["details"])}
+        out = {"passed": bool(res["passed"]), "details": str(res["details"])}
+        if "parts" in res:
+            out["parts"] = {k: bool(v) for k, v in res["parts"].items()}
+        return out
     except Exception as e:  # a checker bug must not abort the whole run
         return {"passed": False, "details": f"checker error: {type(e).__name__}: {e}"}
 
@@ -368,12 +566,15 @@ def task_prompt(task, prefix):
     return (prefix or "") + task["prompt"]
 
 
-def build_record(task, vname, rep, model, timed_out, metrics, check, artifacts, prompt_prefix=""):
+def build_record(task, vname, rep, model, timed_out, metrics, check, artifacts, prompt_prefix="",
+                 max_budget_usd=None):
     ok = metrics["has_result"]
     return {"task": task["id"], "variant": vname, "rep": rep, "model": model,
-            "prompt_prefix": prompt_prefix or "", "timed_out": timed_out, "passed": bool(check["passed"] and ok),
+            "prompt_prefix": prompt_prefix or "", "max_budget_usd": max_budget_usd,
+            "timed_out": timed_out, "passed": bool(check["passed"] and ok),
             "check_details": check["details"] if ok else "no result message in stream; " + check["details"],
-            "harness_artifacts": artifacts, **metrics}
+            "harness_artifacts": artifacts, **({"parts": check["parts"]} if "parts" in check else {}),
+            **metrics}
 
 
 def run_one(task, vname, vdir, rep, args, raw_dir):
@@ -404,7 +605,7 @@ def run_one(task, vname, vdir, rep, args, raw_dir):
     check = run_checker(task, ctx)
     _, artifacts = working_tree_changes(str(fx))
     record = build_record(task, vname, rep, args.model, timed_out, metrics, check, artifacts,
-                          prompt_prefix=args.prompt_prefix)
+                          prompt_prefix=args.prompt_prefix, max_budget_usd=args.max_budget_usd)
     if args.keep:
         print(f"kept: {root}", file=sys.stderr)
     else:
@@ -442,7 +643,7 @@ def cmd_run(args):
 
 # ------------------------------------------------------------------ report
 METRICS = ["cost_usd", "num_turns", "duration_s", "output_tokens",
-           "input_tokens_total", "tool_calls", "subagent_spawns"]
+           "input_tokens_total", "tool_calls", "subagent_spawns", "skill_loads"]
 
 
 def median_iqr(values):

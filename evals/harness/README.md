@@ -4,7 +4,7 @@ Measures what a Claude Code harness variant (CLAUDE.md, agents, skills, output s
 hooks) costs and whether it still gets the job done. Each run executes a task
 from `tasks.json` against a throwaway copy of `fixtures/ledger` and records
 success (task checker), cost, turns, duration, tokens, tool calls and subagent
-spawns, taken from `claude --output-format stream-json`.
+spawns and Skill loads (`skill_loads`), taken from `claude --output-format stream-json`.
 
 Python 3 stdlib only; run it with `python3 -I`.
 
@@ -43,6 +43,16 @@ Defined in `tasks.json`, each with a programmatic checker:
   on checker-owned entry files (summary, export and list output). The reference
   and naive solutions used to test the checker live in `testdata/shared_helper/`,
   outside the fixture the agent sees.
+- `multi-feature`: large, three independent parts in one request (`import` a CSV,
+  `report --month`, `budget` limits), each with exact output formats and error
+  messages. All three must reuse `ledger.FormatAmount` and the existing loader and
+  leave `summary`, `export` and `list` unchanged. The prompt never mentions
+  delegation, skills or subagents, so the run shows whether the model splits the
+  work on its own. The hidden checker reports per-part results (`parts`: tests,
+  import, report, budget, existing); overall success needs every part. Reference
+  and naive solutions are in `testdata/multi_feature/` (the naive one is applied
+  on top of `good` and changes the `export` CSV, which the checker must fail).
+  Each result row records `max_budget_usd`, the per-run budget.
 
 ## Isolation and side effects
 

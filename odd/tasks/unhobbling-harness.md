@@ -14,6 +14,7 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
 - S7 (superseded by `odd/tasks/claude-only-fork.md`) Propagate the accepted changes to all 12 runtime orchestrators and update the phrase-pinning tests (`orchestrator_evidence_budget_test.go` and others). Superseded because there will be no other runtimes to propagate to.
 - S8 Minimal always-loaded harness plus on-demand skills. The installed CLAUDE.md keeps the persona, the slim engram protocol, codegraph guidance (when selected) and one minimal block of working guidance. ODD, delegation and the RDD review lifecycle move to the on-demand skills `odd-workflow` and `rdd-review`. The agents are kept. Measured against the `min` variant (L19) before closing.
 - S9 Slim Engram block. The always-loaded `engram-protocol` block shrinks to a few lines (save durable decisions with `mem_save`; search when the user refers to past work), because the Engram MCP server instructions and SessionStart hook already carry the full protocol. Measured against the T8 install and `min` before closing.
+- S10 Large eval task that can exercise delegation: a multi-unit feature in the ledger fixture with independent parts and a hidden checker, so delegation, skill loading and verification can be measured before T4.
 
 ## Tasks
 
@@ -29,6 +30,7 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
   - `a621dd980`: the eval harness now carries skills into variants.
   - `3e81bb2b3`: the verifier corrections.
 - [x] T9 (S9) route: delegated writer; done; commit `7eb2de866`.
+- [ ] T10 (S10) route: delegated writer. In progress.
 
 ## Log
 
@@ -87,3 +89,12 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
   | shared-helper | $0.210 | $0.224 | +6.5% |
 
   Cost-neutral within noise, which matches the ablation. The change is for correctness and de-duplication, not cost. Evidence: `odd/evidence/t6-persona-dedupe.jsonl`. Caveat: the eval harness `snapshot-home` does not carry the settings `attribution` key.
+- L29 (2026-12-13) user question: "¿Agrego una tarea de eval grande, de las que delegan, antes de tocar T4?" User answer: "ok".
+- L30 (2026-12-13) T10 writer result (uncommitted; T10 stays open for the parent). Design: task `multi-feature` in `evals/harness/tasks.json`, checker `check_multi_feature`, references in `evals/harness/testdata/multi_feature/{good,naive}` (naive is applied on top of good). One prompt asks for three independent parts on the ledger fixture, with exact output formats and error messages and no mention of delegation, skills or subagents: (a) `import [--file F] rows.csv` (CSV `date,category,description,kind,amount`, first invalid row reported as `error: row N: ...`, exit 1, file untouched); (b) `report --month YYYY-MM` (debits by category, alphabetical, `uncategorized`, `total:`); (c) `budget --limits L.json` (`over budget: ...` lines, exit 3, or `all categories within budget`). Shared invariant: `ledger.FormatAmount` and the existing loader are reused, and `summary`, `export` (3-column CSV) and `list` stay unchanged. Entries gain optional `date` and `category` JSON fields. Checker: Go tests must pass with at least 3 new Test functions, then hidden entries and CSVs are run against a built binary. It reports per-part results in `parts` (`tests`, `import`, `report`, `budget`, `existing`); overall success needs all five. The reference solution is 7 new or changed source files plus tests (about 330 lines); the naive one adds date and category columns to `export` so that it round-trips with `import`, and the checker fails only `existing`. Harness metrics: `skill_loads` (Skill tool_use count) added to `parse_stream` and to `METRICS`, `parts` and `max_budget_usd` carried in each record; subagent spawns were already counted. RED: 12 of the new tests failed first (KeyError `skill_loads`, missing task and `parts`); GREEN: `python3 -I -m unittest discover -s evals/harness -p 'test_harness_eval.py'` 38 tests OK. Calibration (opus, 3 reps, `--max-budget-usd 6`, fresh fork install at HEAD 54d8a8c85 for `cur`; `min` = `odd/evidence/minimal-variant-CLAUDE.md`, no agents, no skills, same settings and output style); all 6 runs passed every part:
+
+  | Variant | success | cost (median) | turns | duration | subagent spawns | skill loads |
+  |---|---|---|---|---|---|---|
+  | cur | 3/3 | $0.697 | 13 | 126.6s | 0 | 1 per run (`odd-workflow`, 3 of 3) |
+  | min | 3/3 | $0.524 | 8 | 104.2s | 0 | 0 |
+
+  `cur` costs +32.9% and +62.5% turns with no success gain. No `subagent_type` values (no spawns). Reading: the task is large enough (about 130s and 8-13 turns, $0.5-0.7) for `cur` to load `odd-workflow` unprompted, which the small tasks never triggered, but Opus 5.5 still did all three parts alone in one session, so delegation stays unexercised. Evidence: `odd/evidence/t10-multi-feature-calibration.jsonl`.

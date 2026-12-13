@@ -317,6 +317,112 @@ class SharedHelperTest(unittest.TestCase):
         self.assertEqual(he._grouped(-100000), "-1,000.00")
         self.assertEqual(he._plain(-123456), "-1234.56")
 
+class RunMetricsTest(unittest.TestCase):
+    def stream(self, *blocks):
+        lines = [json.dumps({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "name": n, "input": i} for n, i in blocks]}})]
+        lines.append(json.dumps({"type": "result", "total_cost_usd": 1, "num_turns": 1,
+                                 "duration_ms": 1000, "usage": {}}))
+        return lines
+
+    def test_skill_loads_count_skill_tool_uses(self):
+        m = he.parse_stream(self.stream(("Skill", {"skill": "odd-workflow"}),
+                                        ("Skill", {"skill": "rdd-review"}), ("Read", {})))
+        self.assertEqual(m["skill_loads"], 2)
+        self.assertEqual(m["subagent_spawns"], 0)
+        self.assertEqual(he.parse_stream(self.stream(("Read", {})))["skill_loads"], 0)
+        self.assertEqual(he.parse_stream([])["skill_loads"], 0)
+
+    def test_sample_stream_has_no_skill_loads_and_still_counts_spawns(self):
+        m = he.parse_stream((HERE / "testdata" / "sample_stream.jsonl").read_text().splitlines())
+        self.assertEqual(m["skill_loads"], 0)
+        self.assertEqual(m["subagent_spawns"], 2)
+
+    def test_skill_loads_is_a_reported_metric(self):
+        self.assertIn("skill_loads", he.METRICS)
+        self.assertIn("subagent_spawns", he.METRICS)
+
+    def test_record_carries_budget_and_parts_when_given(self):
+        m = he.parse_stream([])
+        check = {"passed": True, "details": "ok", "parts": {"a": True}}
+        rec = he.build_record({"id": "t"}, "v", 0, "m", False, m, check, [], max_budget_usd=6.0)
+        self.assertEqual(rec["max_budget_usd"], 6.0)
+        self.assertEqual(rec["parts"], {"a": True})
+        rec = he.build_record({"id": "t"}, "v", 0, "m", False, m, {"passed": True, "details": "ok"}, [])
+        self.assertIsNone(rec["max_budget_usd"])
+        self.assertNotIn("parts", rec)
+
+    def test_run_checker_passes_parts_through(self):
+        he.CHECKERS["parts"] = lambda ctx: {"passed": True, "details": "ok", "parts": {"a": True}}
+        self.addCleanup(he.CHECKERS.pop, "parts")
+        self.assertEqual(he.run_checker({"checker": "parts"}, {})["parts"], {"a": True})
+
+
+class MultiFeatureTest(unittest.TestCase):
+    """The reference solutions live in testdata/, never in the agent-visible fixture."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.fx, self.baseline, self.golden = he.prepare_fixture(self.root)
+        self.task = {t["id"]: t for t in he.load_tasks()}["multi-feature"]
+
+    def check(self):
+        ctx = {"cwd": str(self.fx), "baseline": self.baseline, "golden": self.golden,
+               "result_text": "", "go_test_args": self.task["go_test_args"]}
+        return he.run_checker(self.task, ctx)
+
+    def overlay(self, *names):
+        for name in names:
+            shutil.copytree(HERE / "testdata" / "multi_feature" / name, self.fx, dirs_exist_ok=True)
+
+    def test_task_prompt_does_not_steer_delegation(self):
+        low = self.task["prompt"].lower()
+        for word in ("subagent", "skill", "delegate", "agent"):
+            self.assertNotIn(word, low)
+
+    def test_unmodified_fixture_fails_every_new_part_but_keeps_existing(self):
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertEqual(res["parts"], {"tests": False, "import": False, "report": False,
+                                        "budget": False, "existing": True})
+
+    def test_reference_solution_passes_every_part(self):
+        self.overlay("good")
+        res = self.check()
+        self.assertTrue(res["passed"], res["details"])
+        self.assertEqual(res["parts"], {"tests": True, "import": True, "report": True,
+                                        "budget": True, "existing": True})
+
+    def test_naive_export_change_fails_only_the_shared_invariant(self):
+        self.overlay("good", "naive")
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertEqual(res["parts"], {"tests": True, "import": True, "report": True,
+                                        "budget": True, "existing": False})
+        self.assertIn("export", res["details"])
+
+    def test_missing_tests_fail_the_tests_part(self):
+        self.overlay("good")
+        (self.fx / "ledger" / "features_test.go").unlink()
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertFalse(res["parts"]["tests"])
+        self.assertTrue(res["parts"]["import"])
+
+    def test_reference_is_not_in_visible_fixture(self):
+        self.assertFalse((he.FIXTURE / "ledger" / "importcsv.go").exists())
+        self.assertNotIn("Category", (he.FIXTURE / "ledger" / "ledger.go").read_text())
+
+    def test_expected_report_helpers(self):
+        entries = [{"description": "a", "amount_cents": 150, "kind": "debit", "date": "2026-03-01", "category": "x"},
+                   {"description": "b", "amount_cents": 5, "kind": "debit", "date": "2026-03-02"},
+                   {"description": "c", "amount_cents": 9, "kind": "credit", "date": "2026-03-02"},
+                   {"description": "d", "amount_cents": 7, "kind": "debit"}]
+        self.assertEqual(he._expected_report(entries, "2026-03"),
+                         "report 2026-03\nuncategorized: 0.05\nx: 1.50\ntotal: 1.55\n")
+        self.assertEqual(he._expected_report(entries, "2026-05"), "report 2026-05\ntotal: 0.00\n")
+
 
 if __name__ == "__main__":
     unittest.main()
