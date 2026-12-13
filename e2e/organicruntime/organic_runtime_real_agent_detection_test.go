@@ -72,8 +72,6 @@ func TestOrganicConfiguredAgentReceivesRoutingGuidanceRealAgents(t *testing.T) {
 			var skills []byte
 			for _, skillPath := range []string{
 				".claude/skills/odd-workflow/SKILL.md",
-				".claude/skills/odd-workflow/references/delegation.md",
-				".claude/skills/odd-workflow/references/odd-reference.md",
 				".claude/skills/rdd-review/SKILL.md",
 			} {
 				content, skillErr := os.ReadFile(filepath.Join(workspace, filepath.FromSlash(skillPath)))

@@ -30,9 +30,7 @@ f481d5c92cd9cd14b61a8efa1398a7a97f70ee52a54ac41a4c289f3c09fc2984  644  .claude/s
 4db924d33425f317d5cc0b5b8881c4015bdc0193e3c2a218939352ae85cc369e  644  .claude/skills/go-testing/references/examples.md
 ac2a4fcfd762d8e3a873742f05a71287f96294f5063d740957f81b41ff8b8486  644  .claude/skills/judgment-day/SKILL.md
 54129fabda5e66ad5010f84e6a4ae75dd1ce1efb0736f79824ceec9491e9d474  644  .claude/skills/judgment-day/references/prompts-and-formats.md
-7033a5ef3dfd69a771ddc868e30beb3362c7c9e8d17e90f1053f765749f53807  644  .claude/skills/odd-workflow/SKILL.md
-41abad0e0e0c5baf4ef4338a1a08d3142576902469c6a8e20f4cb64a0bc1d967  644  .claude/skills/odd-workflow/references/delegation.md
-df8b493131c9f89630b9de38aa578397ff61f8436dc6e85d53a59fde688e59a7  644  .claude/skills/odd-workflow/references/odd-reference.md
+e01e5b57ba4c897051c7a7261a84edae2aa8876cdba40d650b308a7ec92aa9e5  644  .claude/skills/odd-workflow/SKILL.md
 f08e27bd7360b5d47ad0b6b89cd1917776f42bd8326c1ebfdeeda76ab7ae31b4  644  .claude/skills/rdd-review/SKILL.md
 2e560aec25d3e6f880626b894333c141c7dd98e6a0f3c35af9693b6e8538f357  644  .claude/skills/skill-creator/SKILL.md
 2ad7c0201665b535baa6235f9920c4f0e2341be418b4efa0689064c9a1a0883c  644  .claude/skills/skill-creator/references/skill-style-guide.md

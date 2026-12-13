@@ -9,7 +9,7 @@ import (
 )
 
 // The ODD workflow and the RDD review lifecycle are on-demand skills: they must
-// install by default for Claude, references included.
+// install by default for Claude.
 func TestODDSkillsAreDefaultFoundationSkills(t *testing.T) {
 	for _, preset := range []model.PresetID{model.PresetFullGentleman, model.PresetEcosystemOnly, "", "unknown"} {
 		present := make(map[model.SkillID]bool)
@@ -34,8 +34,6 @@ func TestInjectInstallsODDSkillsWithReferencesForClaude(t *testing.T) {
 	skillsDir := filepath.Join(home, ".claude", "skills")
 	for _, path := range []string{
 		filepath.Join(skillsDir, "odd-workflow", "SKILL.md"),
-		filepath.Join(skillsDir, "odd-workflow", "references", "delegation.md"),
-		filepath.Join(skillsDir, "odd-workflow", "references", "odd-reference.md"),
 		filepath.Join(skillsDir, "rdd-review", "SKILL.md"),
 	} {
 		info, err := os.Stat(path)

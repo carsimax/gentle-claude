@@ -689,10 +689,8 @@ var organicRoutingGuidanceRequiredFragments = []string{
 	"### When to delegate",
 	"## Allowed edit surfaces",
 	"Writers do not commit",
-	"a relevant runnable deterministic test and a clear expected outcome exist",
-	"observe RED before implementing, make it GREEN, then refactor while it stays green",
-	"For passive documentation, an unavailable runner, or no meaningful runnable RED",
-	"run proportionate functional or structural checks",
+	"a runnable deterministic test and a clear expected outcome exist",
+	"observe RED, then GREEN",
 }
 
 // organicRoutingGuidanceRDDFragments pins the receipt-driven development
