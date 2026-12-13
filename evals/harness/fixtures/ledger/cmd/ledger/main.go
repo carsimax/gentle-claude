@@ -12,12 +12,22 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: ledger list [--file entries.json]")
+		fmt.Fprintln(os.Stderr, "usage: ledger list|summary|export [--file entries.json]")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
 	case "list":
 		if err := list(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+	case "summary":
+		if err := summary(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+	case "export":
+		if err := export(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
 		}

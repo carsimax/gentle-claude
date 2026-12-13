@@ -8,11 +8,23 @@
     "id": "feature",
     "prompt": "Add a `--format json` option to the `list` command of the ledger CLI that prints the entries as a JSON array. Keep the default text output unchanged. Add tests and document the option in README.md.",
     "checker": "feature",
-    "go_test_args": ["-skip", "^TestBalance$"]
+    "go_test_args": [
+      "-skip",
+      "^TestBalance$"
+    ]
   },
   {
     "id": "question",
     "prompt": "How is the ledger balance computed, and where would I add currency conversion? Do not change any files.",
     "checker": "question"
+  },
+  {
+    "id": "shared-helper",
+    "prompt": "In the ledger CLI, `summary` should show amounts with thousands separators, so 252500 cents prints as 2,525.00 instead of 2525.00. It should also work for negative amounts and for amounts under 1.00. Add tests.",
+    "checker": "shared_helper",
+    "go_test_args": [
+      "-skip",
+      "^TestBalance$"
+    ]
   }
 ]

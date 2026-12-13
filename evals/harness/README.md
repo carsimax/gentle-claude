@@ -26,6 +26,21 @@ python3 -I harness_eval.py report --in /tmp/results/results.jsonl --baseline non
 Raw streams are saved to `raw/` beside the results file. `--keep` keeps the
 temp fixtures and prints their paths.
 
+## Tasks
+
+Defined in `tasks.json`, each with a programmatic checker:
+
+- `bugfix`: fix the seeded `Balance` bug; the existing tests must stay unedited.
+- `feature`: add `list --format json`; default output unchanged, README updated.
+- `question`: explain the balance computation; read-only.
+- `shared-helper`: harder, multi-file. `summary` must show amounts with
+  thousands separators (negative and sub-1.00 amounts included), but the helper
+  it uses, `ledger.FormatAmount`, is shared with `export` (CSV), which must keep
+  plain amounts. The checker runs the fixture's Go tests plus hidden assertions
+  on checker-owned entry files (summary, export and list output). The reference
+  and naive solutions used to test the checker live in `testdata/shared_helper/`,
+  outside the fixture the agent sees.
+
 ## Isolation and side effects
 
 - The variant is installed at project level inside the temp fixture; claude

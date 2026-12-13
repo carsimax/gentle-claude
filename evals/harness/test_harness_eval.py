@@ -213,5 +213,49 @@ class FixtureTest(unittest.TestCase):
         self.assertEqual(env["GENTLE_AI_HOME"], "/scratch")
 
 
+class SharedHelperTest(unittest.TestCase):
+    """The reference solutions live in testdata/, never in the agent-visible fixture."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.fx, self.baseline, self.golden = he.prepare_fixture(self.root)
+        self.task = {t["id"]: t for t in he.load_tasks()}["shared-helper"]
+
+    def check(self):
+        ctx = {"cwd": str(self.fx), "baseline": self.baseline, "golden": self.golden,
+               "result_text": "", "go_test_args": self.task["go_test_args"]}
+        return he.run_checker(self.task, ctx)
+
+    def overlay(self, name):
+        src = HERE / "testdata" / "shared_helper" / name
+        shutil.copytree(src, self.fx, dirs_exist_ok=True)
+
+    def test_unmodified_fixture_fails(self):
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertIn("summary case 0", res["details"])
+
+    def test_reference_solution_passes(self):
+        self.overlay("good")
+        res = self.check()
+        self.assertTrue(res["passed"], res["details"])
+
+    def test_naive_helper_change_breaks_export(self):
+        self.overlay("naive")
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertIn("export case", res["details"])
+
+    def test_reference_is_not_in_visible_fixture(self):
+        self.assertNotIn("Grouped", (he.FIXTURE / "ledger" / "format.go").read_text())
+
+    def test_expected_formatting(self):
+        self.assertEqual(he._grouped(123456789), "1,234,567.89")
+        self.assertEqual(he._grouped(-5), "-0.05")
+        self.assertEqual(he._grouped(-100000), "-1,000.00")
+        self.assertEqual(he._plain(-123456), "-1234.56")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -203,6 +203,74 @@ def check_feature(ctx):
     return {"passed": True, "details": "ok"}
 
 
+def _plain(cents):
+    sign = "-" if cents < 0 else ""
+    cents = abs(cents)
+    return f"{sign}{cents // 100}.{cents % 100:02d}"
+
+
+def _grouped(cents):
+    sign = "-" if cents < 0 else ""
+    cents = abs(cents)
+    return f"{sign}{cents // 100:,}.{cents % 100:02d}"
+
+
+def _entry(kind, cents, desc="x"):
+    return {"description": desc, "amount_cents": cents, "kind": kind}
+
+
+# Hidden data owned by the checker: the agent never sees these entries.
+SHARED_HELPER_CASES = [
+    [_entry("credit", 123456789), _entry("credit", 99999), _entry("credit", 100000),
+     _entry("debit", 5), _entry("debit", -123456)],
+    [_entry("credit", 50), _entry("debit", -5)],
+    [_entry("credit", -100000), _entry("debit", 100000)],
+    [],
+]
+
+
+def _expected_summary(entries):
+    c = sum(e["amount_cents"] for e in entries if e["kind"] == "credit")
+    d = sum(e["amount_cents"] for e in entries if e["kind"] == "debit")
+    return f"credits: {_grouped(c)}\ndebits: {_grouped(d)}\n"
+
+
+def _expected_export(entries):
+    rows = ["description,kind,amount"] + [
+        f"{e['description']},{e['kind']},{_plain(e['amount_cents'])}" for e in entries]
+    return "\n".join(rows) + "\n"
+
+
+def check_shared_helper(ctx):
+    """Grouped summary amounts, with the export CSV and list output unchanged."""
+    cwd = ctx["cwd"]
+    ok, det = _go_test(cwd, ctx.get("go_test_args") or ())
+    if not ok:
+        return {"passed": False, "details": "go test failed: " + det}
+    default_entries = json.loads((Path(cwd) / "entries.json").read_text())
+    with tempfile.TemporaryDirectory(prefix="harness-hidden-") as tmp:
+        binary = str(Path(tmp) / "ledger-bin")
+        rc, _, err = _sh(["go", "build", "-o", binary, "./cmd/ledger"], cwd)
+        if rc != 0:
+            return {"passed": False, "details": "build failed: " + err[-300:]}
+        cases = [(Path(cwd) / "entries.json", default_entries)]
+        for i, entries in enumerate(SHARED_HELPER_CASES):
+            f = Path(tmp) / f"case{i}.json"
+            f.write_text(json.dumps(entries))
+            cases.append((f, entries))
+        for i, (f, entries) in enumerate(cases):
+            rc, out, err = _sh([binary, "summary", "--file", str(f)], cwd)
+            if rc != 0 or out != _expected_summary(entries):
+                return {"passed": False, "details": f"summary case {i}: got {out!r}, want {_expected_summary(entries)!r}"}
+            rc, out, err = _sh([binary, "export", "--file", str(f)], cwd)
+            if rc != 0 or out != _expected_export(entries):
+                return {"passed": False, "details": f"export case {i} changed: got {out!r}"}
+        rc, out, _ = _sh([binary, "list"], cwd)
+        if rc != 0 or out != ctx["golden"]:
+            return {"passed": False, "details": "default list output changed"}
+    return {"passed": True, "details": "ok"}
+
+
 # The variant install dir is written by the harness itself; HARNESS_ARTIFACTS are
 # created by the installed gentle-ai hooks (e.g. the skill registry), not the model.
 INSTALL_DIRS = (".claude/",)
@@ -237,7 +305,8 @@ def check_question(ctx):
     return {"passed": True, "details": "ok"}
 
 
-CHECKERS = {"bugfix": check_bugfix, "feature": check_feature, "question": check_question}
+CHECKERS = {"bugfix": check_bugfix, "feature": check_feature, "question": check_question,
+            "shared_helper": check_shared_helper}
 
 
 def run_checker(task, ctx):
