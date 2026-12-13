@@ -17,6 +17,7 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
 - S10 Large eval task that can exercise delegation: a multi-unit feature in the ledger fixture with independent parts and a hidden checker, so delegation, skill loading and verification can be measured before T4.
 - S11 Trim the `odd-workflow` skill to its essentials (task size, the Risk line with the high-risk list, the feature-document format and work-unit commits, a few lines on delegation) and measure on `multi-feature` whether the cur-vs-min overhead from L30 drops.
 - S12 Ablation of the always-loaded pieces (the CodeGraph block, `agents/`, `skills/`) on `multi-feature`, to find which one causes the extra turns and cost of the HEAD install against `min`.
+- S13 Narrow the `odd-workflow` trigger so the skill loads only for large work that needs tracking (multi-session, waiting on an external event, requirements too long to survive compaction) or to decide to delegate; one-session work stays inline with no skill. The Risk line rule survives in the always-loaded guidance.
 
 ## Tasks
 
@@ -35,6 +36,7 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
 - [x] T10 (S10) route: delegated writer; done; commit `4d3f8d92a`.
 - [x] T11 (S11) route: delegated writer; done; commit `52fcbf2de`.
 - [x] T12 (S12) route: delegated writer (measurement); done; evidence odd/evidence/t12-ablation-always-loaded.jsonl, committed with this doc.
+- [x] T13 (S13) route: delegated writer; done; commit `da17c77cc`.
 
 ## Log
 
@@ -125,3 +127,16 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
   | min | 3/3 | $0.538 | 8 | 254,800 | 0 | 0,0,0 |
 
   Vs `min`: full +27.1% cost and +50% turns; no-codegraph +17.3% and +37.5%; no-agents +30.0% and +37.5%; no-skills +16.8% and +12.5%. Reading: removing `skills/` is the only ablation that removes the `odd-workflow` load and it recovers most of the turns (12 to 9) and about 8% of the cost; removing the agents changes nothing (within noise); removing the CodeGraph block saves about 7% but its IQR is wide ($0.077) and it still loads the skill every run, so treat it as weak evidence. What remains in `no-skills` against `min` (+17% cost, +1 turn) is the rest of the always-loaded CLAUDE.md (persona, engram, orchestrator and CodeGraph blocks) and the output style. Turn cause from the raw streams (`raw/`, tool_use sequences): in `full` the model's first calls are the same as in `min` (`git ls-files`, read the sources), then one `Skill:odd-workflow` turn (the skill body, 5.6 KB, enters the context and is re-read on every later turn), then it adds verification steps `min` skips: a baseline `go test ./...` before editing and a `gofmt -w ... && git diff ledger/` after the shared-helper change (full-0: 10 calls; min-0: 7 calls without the baseline test run or the diff). No CodeGraph tool or probe, no Engram call and no `ToolSearch` appears in any of the 15 runs (the harness loads no MCP servers), so the codegraph block cost is its prompt tokens only. One outlier: no-agents rep 0 used 18 turns (7 `Write`, 1 `Edit`), a different working style rather than an effect of the missing agents (its reps 1 and 2 took 10 and 11). Evidence: `odd/evidence/t12-ablation-always-loaded.jsonl`.
+- L35 (2026-12-13) user question: "¿Ajusto la descripción de `odd-workflow` para que el modelo solo la cargue en tareas grandes con seguimiento?" User answer: "si".
+- L36 T13 writer result (uncommitted; T13 stays open for the parent). New description: "Large tracked work (multi-session, external waits, too long for one context) and delegation decisions; not one-session work. Trigger: tracked feature, delegate" (160-char lint cap). minimal-guidance pointer now reads: "Work that fits in one session, however many steps or files, happens inline with no skill. Use the `odd-workflow` skill only for large tracked work (multi-session, waiting on an external event, requirements too long to survive compaction) or to decide whether to delegate." plus one new line: "Close every code change with `Risk: item N (reason)` or `Risk: none`; the high-risk items are in the `odd-workflow` skill." Sizes: minimal-guidance 1,664 -> 1,943 bytes; SKILL.md 5,648 -> 5,661; installed CLAUDE.md 7,412 -> 7,691. Test `TestOddWorkflowTriggerIsNarrowedToTrackedWork` (internal/assets/t8_contract_test.go): RED failed on all 5 assertions, GREEN after the edit. Invariance baseline regenerated: only `.claude/CLAUDE.md` and `.claude/skills/odd-workflow/SKILL.md` changed (42 entries; `--check` OK). No golden embeds minimal-guidance; none needed `-update`. Measurement (opus, 3 reps, `--max-budget-usd 6`, 18 runs; prev = fresh install at 074b01019, new = working tree, min = L30; evidence `odd/evidence/t13-narrow-odd-trigger.jsonl`; all 18 passed):
+
+  | Task | Variant | success | cost (median) | turns | skill loads | subagent spawns |
+  |---|---|---|---|---|---|---|
+  | feature | prev | 3/3 | $0.290 | 6 | 0,0,0 | 0 |
+  | feature | new | 3/3 | $0.279 | 6 | 0,0,0 | 0 |
+  | feature | min | 3/3 | $0.210 | 4 | 0,0,0 | 0 |
+  | multi-feature | prev | 3/3 | $0.637 | 11 | 1,1,1 | 0 |
+  | multi-feature | new | 3/3 | $0.650 | 9 | 0,0,1 | 0 |
+  | multi-feature | min | 3/3 | $0.533 | 9 | 0,0,0 | 0 |
+
+  Reading: skill loads on multi-feature dropped from 3 of 3 to 1 of 3 and turns from 11 to 9 (equal to min), but median cost did not fall (+2%, within noise; IQR about $0.05-0.07). The remaining cost gap to min (+22%) is the always-loaded text, agents and skill listing, not the skill load.
