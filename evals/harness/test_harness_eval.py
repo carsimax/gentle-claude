@@ -134,6 +134,47 @@ class SnapshotHomeTest(unittest.TestCase):
                                              "output-styles/s.md", "settings.json"})
 
 
+class SkillsCarryTest(unittest.TestCase):
+    def test_snapshot_copies_skills_tree_and_skips_symlinks(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        home, out = tmp / "home", tmp / "out"
+        sk = home / ".claude" / "skills"
+        (sk / "odd" / "references").mkdir(parents=True)
+        (sk / "_shared").mkdir()
+        (sk / "odd" / "SKILL.md").write_text("skill")
+        (sk / "odd" / "references" / "r.md").write_text("ref")
+        (sk / "_shared" / "c.md").write_text("shared")
+        outside = tmp / "outside.md"
+        outside.write_text("secret")
+        (sk / "link.md").symlink_to(outside)
+        (home / ".claude" / "other.md").write_text("no")
+        old = os.environ.get("HOME")
+        os.environ["HOME"] = str(home)
+        try:
+            he.main(["snapshot-home", "--out", str(out)])
+        finally:
+            os.environ["HOME"] = old
+        files = sorted(str(p.relative_to(out / "skills"))
+                       for p in (out / "skills").rglob("*") if p.is_file())
+        self.assertEqual(files, ["_shared/c.md", "odd/SKILL.md", "odd/references/r.md"])
+        man = json.loads((out / "MANIFEST.json").read_text())
+        self.assertIn("skills/odd/references/r.md", man["files"])
+        self.assertNotIn("other.md", man["files"])
+
+    def test_install_variant_installs_skills_at_project_level(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        var, fx = tmp / "var", tmp / "fx"
+        (var / "skills" / "odd" / "references").mkdir(parents=True)
+        (var / "skills" / "odd" / "SKILL.md").write_text("skill")
+        (var / "skills" / "odd" / "references" / "r.md").write_text("ref")
+        fx.mkdir()
+        he.install_variant(var, fx)
+        self.assertEqual((fx / ".claude" / "skills" / "odd" / "SKILL.md").read_text(), "skill")
+        self.assertEqual((fx / ".claude" / "skills" / "odd" / "references" / "r.md").read_text(), "ref")
+
+
 class FixtureTest(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()

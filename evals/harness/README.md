@@ -1,6 +1,6 @@
 # Harness eval
 
-Measures what a Claude Code harness variant (CLAUDE.md, agents, output styles,
+Measures what a Claude Code harness variant (CLAUDE.md, agents, skills, output styles,
 hooks) costs and whether it still gets the job done. Each run executes a task
 from `tasks.json` against a throwaway copy of `fixtures/ledger` and records
 success (task checker), cost, turns, duration, tokens, tool calls and subagent
@@ -48,8 +48,8 @@ Defined in `tasks.json`, each with a programmatic checker:
   `~/.claude/CLAUDE.md` and MCP servers are not loaded. OAuth auth still works.
 - `GENTLE_AI_HOME` points to a per-run scratch dir; `CLAUDE_CODE*` and
   `CLAUDECODE` env vars are stripped from the child.
-- `snapshot-home` reads only CLAUDE.md, agents/*.md, output-styles/*.md and
-  the `outputStyle` and gentle-ai hooks from settings.json. Nothing else.
+- `snapshot-home` reads only CLAUDE.md, agents/*.md, output-styles/*.md, the
+  regular files under skills/ (symlinks are skipped) and the `outputStyle` and gentle-ai hooks from settings.json. Nothing else.
 - This is not a sandbox. The child keeps your real HOME and every credential
   in its environment, and `--dangerously-skip-permissions` lets the model run
   commands unsandboxed with your privileges. Only settings, MCP servers and

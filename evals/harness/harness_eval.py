@@ -66,6 +66,11 @@ def snapshot_home(out_dir, home=None):
         for f in sorted((claude / sub).glob("*.md")) if (claude / sub).is_dir() else []:
             if f.is_file():
                 copy(f, out / sub / f.name)
+    skills = claude / "skills"
+    if skills.is_dir() and not skills.is_symlink():
+        for f in sorted(skills.rglob("*")):
+            if f.is_file() and not f.is_symlink():
+                copy(f, out / "skills" / f.relative_to(skills))
 
     settings = {}
     sp = claude / "settings.json"
@@ -340,6 +345,8 @@ def install_variant(variant_dir, fixture):
     for sub in ("agents", "output-styles"):
         if (src / sub).is_dir():
             shutil.copytree(src / sub, dest / sub, dirs_exist_ok=True)
+    if (src / "skills").is_dir():
+        shutil.copytree(src / "skills", dest / "skills", dirs_exist_ok=True)
     if (src / "settings.json").is_file():
         shutil.copyfile(src / "settings.json", dest / "settings.json")
 
