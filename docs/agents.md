@@ -13,9 +13,9 @@ Gentle Claude configures agents you already have; it does not install an AI agen
 
 ## Agent guidance and ownership
 
-Gentle Claude installs or refreshes managed guidance, skills, and review agents for Claude Code. `gentle-claude install --scope=workspace` places supported agent-scoped files in the project instead of the global agent configuration, while global-only settings remain global.
+Gentle Claude installs or refreshes managed guidance, skills, and the ODD and Judgment Day agents for Claude Code. `gentle-claude install --scope=workspace` places supported agent-scoped files in the project instead of the global agent configuration, while global-only settings remain global.
 
-Delegated work stays focused: the parent supplies task context and exact relevant skill paths, then checks the outcome. Native availability does not grant permission for extra writes. Review agents are separate from ordinary ODD implementation agents; RDD runs only under the user-owned switch and candidate consent when applicable.
+Delegated work stays focused: the parent supplies task context and exact relevant skill paths, then checks the outcome. Native availability does not grant permission for extra writes. Native review runs its own in-process, tool-free reviewer, so no `review-*` agent files are installed. Sync removes the ones an earlier install wrote when the ownership ledger proves they are unedited; an edited copy stays. RDD runs only under the user-owned switch and candidate consent when applicable.
 
 ## Client-specific details
 

@@ -30,7 +30,7 @@ func TestNativeAgentManifestShipsReviewAgentsOnlyToRDDRuntimes(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"jd-fix-agent.md", "jd-judge-a.md", "jd-judge-b.md", "review-risk.md", "review-refuter.md"} {
+	for _, want := range []string{"jd-fix-agent.md", "jd-judge-a.md", "jd-judge-b.md"} {
 		if !containsName(NativeAgentManifest[model.AgentClaudeCode], want) {
 			t.Errorf("Claude Code lost native agent %s", want)
 		}

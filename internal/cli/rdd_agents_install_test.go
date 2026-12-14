@@ -28,16 +28,16 @@ func rddAgentFileNames(t *testing.T, dir string) []string {
 	return names
 }
 
-// TestFreshInstallShipsReviewAgentsOnlyToRDDRuntimes installs every runtime
-// with a native agents directory and checks that review agents land only where
-// receipt-driven development ships, while Judgment Day stays where it was.
-func TestFreshInstallShipsReviewAgentsOnlyToRDDRuntimes(t *testing.T) {
+// TestFreshInstallShipsNoReviewAgents installs every runtime with a native
+// agents directory and checks that no review agent lands: Claude's capture runs
+// its own in-process reviewer, while Judgment Day stays where it was.
+func TestFreshInstallShipsNoReviewAgents(t *testing.T) {
 	for _, tc := range []struct {
 		agent  model.AgentID
 		review bool
 		jd     bool
 	}{
-		{model.AgentClaudeCode, true, true},
+		{model.AgentClaudeCode, false, true},
 	} {
 		t.Run(string(tc.agent), func(t *testing.T) {
 			home := t.TempDir()

@@ -7,25 +7,37 @@ import (
 	"testing"
 )
 
-// TestReviewerResultEnvelopeMatchesAdmission ties the published schema to the
-// code that actually admits. The envelope is what every prompt derives its
-// wording from, so a schema that drifts from AdmitArtifact would teach lens
-// agents a shape admission refuses.
-func TestReviewerResultEnvelopeMatchesAdmission(t *testing.T) {
-	envelope := NewReviewerResultEnvelope()
-	if envelope.CompletedInspectionStatus != string(ArtifactInspectionCompleted) {
-		t.Fatalf("CompletedInspectionStatus = %q, want %q", envelope.CompletedInspectionStatus, ArtifactInspectionCompleted)
+// TestReviewerResultSchemaMatchesAdmission ties the published schema to the
+// code that actually admits: the required top-level fields and the review-*
+// lens identities it names must stay in step with admission.
+func TestReviewerResultSchemaMatchesAdmission(t *testing.T) {
+	var document struct {
+		Required   []string `json:"required"`
+		Properties struct {
+			Lens struct {
+				Enum []string `json:"enum"`
+			} `json:"lens"`
+		} `json:"properties"`
 	}
-	if want := []string{"inspection", "findings", "evidence"}; !reflect.DeepEqual(envelope.RequiredTopLevelFields, want) {
-		t.Fatalf("required fields = %v, want %v", envelope.RequiredTopLevelFields, want)
+	if err := json.Unmarshal([]byte(ReviewerResultSchema), &document); err != nil {
+		t.Fatalf("decode reviewer schema: %v", err)
 	}
-	for _, lens := range supportedLenses {
-		if !contains(envelope.LensAgentNames, lens) {
-			t.Fatalf("lens agent names %v omit the supported lens %q", envelope.LensAgentNames, lens)
+	if want := []string{"inspection", "findings", "evidence"}; !reflect.DeepEqual(document.Required, want) {
+		t.Fatalf("required fields = %v, want %v", document.Required, want)
+	}
+	var lenses []string
+	for _, value := range document.Properties.Lens.Enum {
+		if strings.HasPrefix(value, "review-") {
+			lenses = append(lenses, value)
 		}
 	}
-	if len(envelope.LensAgentNames) != len(supportedLenses) {
-		t.Fatalf("lens agent names %v do not match the supported lenses %v", envelope.LensAgentNames, supportedLenses)
+	for _, lens := range supportedLenses {
+		if !contains(lenses, lens) {
+			t.Fatalf("schema lens names %v omit the supported lens %q", lenses, lens)
+		}
+	}
+	if len(lenses) != len(supportedLenses) {
+		t.Fatalf("schema lens names %v do not match the supported lenses %v", lenses, supportedLenses)
 	}
 }
 

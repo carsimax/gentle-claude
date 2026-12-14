@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/carsimax/gentle-claude/v5/internal/agents"
-	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
 	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
@@ -40,11 +39,7 @@ func TestClaudeMarkdownSubagentsEnforceEmptyTools(t *testing.T) {
 		control string
 		canRead bool
 	}{
-		{name: "review-risk"},
-		{name: "review-readability"},
-		{name: "review-reliability"},
-		{name: "review-resilience"},
-		{name: "review-refuter"},
+		{name: "probe-empty-tools", control: "tools: []\n"},
 		{name: "probe-explicit-read", control: "tools: Read\n", canRead: true},
 		{name: "probe-inherited-read", canRead: true},
 	} {
@@ -54,14 +49,12 @@ func TestClaudeMarkdownSubagentsEnforceEmptyTools(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{}); err != nil {
+			if err := os.MkdirAll(adapter.SubAgentsDir(home), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if tc.canRead {
-				definition := "---\nname: " + tc.name + "\ndescription: Local tool isolation control.\nmodel: haiku\n" + tc.control + "---\nReturn the requested probe text.\n"
-				if err := os.WriteFile(filepath.Join(adapter.SubAgentsDir(home), tc.name+".md"), []byte(definition), 0o600); err != nil {
-					t.Fatal(err)
-				}
+			definition := "---\nname: " + tc.name + "\ndescription: Local tool isolation control.\nmodel: haiku\n" + tc.control + "---\nReturn the requested probe text.\n"
+			if err := os.WriteFile(filepath.Join(adapter.SubAgentsDir(home), tc.name+".md"), []byte(definition), 0o600); err != nil {
+				t.Fatal(err)
 			}
 			const sentinel = "CLAUDE_LOCAL_READ_CONTROL_5251"
 			probe := filepath.Join(home, "probe.txt")

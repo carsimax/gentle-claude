@@ -20,7 +20,17 @@ import (
 
 // NativeAgentManifest is an explicit allowlist: never enumerate the embedded agents directory.
 var NativeAgentManifest = map[model.AgentID][]string{
-	model.AgentClaudeCode: {"gentle-ai-explore.md", "gentle-ai-verify.md", "gentle-ai-worker.md", "jd-fix-agent.md", "jd-judge-a.md", "jd-judge-b.md", "review-readability.md", "review-refuter.md", "review-reliability.md", "review-resilience.md", "review-risk.md"},
+	model.AgentClaudeCode: {"gentle-ai-explore.md", "gentle-ai-verify.md", "gentle-ai-worker.md", "jd-fix-agent.md", "jd-judge-a.md", "jd-judge-b.md"},
+}
+
+// retiredNativeAgents lists agent files earlier installs wrote that the
+// installer no longer ships. The Claude capture runs its own in-process,
+// tool-free reviewer and the installed review contract forbids launching a lens
+// subagent, so the review-* agents were never launched. An install removes a
+// retired file only when the ownership ledger proves its bytes are the ones
+// Gentle AI wrote; an edited or unrecorded file is left alone.
+var retiredNativeAgents = map[model.AgentID][]string{
+	model.AgentClaudeCode: {"review-readability.md", "review-refuter.md", "review-reliability.md", "review-resilience.md", "review-risk.md"},
 }
 
 // NativeAgentsSupported reports whether the native agent installer handles a runtime.
@@ -29,10 +39,10 @@ func NativeAgentsSupported(agent model.AgentID) bool {
 	return installs
 }
 
-// NativeAgentFileNames lists every agent file the installer may write for a
-// runtime, so a caller can snapshot all of them before it runs.
+// NativeAgentFileNames lists every agent file the installer may write or
+// retire for a runtime, so a caller can snapshot all of them before it runs.
 func NativeAgentFileNames(agent model.AgentID) []string {
-	return append([]string(nil), NativeAgentManifest[agent]...)
+	return append(append([]string(nil), NativeAgentManifest[agent]...), retiredNativeAgents[agent]...)
 }
 
 type InstallOptions struct {
@@ -82,7 +92,8 @@ func InstallNativeAgents(home string, adapter agents.Adapter, opts InstallOption
 	if err := journal.Capture(ledgerFile); err != nil {
 		return InstallResult{}, fmt.Errorf("capture ownership ledger: %w", err)
 	}
-	ledger, ledgerExists, err := readOwnership(ledgerFile, names)
+	retired := retiredNativeAgents[adapter.Agent()]
+	ledger, ledgerExists, err := readOwnership(ledgerFile, append(append([]string(nil), names...), retired...))
 	if err != nil {
 		return InstallResult{}, err
 	}
@@ -118,6 +129,31 @@ func InstallNativeAgents(home string, adapter agents.Adapter, opts InstallOption
 	// A legacy installation with every candidate skipped has no owned bytes
 	// to record. Do not create a ledger merely because it was absent.
 	ledgerChanged := false
+	for _, name := range retired {
+		path := filepath.Join(dir, name)
+		if err := journal.Validate(path); err != nil {
+			return rollback(err)
+		}
+		if err := journal.Capture(path); err != nil {
+			return rollback(fmt.Errorf("capture retired native agent %s: %w", name, err))
+		}
+		data, exists, err := nativeFile(path)
+		if err != nil {
+			return rollback(err)
+		}
+		expected, known := ledger.Files[name]
+		if exists && known && installedHash(data) == expected {
+			if _, err := journal.Remove(path); err != nil {
+				return rollback(fmt.Errorf("remove retired native agent %s: %w", name, err))
+			}
+			result.Changed = true
+			result.Files = append(result.Files, path)
+		}
+		if known {
+			delete(ledger.Files, name)
+			ledgerChanged = true
+		}
+	}
 	for _, c := range candidates {
 		if c.exists && !c.owned {
 			continue
@@ -175,9 +211,6 @@ func renderNativeAgent(adapter agents.Adapter, name string, opts InstallOptions)
 		return "", fmt.Errorf("read native agent %s: %w", path, err)
 	}
 	content := source
-	if prompt, reviewer := RenderReviewerAsset(path, content); reviewer {
-		content = prompt
-	}
 	if strings.HasPrefix(name, "jd-judge-") {
 		content = replaceJudgmentSection(content, JudgmentDayReviewerContract())
 	}
@@ -190,7 +223,7 @@ func renderNativeAgent(adapter agents.Adapter, name string, opts InstallOptions)
 	}
 	phase := strings.TrimSuffix(name, ".md")
 	if cmr, ok := adapter.(claudeModelResolver); ok {
-		assignment := model.ResolveClaudeAssignment(opts.ClaudeModelAssignments, opts.ClaudePhaseAssignments, claudeAssignmentKey(opts, phase))
+		assignment := model.ResolveClaudeAssignment(opts.ClaudeModelAssignments, opts.ClaudePhaseAssignments, claudeAssignmentKey(phase))
 		content = strings.ReplaceAll(content, "{{CLAUDE_MODEL}}", cmr.ClaudeModelID(assignment.Model))
 		effort := ""
 		if assignment.Effort != model.ClaudeEffortDefault && model.ClaudeEffortAllowedForModel(assignment.Model, assignment.Effort) {
@@ -235,23 +268,9 @@ var claudeODDWorkerClass = map[string]string{
 
 // claudeAssignmentKey maps a managed agent file to the key the Claude model
 // picker persists. ODD agents use their worker class row (claudeODDWorkerClass).
-// The picker stores review rows by role ("risk", "refuter"),
-// matching the in-process reviewer, while the managed files are named
-// "review-<role>.md". The role key wins when present; otherwise the file name
-// key is kept so existing "review-<role>" entries still apply.
-func claudeAssignmentKey(opts InstallOptions, phase string) string {
+func claudeAssignmentKey(phase string) string {
 	if class, ok := claudeODDWorkerClass[phase]; ok {
 		return class
-	}
-	role, ok := strings.CutPrefix(phase, "review-")
-	if !ok {
-		return phase
-	}
-	if _, found := opts.ClaudePhaseAssignments[role]; found {
-		return role
-	}
-	if _, found := opts.ClaudeModelAssignments[role]; found {
-		return role
 	}
 	return phase
 }

@@ -92,9 +92,6 @@ func TestNativeAgentOwnedModelUpdates(t *testing.T) {
 	}{
 		{model.AgentClaudeCode, "jd-judge-a.md", reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"jd-judge-a": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}}}, "effort: high"},
 		{model.AgentClaudeCode, "jd-judge-a.md", reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"jd-judge-a": {Model: model.ClaudeModelSonnet, Effort: model.ClaudeEffortXHigh}}}, "effort: xhigh"},
-		{model.AgentClaudeCode, "review-risk.md", reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"risk": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}}}, "model: opus\neffort: high"},
-		{model.AgentClaudeCode, "review-refuter.md", reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"refuter": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}}}, "model: opus\neffort: high"},
-		{model.AgentClaudeCode, "review-readability.md", reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"review-readability": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}}}, "model: opus\neffort: high"},
 	} {
 		t.Run(string(tc.agent)+"/"+tc.name, func(t *testing.T) {
 			adapter, err := agents.NewAdapter(tc.agent)

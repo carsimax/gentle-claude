@@ -114,7 +114,7 @@ Canonical `agent_class` values are:
 - Fixed classes: `orchestrator`, `worker`, `explore`, `verify`, `unknown`
 - Legacy SDD agents (SDD was retired in v4.0.0; the aggregate schema still accepts these values): `sdd-init`, `sdd-explore`, `sdd-research`, `sdd-propose`, `sdd-spec`, `sdd-design`, `sdd-tasks`, `sdd-apply`, `sdd-verify`, `sdd-archive`, `sdd-onboard`, `sdd-status`, `sdd-sync`
 - Judgment Day agents: `jd-judge-a`, `jd-judge-b`, `jd-fix-agent`
-- Review agents: `review-risk`, `review-readability`, `review-reliability`, `review-resilience`, `review-refuter`, `review-validator`
+- Review agents (no longer installed; the schema still accepts them): `review-risk`, `review-readability`, `review-reliability`, `review-resilience`, `review-refuter`, `review-validator`
 
 The collector accepts deprecated `sdd-proposal` from older registry-1 clients and normalizes it to `sdd-propose` before storage.
 
