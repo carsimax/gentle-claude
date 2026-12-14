@@ -493,21 +493,22 @@ test_cc_persona_custom_does_nothing() {
 }
 
 test_cc_skills_minimal() {
-    log_test "Claude Code: minimal skills component retains only judgment-day"
+    log_test "Claude Code: minimal skills component installs judgment-day plus the guidance skills"
     cleanup_test_env
 
     if $BINARY install --agent claude-code --component skills --preset minimal --persona custom 2>&1; then
         local skills_dir="$HOME/.claude/skills"
         if [ -d "$skills_dir" ]; then
-            assert_file_count "$skills_dir" "SKILL.md" 1 "Minimal skills component installs only judgment-day"
+            assert_file_count "$skills_dir" "SKILL.md" 3 "Minimal skills component installs judgment-day and the 2 guidance skills"
             assert_file_exists "$skills_dir/judgment-day/SKILL.md" "Minimal Claude skills include judgment-day"
+            assert_file_exists "$skills_dir/odd-workflow/SKILL.md" "Minimal Claude skills include odd-workflow"
+            assert_file_exists "$skills_dir/rdd-review/SKILL.md" "Minimal Claude skills include rdd-review"
         else
             log_fail "Minimal skills component did not create judgment-day skills directory"
         fi
-
         # No framework skills in minimal
         if [ -f "$skills_dir/typescript/SKILL.md" ]; then
-            log_fail "Minimal preset should NOT include typescript skill"
+            log_fail "Minimal preset should not include typescript skill"
         else
             log_pass "Minimal preset correctly excludes framework skills"
         fi
@@ -517,7 +518,7 @@ test_cc_skills_minimal() {
 }
 
 test_cc_skills_full() {
-    log_test "Claude Code: skills injection (full-gentleman = 7 foundation skills)"
+    log_test "Claude Code: skills injection (full-gentleman = 10 skills)"
     cleanup_test_env
 
     if $BINARY install --agent claude-code --component skills --preset full-gentleman 2>&1; then
@@ -525,7 +526,7 @@ test_cc_skills_full() {
         assert_dir_exists "$skills_dir" "Claude skills directory"
 
         # #4669: the six contributor workflow skills are selectable, never default.
-        assert_file_count "$skills_dir" "SKILL.md" 8 "Full preset (skills alone): 8 skill files"
+        assert_file_count "$skills_dir" "SKILL.md" 10 "Full preset (skills alone): 10 skill files"
 
         # Verify foundation skills exist
         assert_file_exists "$skills_dir/go-testing/SKILL.md" "go-testing SKILL.md"
@@ -546,7 +547,7 @@ test_cc_skills_full() {
 }
 
 test_cc_skills_ecosystem() {
-    log_test "Claude Code: skills injection (ecosystem-only = 7 foundation skills)"
+    log_test "Claude Code: skills injection (ecosystem-only = 10 skills)"
     cleanup_test_env
 
     if $BINARY install --agent claude-code --component skills --preset ecosystem-only 2>&1; then
@@ -554,7 +555,7 @@ test_cc_skills_ecosystem() {
         assert_dir_exists "$skills_dir" "Claude skills directory"
 
         # #4669: contributor workflow skills are not part of this preset.
-        assert_file_count "$skills_dir" "SKILL.md" 8 "Ecosystem preset (skills alone): 8 skill files"
+        assert_file_count "$skills_dir" "SKILL.md" 10 "Ecosystem preset (skills alone): 10 skill files"
         # Foundation skills present
         assert_file_exists "$skills_dir/go-testing/SKILL.md" "Foundation skills present"
         assert_file_exists "$skills_dir/skill-creator/SKILL.md" "skill-creator present"
@@ -590,17 +591,17 @@ test_cc_custom_skills_with_flag() {
 }
 
 test_cc_custom_no_skills_flag_installs_nothing() {
-    log_test "Claude Code: custom preset + skills component without --skills flag installs nothing"
+    log_test "Claude Code: custom preset + skills component without --skills flag installs only the guidance skills"
     cleanup_test_env
 
     if $BINARY install --agent claude-code --preset custom --component skills 2>&1; then
         local skills_dir="$HOME/.claude/skills"
         # Custom without --skills installs no skill files.
-        if [ -d "$skills_dir" ]; then
-            log_fail "Skills directory should NOT be created: skills alone has nothing to install"
-        else
-            log_pass "No skills directory created without --skills"
-        fi
+        # The guidance block points at odd-workflow and rdd-review, so exactly
+        # those two skills are installed even without --skills.
+        assert_file_count "$skills_dir" "SKILL.md" 2 "Custom without --skills installs only the 2 guidance skills"
+        assert_file_exists "$skills_dir/odd-workflow/SKILL.md" "odd-workflow installed with the guidance"
+        assert_file_exists "$skills_dir/rdd-review/SKILL.md" "rdd-review installed with the guidance"
     else
         log_fail "custom + skills component (no flag) install command failed"
     fi
@@ -721,12 +722,11 @@ test_minimal_preset_claude_only_engram() {
         else
             log_pass "No settings.json in minimal (correct)"
         fi
-        # No skills directory (or empty)
-        if [ -d "$HOME/.claude/skills" ]; then
-            log_fail "Minimal preset should not create skills directory (skills component not in minimal preset)"
-        else
-            log_pass "No skills directory in minimal (correct)"
-        fi
+        # The minimal guidance block points at odd-workflow and rdd-review, so
+        # exactly those two skills are installed and nothing else.
+        assert_file_count "$HOME/.claude/skills" "SKILL.md" 2 "Minimal installs only the 2 guidance skills"
+        assert_file_exists "$HOME/.claude/skills/odd-workflow/SKILL.md" "odd-workflow installed in minimal"
+        assert_file_exists "$HOME/.claude/skills/rdd-review/SKILL.md" "rdd-review installed in minimal"
     else
         log_fail "Minimal preset (Claude Code) install command failed"
     fi
@@ -950,7 +950,7 @@ test_integrity_full_preset_all_skills_nonempty() {
 
     if $BINARY install --agent claude-code --component skills --preset full-gentleman 2>&1; then
         local skill_dir="$HOME/.claude/skills"
-        assert_file_count "$skill_dir" "SKILL.md" 8 "Full preset installs 8 foundation skills"
+        assert_file_count "$skill_dir" "SKILL.md" 10 "Full preset installs 10 foundation skills"
         local all_ok=true
         local empty_count=0
 
@@ -966,10 +966,10 @@ test_integrity_full_preset_all_skills_nonempty() {
 
         local total
         total=$(find "$skill_dir" -name "SKILL.md" -type f | wc -l | tr -d ' ')
-        if $all_ok && [ "$total" -eq 8 ]; then
-            log_pass "All 8 foundation skill files have >= 100 bytes of real content"
+        if $all_ok && [ "$total" -eq 10 ]; then
+            log_pass "All 10 foundation skill files have >= 100 bytes of real content"
         else
-            log_fail "Expected 8 non-empty foundation skills (found $total; $empty_count empty or corrupt)"
+            log_fail "Expected 10 non-empty foundation skills (found $total; $empty_count empty or corrupt)"
         fi
     else
         log_fail "Full preset install for integrity check failed"

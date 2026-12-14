@@ -822,6 +822,16 @@ func (s nativeReviewAgentStep) Run() error {
 		return fmt.Errorf("install review execution contract for %q: %w", s.agent, err)
 	}
 	res.Files = append(res.Files, contract.Files...)
+	// The minimal guidance block points at these skills, so they install with
+	// the review assets for every selection (the same path that installs the
+	// review contract they rely on).
+	guidance, err := skills.Inject(target, adapter, skills.GuidanceSkills())
+	if err != nil {
+		return fmt.Errorf("install guidance skills for %q: %w", s.agent, err)
+	}
+	if guidance.Changed {
+		res.Files = append(res.Files, guidance.Files...)
+	}
 	if s.changedFiles != nil {
 		*s.changedFiles = append(*s.changedFiles, res.Files...)
 	}
@@ -2012,6 +2022,13 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 		if path := reviewassets.ReviewExecutionContractPath(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter), adapter); path != "" {
 			paths[path] = struct{}{}
 		}
+		guidancePaths, err := guidanceSkillBackupTargets(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter), adapter)
+		if err != nil {
+			return nil, err
+		}
+		for _, path := range guidancePaths {
+			paths[path] = struct{}{}
+		}
 	}
 	adapterSkillPaths, err := adapterSkillBackupTargets(homeDir, workspaceDir, scope, selection, adapters)
 	if err != nil {
@@ -2611,4 +2628,21 @@ func PersistableSelection(selection model.Selection) model.Selection {
 	selection.Components = components
 	selection.PermissionClaudeOnly = false
 	return selection
+}
+
+// guidanceSkillBackupTargets lists the files the guidance skills may write for
+// one adapter, so a snapshot covers them whatever the selection is.
+func guidanceSkillBackupTargets(target string, adapter agents.Adapter) ([]string, error) {
+	if !adapter.SupportsSkills() || reviewassets.ReviewExecutionContractPath(target, adapter) == "" {
+		return nil, nil
+	}
+	skillDir := adapter.SkillsDir(target)
+	if skillDir == "" {
+		return nil, nil
+	}
+	paths, err := skills.DirectoryPaths(skillDir, skills.GuidanceSkills(), "")
+	if err != nil {
+		return nil, fmt.Errorf("enumerate %s guidance skill backup targets: %w", adapter.Agent(), err)
+	}
+	return paths, nil
 }

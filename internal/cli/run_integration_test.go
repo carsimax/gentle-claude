@@ -7,11 +7,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/carsimax/gentle-claude/v5/internal/components/skills"
 	"github.com/carsimax/gentle-claude/v5/internal/model"
 	"github.com/carsimax/gentle-claude/v5/internal/pipeline"
 	"github.com/carsimax/gentle-claude/v5/internal/planner"
@@ -1454,26 +1456,9 @@ func TestRunInstallCustomPresetExplicitSkillsFlagPopulatesSelection(t *testing.T
 		t.Fatalf("sdd-init skill should NOT be installed (skills has no hard dependency on sdd): err=%v", err)
 	}
 
-	// Total = 2 explicitly requested skills only.
-	skillsDir := filepath.Join(home, ".claude", "skills")
-	entries, err := os.ReadDir(skillsDir)
-	if err != nil {
-		t.Fatalf("ReadDir(%q) error = %v", skillsDir, err)
-	}
-	// Count SKILL.md files across all skill subdirectories.
-	var skillCount int
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		skillMD := filepath.Join(skillsDir, entry.Name(), "SKILL.md")
-		if _, statErr := os.Stat(skillMD); statErr == nil {
-			skillCount++
-		}
-	}
-	if skillCount != 2 {
-		t.Fatalf("expected 2 skill files (go-testing + branch-pr only, no SDD), got %d", skillCount)
-	}
+	// The 2 explicitly requested skills plus the guidance skills the minimal
+	// block points at, and nothing else.
+	assertInstalledSkills(t, home, "go-testing", "branch-pr")
 }
 
 func TestRunInstallCustomPresetSkillsNoFlagInstallsNothing(t *testing.T) {
@@ -1513,23 +1498,8 @@ func TestRunInstallCustomPresetSkillsNoFlagInstallsNothing(t *testing.T) {
 	// selecting only --component skills without --skills (which leaves
 	// selectedSkillIDs() empty for the custom preset) truly installs nothing —
 	// sdd is not auto-resolved and its skills are not written.
-	skillsDir := filepath.Join(home, ".claude", "skills")
-	// Count SKILL.md files (one per skill, excluding _shared and other non-skill dirs).
-	var skillCount int
-	if entries, readErr := os.ReadDir(skillsDir); readErr == nil {
-		for _, entry := range entries {
-			if !entry.IsDir() {
-				continue
-			}
-			skillMD := filepath.Join(skillsDir, entry.Name(), "SKILL.md")
-			if _, statErr := os.Stat(skillMD); statErr == nil {
-				skillCount++
-			}
-		}
-	}
-	if skillCount != 0 {
-		t.Fatalf("expected 0 skill files (skills has no hard dependency on sdd), got %d", skillCount)
-	}
+	// Only the guidance skills are installed.
+	assertInstalledSkills(t, home)
 }
 
 // Ordinary standalone skills must not duplicate files when the selection is repeated.
@@ -1547,18 +1517,25 @@ func TestRunInstallRepeatedOrdinarySkillsNoDuplicateSkillFiles(t *testing.T) {
 			t.Fatalf("install %d: %v, verify = %#v", i, err, result.Verify)
 		}
 	}
-	entries, err := os.ReadDir(filepath.Join(home, ".claude", "skills"))
-	if err != nil {
-		t.Fatal(err)
+	assertInstalledSkills(t, home, "go-testing", "branch-pr")
+}
+
+// assertInstalledSkills requires the installed skills to be exactly the named
+// ones plus the guidance skills every install carries (odd-workflow and
+// rdd-review).
+func assertInstalledSkills(t *testing.T, home string, selected ...string) {
+	t.Helper()
+
+	want := slices.Clone(selected)
+	for _, id := range skills.GuidanceSkills() {
+		want = append(want, string(id))
 	}
-	var count int
-	for _, entry := range entries {
-		if _, err := os.Stat(filepath.Join(home, ".claude", "skills", entry.Name(), "SKILL.md")); err == nil {
-			count++
-		}
+	for i, name := range want {
+		want[i] = name + "/SKILL.md"
 	}
-	if count != 2 {
-		t.Fatalf("expected exactly two standalone skills after repeat install, got %d", count)
+	slices.Sort(want)
+	if got := installedSkillFiles(t, home); !slices.Equal(got, want) {
+		t.Fatalf("installed SKILL.md files = %v, want %v", got, want)
 	}
 }
 

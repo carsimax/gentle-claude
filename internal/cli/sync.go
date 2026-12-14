@@ -654,6 +654,13 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 		if path := reviewassets.ReviewExecutionContractPath(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter), adapter); path != "" {
 			paths[path] = struct{}{}
 		}
+		guidancePaths, err := guidanceSkillBackupTargets(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter), adapter)
+		if err != nil {
+			return nil, err
+		}
+		for _, path := range guidancePaths {
+			paths[path] = struct{}{}
+		}
 	}
 	adapterSkillPaths, err := syncAdapterSkillBackupTargetsScoped(homeDir, workspaceDir, scope, selection, adapters)
 	if err != nil {
