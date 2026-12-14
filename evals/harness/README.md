@@ -47,6 +47,13 @@ Runs with hooks pass `--include-hook-events` and their records gain `hooks_activ
 `engram_plugin`, `hook_events`, `hook_events_by_type`, `hook_blocks` (hook responses whose
 stdout is `decision: block`) and `results_seen` (result messages).
 
+Prompt hook. `--prompt-hook-variant NAME=TEXT_FILE` adds one `UserPromptSubmit` hook to that
+variant: it prints the file's text as `hookSpecificOutput.additionalContext`, so the text
+reaches the model on every user turn (the plain-stdout form also works; the JSON form is used).
+Gentle hooks stay dropped unless the variant is also in `--hooks-variant`. The run passes
+`--include-hook-events`, and its records gain `prompt_hook: true`, `hook_events` and
+`hook_events_by_type` (one `UserPromptSubmit` event per user turn means the hook fired).
+
 Raw streams are saved to `raw/` beside the results file. `--keep` keeps the
 temp fixtures and prints their paths.
 

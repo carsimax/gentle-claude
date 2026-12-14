@@ -695,6 +695,48 @@ class HooksTest(unittest.TestCase):
         rec = he.build_record({"id": "t"}, "v", 0, "m", False, m, check, [])
         self.assertNotIn("hooks_active", rec)
 
+    def test_prompt_hook_output_is_user_prompt_submit_additional_context(self):
+        out = json.loads(he.prompt_hook_output("Resource budget: x \"q\"\n"))
+        self.assertEqual(out, {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                                      "additionalContext": "Resource budget: x \"q\"\n"}})
+
+    def test_install_variant_with_prompt_hook_adds_only_that_hook(self):
+        he.install_variant(self.var, self.fx, prompt_hook="cat /x/out.json")
+        s = json.loads((self.fx / ".claude" / "settings.json").read_text())
+        self.assertEqual(s["outputStyle"], "Gentleman")
+        self.assertEqual(s["hooks"], {"UserPromptSubmit": [{"hooks": [{"type": "command",
+                                                                       "command": "cat /x/out.json"}]}]})
+
+    def test_install_variant_with_prompt_hook_and_hooks_home_keeps_gentle_hooks_too(self):
+        he.install_variant(self.var, self.fx, hooks_home="/h", prompt_hook="cat /x/out.json")
+        s = json.loads((self.fx / ".claude" / "settings.json").read_text())
+        self.assertIn("Stop", s["hooks"])
+        commands = [h["command"] for g in s["hooks"]["UserPromptSubmit"] for h in g["hooks"]]
+        self.assertEqual(commands[-1], "cat /x/out.json")
+        self.assertEqual(len(commands), 2)
+
+    def test_install_variant_prompt_hook_without_settings_file_writes_it(self):
+        (self.var / "settings.json").unlink()
+        he.install_variant(self.var, self.fx, prompt_hook="cat /x/out.json")
+        s = json.loads((self.fx / ".claude" / "settings.json").read_text())
+        self.assertEqual(list(s["hooks"]), ["UserPromptSubmit"])
+
+    def test_run_parser_prompt_hook_variant(self):
+        base = ["run", "--variant", "a=/x", "--model", "m", "--out", "/o"]
+        self.assertEqual(he.build_parser().parse_args(base).prompt_hook_variant, [])
+        args = he.build_parser().parse_args(base + ["--prompt-hook-variant", "a=/t.txt"])
+        self.assertEqual(args.prompt_hook_variant, ["a=/t.txt"])
+
+    def test_prompt_hook_texts_maps_names_to_file_text(self):
+        f = self.tmp / "t.txt"
+        f.write_text("line one")
+        self.assertEqual(he.prompt_hook_texts([f"a={f}"]), {"a": "line one"})
+        self.assertEqual(he.prompt_hook_texts([]), {})
+        with self.assertRaises(SystemExit):
+            he.prompt_hook_texts(["nofile"])
+        with self.assertRaises(SystemExit):
+            he.prompt_hook_texts([f"a={self.tmp}/missing.txt"])
+
     def test_run_parser_hook_options(self):
         base = ["run", "--variant", "a=/x", "--model", "m", "--out", "/o"]
         args = he.build_parser().parse_args(base)

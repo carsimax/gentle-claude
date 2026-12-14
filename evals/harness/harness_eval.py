@@ -679,11 +679,31 @@ def child_env(scratch):
     return env
 
 
-def install_variant(variant_dir, fixture, hooks_home=None):
+def prompt_hook_output(text):
+    """The stdout of a UserPromptSubmit hook that adds `text` to every user turn (checked with a probe)."""
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}})
+
+
+def prompt_hook_texts(specs):
+    """Parse repeated NAME=TEXT_FILE options into {name: file text}."""
+    out = {}
+    for spec in specs:
+        name, sep, path = spec.partition("=")
+        if not sep or not name:
+            sys.exit(f"--prompt-hook-variant must be name=text-file, got {spec!r}")
+        try:
+            out[name] = Path(path).read_text()
+        except OSError as e:
+            sys.exit(f"--prompt-hook-variant {name}: cannot read {path!r}: {e.strerror}")
+    return out
+
+
+def install_variant(variant_dir, fixture, hooks_home=None, prompt_hook=None):
     """Install a variant at project level.
 
     Hooks in the variant's settings.json are dropped unless `hooks_home` is
     given; then they are kept and each command runs with HOME=<hooks_home>.
+    `prompt_hook` (a shell command) is added as one more UserPromptSubmit hook.
     """
     dest = Path(fixture) / ".claude"
     dest.mkdir(exist_ok=True)
@@ -697,17 +717,24 @@ def install_variant(variant_dir, fixture, hooks_home=None):
             shutil.copytree(src / sub, dest / sub, dirs_exist_ok=True)
     if (src / "skills").is_dir():
         shutil.copytree(src / "skills", dest / "skills", dirs_exist_ok=True)
-    if (src / "settings.json").is_file():
-        try:
-            settings = json.loads((src / "settings.json").read_text())
-        except json.JSONDecodeError:
-            settings = {}
+    if (src / "settings.json").is_file() or prompt_hook:
+        settings = {}
+        if (src / "settings.json").is_file():
+            try:
+                settings = json.loads((src / "settings.json").read_text())
+            except json.JSONDecodeError:
+                settings = {}
         if not isinstance(settings, dict):
             settings = {}
         if hooks_home is None:
             settings.pop("hooks", None)
         elif isinstance(settings.get("hooks"), dict):
             settings["hooks"] = isolate_hook_commands(settings["hooks"], hooks_home)
+        if prompt_hook:
+            if not isinstance(settings.get("hooks"), dict):
+                settings["hooks"] = {}
+            settings["hooks"].setdefault("UserPromptSubmit", []).append(
+                {"hooks": [{"type": "command", "command": prompt_hook}]})
         (dest / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
 
 
@@ -815,7 +842,13 @@ def run_one(task, vname, vdir, rep, args, raw_dir):
     if hooks_on:
         hooks_home.mkdir()
     fx, baseline, golden = prepare_fixture(root, task.get("fixture", "ledger"))
-    install_variant(vdir, fx, hooks_home=str(hooks_home) if hooks_on else None)
+    prompt_text = args.prompt_hook_texts.get(vname) if getattr(args, "prompt_hook_texts", None) else None
+    prompt_hook = None
+    if prompt_text is not None:
+        hook_out = Path(root) / "prompt-hook.json"
+        hook_out.write_text(prompt_hook_output(prompt_text))
+        prompt_hook = "cat '" + str(hook_out).replace("'", "'\\''") + "'"
+    install_variant(vdir, fx, hooks_home=str(hooks_home) if hooks_on else None, prompt_hook=prompt_hook)
     env = child_env(scratch)
     plugin_dir, server = None, None
     if engram_on:
@@ -828,7 +861,8 @@ def run_one(task, vname, vdir, rep, args, raw_dir):
         port = free_port()
         env = engram_env(env, data_dir, port, tmpdir)
         server = start_engram_server(env, port, Path(root) / "engram-serve.log")
-    cmd = claude_command(task, args, args.prompt_prefix, hook_events=hooks_on, plugin_dir=plugin_dir)
+    cmd = claude_command(task, args, args.prompt_prefix, hook_events=hooks_on or prompt_hook is not None,
+                         plugin_dir=plugin_dir)
     raw_path = raw_dir / raw_stream_name(task["id"], vname, rep, args.condition)
     timed_out = False
     try:
@@ -857,6 +891,9 @@ def run_one(task, vname, vdir, rep, args, raw_dir):
         hooks = {"hooks_active": True, "engram_plugin": engram_on,
                  "engram_server_started": server is not None if engram_on else False,
                  **hook_stats(stream.splitlines())}
+    if prompt_hook is not None:
+        hooks = {**(hooks or {"hooks_active": False}), "prompt_hook": True,
+                 **hook_stats(stream.splitlines())}
     record = build_record(task, vname, rep, args.model, timed_out, metrics, check, artifacts,
                           prompt_prefix=args.prompt_prefix, max_budget_usd=args.max_budget_usd, hooks=hooks,
                           condition=args.condition)
@@ -875,6 +912,7 @@ def cmd_run(args):
         missing = set(wanted) - {t["id"] for t in tasks}
         if missing:
             sys.exit(f"unknown task ids: {sorted(missing)}")
+    args.prompt_hook_texts = prompt_hook_texts(args.prompt_hook_variant)
     variants = []
     for v in args.variant:
         name, sep, d = v.partition("=")
@@ -984,6 +1022,10 @@ def build_parser():
     r.add_argument("--hooks-variant", action="append", default=[], metavar="NAME",
                    help="keep the hooks of this variant's settings.json, each command run with a scratch HOME "
                         "(default: hooks are dropped); records hook events and decision:block counts")
+    r.add_argument("--prompt-hook-variant", action="append", default=[], metavar="NAME=TEXT_FILE",
+                   help="add one UserPromptSubmit hook to this variant that injects the file's text as "
+                        "additionalContext on every user turn (gentle hooks stay dropped unless "
+                        "--hooks-variant); records hook events and `prompt_hook`")
     r.add_argument("--engram-variant", action="append", default=[], metavar="NAME",
                    help="also load the installed Engram plugin hooks (implies hooks) against a scratch "
                         "Engram data dir and a private server; the real ~/.engram and daemon are not used")
