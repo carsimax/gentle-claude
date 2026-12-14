@@ -48,7 +48,7 @@ D3 options (A chosen; B is out of scope):
 - **Note:** the GitHub repository rename falls under D4.
 - **Exit:** build, tests and install pass under the new name; existing `~/.claude` install still recognized.
 
-### Phase 3: unhobble the Claude harness
+### Phase 3: unhobble the Claude harness (done)
 
 - **Goal:** reduce harness structure, ordered by measured impact, one change per measured step (D5).
 - **Feature:** [unhobbling-harness](tasks/unhobbling-harness.md), S3-S6.
@@ -61,10 +61,26 @@ D3 options (A chosen; B is out of scope):
     - Stale `<available_skills>` text and the "discipline failure" booster.
     - The worker's gentle-pi#661 and `tool_stall_timeout_ms` archaeology.
     - The artifact-language re-verify line in agents without Write.
-  - **U3:** rewrite the ODD protocol block (`internal/components/agentguidance/routing.go:104-130`) as goal, reason and completion criteria (S3).
-  - **U4:** verification and review (S4).
+  - **U3:** rewrite the ODD protocol block (`internal/components/agentguidance/routing.go:104-130`) as goal, reason and completion criteria (S3). In practice this became T8's skill move (the odd-workflow moved out of the always-loaded block).
+  - **U4:** verification and review (S4). In practice this is T4/T14.
   - **U5:** persona, output style and hooks (S6), including the SessionStart hook that creates `.atl/` in every repository session.
 - **Exit:** each step shows equal or better success at lower cost than the previous step.
+- **Outcome (T3-T14, see [unhobbling-harness](tasks/unhobbling-harness.md)):**
+  - Minimal CLAUDE.md with skills loaded on demand.
+  - Slim Engram block.
+  - Persona deduplicated; attribution moved to a setting.
+  - odd-workflow trimmed and its trigger narrowed.
+  - One reliability lens by default for native review.
+  - Related code for changed symbols added to the reviewer context.
+  - Key numbers (from that doc's Log): installed CLAUDE.md from about 83 KB to 7.5 KB; median task cost down roughly 40-50% against the original install.
+- **Real install (2026-12-14):**
+  - Backup: `~/gentle-backups/pre-gentle-claude-20261213-231145.tar.gz` (78 MB; `~/.claude` without `projects/` and `security/`, plus `~/.gentle-ai`).
+  - `go install ./cmd/gentle-claude`: version 5.2.1-0.20261214050334-d20c6c32993b.
+  - Rehearsal: sync ran first against a scratch copy of HOME; `doctor` was healthy.
+  - Real `gentle-claude sync`: all components synced; `doctor` reports 8 passed, 0 failed.
+  - `~/.claude/CLAUDE.md` went from 75,823 to 7,524 bytes.
+  - Hooks now call `gentle-claude`; `settings.json` has `attribution {commit:"", pr:""}`; MCP servers unchanged.
+  - The old `gentle-ai` binary is still in `~/go/bin`.
 
 ### Phase 4: maintenance
 
