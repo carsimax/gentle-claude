@@ -584,7 +584,7 @@ test_cc_custom_skills_with_flag() {
         assert_file_exists "$skills_dir/go-testing/SKILL.md" "go-testing SKILL.md"
         assert_file_exists "$skills_dir/branch-pr/SKILL.md" "branch-pr SKILL.md"
 
-        assert_file_count "$skills_dir" "SKILL.md" 2 "Custom + explicit skills: 2 files"
+        assert_file_count "$skills_dir" "SKILL.md" 4 "Custom + explicit skills: 2 requested + 2 guidance skills"
     else
         log_fail "custom + skills flag install command failed"
     fi

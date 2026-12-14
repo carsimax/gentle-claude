@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -40,6 +41,9 @@ func assertFile(t *testing.T, path, want string, mode fs.FileMode) {
 	data, err := os.ReadFile(path)
 	if err != nil || string(data) != want {
 		t.Fatalf("%s = %q, %v; want %q", path, data, err, want)
+	}
+	if runtime.GOOS == "windows" {
+		return // Windows has no POSIX permission bits to compare.
 	}
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != mode {
 		t.Fatalf("%s mode = %v, %v; want %v", path, info, err, mode)

@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -178,11 +177,8 @@ func forgetReviewSessionGrant(home, sessionID, gitCommonDir string) (bool, error
 
 // pruneReviewSessionGrants removes records of sessions other than
 // keepSessionID whose recorded Claude PID is no longer alive. Records without
-// a PID, and every record on Windows, are kept.
+// a PID are kept.
 func pruneReviewSessionGrants(home, keepSessionID string) error {
-	if runtime.GOOS == "windows" {
-		return nil
-	}
 	directory := filepath.Dir(reviewSessionGrantPath(home, "x"))
 	entries, err := os.ReadDir(directory)
 	if err != nil {

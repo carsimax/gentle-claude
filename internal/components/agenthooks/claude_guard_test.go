@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
@@ -325,8 +326,17 @@ func TestGuardBinaryResolutionPrefersGentleClaudeAndKeepsAlias(t *testing.T) {
 		{"other executable is not recorded", nil, "/x/other.test", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := resolveGuardBinary(lookup(tt.found), exe(tt.exe)); got != tt.want {
-				t.Fatalf("resolveGuardBinary = %q; want %q", got, tt.want)
+			want := tt.want
+			if len(tt.found) > 0 {
+				// A PATH hit is made absolute, which adds a drive letter on Windows.
+				abs, err := filepath.Abs(want)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want = abs
+			}
+			if got := resolveGuardBinary(lookup(tt.found), exe(tt.exe)); got != want {
+				t.Fatalf("resolveGuardBinary = %q; want %q", got, want)
 			}
 		})
 	}

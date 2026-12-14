@@ -2,6 +2,7 @@ package cli
 
 import (
 	"io/fs"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -43,6 +44,10 @@ func TestInstallPlacesGuidanceSkillsWheneverTheGuidanceIsInstalled(t *testing.T)
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			previousRun, previousLookPath := runCommand, cmdLookPath
+			t.Cleanup(func() { runCommand, cmdLookPath = previousRun, previousLookPath })
+			runCommand = func(string, ...string) error { return nil }
+			cmdLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 			home := t.TempDir()
 			tc.selection.Agents = []model.AgentID{model.AgentClaudeCode}
 			rt := newTestInstallRuntime(t, home, tc.selection)
