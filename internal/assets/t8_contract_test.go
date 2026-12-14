@@ -71,3 +71,22 @@ func TestReviewContractDefaultsToOneReliabilityLens(t *testing.T) {
 		t.Error("rdd-review contradicts the contract: the orchestrator does select lenses")
 	}
 }
+
+func TestMinimalGuidanceAsksForSmallestSufficientWork(t *testing.T) {
+	const line = "- Aim for the smallest sufficient work: read the callers of whatever you change, make the edits, run the tests once, and stop."
+	guidance := MustRead("claude/minimal-guidance.md")
+	if n := strings.Count(guidance, line); n != 1 {
+		t.Fatalf("minimal-guidance has the smallest-sufficient-work line %d times, want 1", n)
+	}
+	start := strings.Index(guidance, "### Work approach\n")
+	if start < 0 {
+		t.Fatal("minimal-guidance lacks a Work approach section")
+	}
+	section := guidance[start:]
+	if end := strings.Index(section[len("### Work approach\n"):], "\n### "); end >= 0 {
+		section = section[:len("### Work approach\n")+end]
+	}
+	if !strings.HasPrefix(section, "### Work approach\n"+line+"\n") {
+		t.Errorf("the line is not the first bullet of Work approach:\n%s", section)
+	}
+}

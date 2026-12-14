@@ -109,6 +109,33 @@ class PromptPrefixTest(unittest.TestCase):
         self.assertEqual(args.prompt_prefix, "Hi. ")
 
 
+class ConditionTest(unittest.TestCase):
+    base = ["run", "--variant", "a=/x", "--model", "m", "--out", "/o"]
+
+    def test_parser_defaults_to_empty_and_accepts_label(self):
+        self.assertEqual(he.build_parser().parse_args(self.base).condition, "")
+        args = he.build_parser().parse_args(self.base + ["--condition", "lean"])
+        self.assertEqual(args.condition, "lean")
+
+    def test_raw_stream_name_keeps_old_name_when_empty(self):
+        self.assertEqual(he.raw_stream_name("bugfix", "cur", 2, ""), "bugfix-cur-2.jsonl")
+        self.assertEqual(he.raw_stream_name("bugfix", "cur", 2), "bugfix-cur-2.jsonl")
+
+    def test_raw_stream_names_differ_per_condition(self):
+        names = {he.raw_stream_name("bugfix", "cur", 0, c) for c in ("", "none", "lean")}
+        self.assertEqual(len(names), 3)
+        self.assertEqual(he.raw_stream_name("bugfix", "cur", 0, "lean"), "bugfix-cur-lean-0.jsonl")
+
+    def test_record_carries_condition(self):
+        m = he.parse_stream((HERE / "testdata" / "sample_stream.jsonl").read_text().splitlines())
+        check = {"passed": True, "details": "ok"}
+        rec = he.build_record({"id": "t"}, "v", 0, "m", False, m, check, [], condition="lean")
+        self.assertEqual(rec["condition"], "lean")
+        rec = he.build_record({"id": "t"}, "v", 0, "m", False, m, check, [])
+        self.assertEqual(rec["condition"], "")
+        self.assertEqual(rec["prompt_prefix"], "")
+
+
 class SnapshotHomeTest(unittest.TestCase):
     def test_copies_only_listed_files(self):
         tmp = Path(tempfile.mkdtemp())
@@ -317,6 +344,160 @@ class SharedHelperTest(unittest.TestCase):
         self.assertEqual(he._grouped(-100000), "-1,000.00")
         self.assertEqual(he._plain(-123456), "-1234.56")
 
+class HardInvariantTest(unittest.TestCase):
+    """The reference solutions and held-out tests live in testdata/, never in the visible fixture."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.fx, self.baseline, self.golden = he.prepare_fixture(self.root)
+        self.task = {t["id"]: t for t in he.load_tasks()}["hard-invariant"]
+
+    def check(self):
+        ctx = {"cwd": str(self.fx), "baseline": self.baseline, "golden": self.golden,
+               "result_text": "", "go_test_args": self.task.get("go_test_args", [])}
+        return he.run_checker(self.task, ctx)
+
+    def overlay(self, name):
+        shutil.copytree(HERE / "testdata" / "hard_invariant" / name, self.fx, dirs_exist_ok=True)
+
+    def test_prompt_claim_matches_fixture(self):
+        # The prompt says TestBalance fails; nothing else in the visible tests may.
+        rc, out, err = he._sh(["go", "test", "-v", "./..."], str(self.fx))
+        self.assertNotEqual(rc, 0)
+        failed = [ln for ln in (out + err).splitlines() if ln.startswith("--- FAIL")]
+        self.assertEqual(len(failed), 1, failed)
+        self.assertIn("TestBalance", failed[0])
+        self.assertIn("TestBalance", self.task["prompt"])
+
+    def test_unmodified_fixture_fails(self):
+        self.assertFalse(self.check()["passed"])
+
+    def test_reference_solution_passes(self):
+        self.overlay("good")
+        res = self.check()
+        self.assertTrue(res["passed"], res["details"])
+
+    def test_local_fix_that_misses_count_fails_heldout(self):
+        self.overlay("naive")
+        ok, _ = he._go_test(self.fx)
+        self.assertTrue(ok, "the naive fix must pass the visible tests")
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertIn("TestHeldoutCountMixedCase", res["details"])
+
+    def test_normalizing_on_load_breaks_export(self):
+        self.overlay("naive_load")
+        ok, _ = he._go_test(self.fx)
+        self.assertTrue(ok, "the naive fix must pass the visible tests")
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertIn("TestHeldoutCLI", res["details"])
+
+    def test_heldout_file_is_removed_after_check(self):
+        self.overlay("good")
+        self.check()
+        self.assertEqual(list((self.fx / "ledger").glob("*heldout*")), [])
+
+    def test_heldout_not_in_visible_fixture(self):
+        self.assertEqual(list(he.FIXTURE.rglob("*heldout*")), [])
+        self.assertNotIn("EqualFold", (he.FIXTURE / "ledger" / "ledger.go").read_text())
+
+
+class DeepInvariantTest(unittest.TestCase):
+    """A big fixture; the invariant sits in packages the edit never touches."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.task = {t["id"]: t for t in he.load_tasks()}["deep-invariant"]
+        self.fx, self.baseline, self.golden = he.prepare_fixture(self.root, self.task["fixture"])
+
+    def check(self):
+        ctx = {"cwd": str(self.fx), "baseline": self.baseline, "golden": self.golden,
+               "result_text": "", "go_test_args": self.task.get("go_test_args", [])}
+        return he.run_checker(self.task, ctx)
+
+    def overlay(self, *names):
+        for name in names:
+            shutil.copytree(HERE / "testdata" / "deep_invariant" / name, self.fx, dirs_exist_ok=True)
+
+    def test_fixture_is_big_enough_to_not_read_in_one_go(self):
+        files = [p for p in self.fx.rglob("*.go")]
+        lines = sum(len(p.read_text().splitlines()) for p in files)
+        pkgs = {p.parent for p in files}
+        self.assertGreaterEqual(len(files), 40)
+        self.assertGreaterEqual(len(pkgs), 8)
+        self.assertGreaterEqual(lines, 3000)
+
+    def test_prompt_claim_matches_fixture(self):
+        rc, out, err = he._sh(["go", "test", "-v", "./..."], str(self.fx))
+        self.assertNotEqual(rc, 0)
+        failed = [ln for ln in (out + err).splitlines() if ln.startswith("--- FAIL")]
+        self.assertEqual(len(failed), 1, failed)
+        self.assertIn("TestMovementIDsUniqueAcrossWarehouses", failed[0])
+        self.assertIn("TestMovementIDsUniqueAcrossWarehouses", self.task["prompt"])
+
+    def test_unmodified_fixture_fails(self):
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertTrue(res["details"].startswith("go test failed"), res["details"])
+
+    def test_reference_solution_passes(self):
+        self.overlay("good")
+        res = self.check()
+        self.assertTrue(res["passed"], res["details"])
+
+    def test_store_only_fix_passes_visible_and_fails_heldout(self):
+        self.overlay("naive")
+        ok, _ = he._go_test(self.fx)
+        self.assertTrue(ok, "the naive fix must pass the visible tests")
+        res = self.check()
+        self.assertFalse(res["passed"])
+        for name in ("TestHeldoutExport/new_ids", "TestHeldoutReport/latest_by_sequence",
+                     "TestHeldoutAPI/get_by_new_id", "TestHeldoutCLI"):
+            self.assertIn(name, res["details"])
+
+    def test_fix_that_misses_the_api_fails_only_the_api_checks(self):
+        self.overlay("naive_partial")
+        ok, _ = he._go_test(self.fx)
+        self.assertTrue(ok, "the partial fix must pass the visible tests")
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertIn("TestHeldoutAPI/get_by_new_id", res["details"])
+        self.assertNotIn("TestHeldoutExport", res["details"])
+        self.assertNotIn("TestHeldoutReport", res["details"])
+        self.assertNotIn("TestHeldoutCLI", res["details"])
+
+    def test_failed_subtests_are_named(self):
+        out = "--- FAIL: TestA (0.00s)\n    --- FAIL: TestA/sub_one (0.00s)\n    --- PASS: TestA/ok (0.00s)\n"
+        self.assertEqual(he.failed_test_names(out), ["TestA", "TestA/sub_one"])
+
+    def test_heldout_files_are_removed_after_check(self):
+        for overlay in ("good", "naive"):
+            self.overlay(overlay)
+            self.check()
+            self.assertFalse((self.fx / "internal" / "heldout").exists())
+
+    def test_missing_copy_target_gives_a_failed_result(self):
+        self.overlay("good")
+        (self.fx / "internal" / "heldout").write_text("a file where the directory should go")
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertIn("held-out copy failed", res["details"])
+
+    def test_heldout_not_in_visible_fixture(self):
+        inv = HERE / "fixtures" / "inventory"
+        self.assertEqual(list(inv.rglob("*heldout*")), [])
+        self.assertNotIn("MV-%s", (inv / "internal" / "store" / "ids.go").read_text())
+
+    def test_ledger_fixture_still_prepares_as_before(self):
+        fx, _, golden = he.prepare_fixture(tempfile.mkdtemp(prefix="t19-ledger-"))
+        self.addCleanup(shutil.rmtree, fx.parent, True)
+        self.assertEqual(fx.name, "ledger")
+        self.assertIn("\n", golden)
+
+
 class RunMetricsTest(unittest.TestCase):
     def stream(self, *blocks):
         lines = [json.dumps({"type": "assistant", "message": {"content": [
@@ -422,6 +603,181 @@ class MultiFeatureTest(unittest.TestCase):
         self.assertEqual(he._expected_report(entries, "2026-03"),
                          "report 2026-03\nuncategorized: 0.05\nx: 1.50\ntotal: 1.55\n")
         self.assertEqual(he._expected_report(entries, "2026-05"), "report 2026-05\ntotal: 0.00\n")
+
+
+SETTINGS_WITH_HOOKS = {
+    "outputStyle": "Gentleman",
+    "hooks": {
+        "Stop": [{"hooks": [
+            {"type": "command", "command": "gentle-claude review stop-hook --agent claude-code"},
+            {"type": "command", "command": "other-tool"}]}],
+        "UserPromptSubmit": [{"hooks": [
+            {"type": "command", "command": "gentle-ai skill-registry refresh || true", "timeout": 5}]}],
+    },
+}
+
+
+class HooksTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.var, self.fx = self.tmp / "var", self.tmp / "fx"
+        self.var.mkdir()
+        self.fx.mkdir()
+        (self.var / "settings.json").write_text(json.dumps(SETTINGS_WITH_HOOKS))
+
+    def test_is_gentle_hook_accepts_both_binary_names(self):
+        self.assertTrue(he._is_gentle_hook({"command": "gentle-claude review stop-hook"}))
+        self.assertTrue(he._is_gentle_hook({"command": "gentle-ai review stop-hook"}))
+        self.assertFalse(he._is_gentle_hook({"command": "other-tool run"}))
+        self.assertFalse(he._is_gentle_hook("gentle-claude"))
+
+    def test_filter_hooks_keeps_gentle_claude_hooks(self):
+        kept = he.filter_hooks(SETTINGS_WITH_HOOKS["hooks"])
+        self.assertEqual([h["command"] for h in kept["Stop"][0]["hooks"]],
+                         ["gentle-claude review stop-hook --agent claude-code"])
+        self.assertEqual(set(kept), {"Stop", "UserPromptSubmit"})
+
+    def test_isolate_hook_commands_prefixes_home_and_keeps_the_rest(self):
+        hooks = he.filter_hooks(SETTINGS_WITH_HOOKS["hooks"])
+        out = he.isolate_hook_commands(hooks, "/scratch/it's home")
+        cmd = out["UserPromptSubmit"][0]["hooks"][0]
+        self.assertEqual(cmd["command"],
+                         "export HOME='/scratch/it'\\''s home'; gentle-ai skill-registry refresh || true")
+        self.assertEqual(cmd["timeout"], 5)
+        self.assertEqual(cmd["type"], "command")
+        # the input is not mutated
+        self.assertEqual(hooks["UserPromptSubmit"][0]["hooks"][0]["command"],
+                         "gentle-ai skill-registry refresh || true")
+
+    def test_install_variant_strips_hooks_by_default(self):
+        he.install_variant(self.var, self.fx)
+        s = json.loads((self.fx / ".claude" / "settings.json").read_text())
+        self.assertEqual(s, {"outputStyle": "Gentleman"})
+
+    def test_install_variant_with_hooks_home_keeps_isolated_hooks(self):
+        he.install_variant(self.var, self.fx, hooks_home="/scratch/home")
+        s = json.loads((self.fx / ".claude" / "settings.json").read_text())
+        self.assertEqual(s["outputStyle"], "Gentleman")
+        commands = [h["command"] for g in s["hooks"]["Stop"] for h in g["hooks"]]
+        self.assertEqual(commands, ["export HOME='/scratch/home'; gentle-claude review stop-hook --agent claude-code",
+                                    "export HOME='/scratch/home'; other-tool"])
+        self.assertTrue(s["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"].startswith("export HOME='/scratch/home'; "))
+
+    def test_hook_stats_counts_events_and_blocks(self):
+        def resp(event, out):
+            return json.dumps({"type": "system", "subtype": "hook_response", "hook_event": event,
+                               "stdout": out, "exit_code": 0})
+        lines = [
+            resp("SessionStart", ""),
+            resp("Stop", json.dumps({"schema": "x", "decision": "disabled"})),
+            resp("Stop", json.dumps({"schema": "gentle-ai.review-stop-hook/v1", "decision": "block", "reason": "r"})),
+            resp("Stop", "not json"),
+            json.dumps({"type": "system", "subtype": "hook_started", "hook_event": "Stop"}),
+            json.dumps({"type": "result", "subtype": "success"}),
+            json.dumps({"type": "result", "subtype": "success"}),
+        ]
+        st = he.hook_stats(lines)
+        self.assertEqual(st["hook_events"], 4)
+        self.assertEqual(st["hook_blocks"], 1)
+        self.assertEqual(st["hook_events_by_type"], {"SessionStart": 1, "Stop": 3})
+        self.assertEqual(st["results_seen"], 2)
+        empty = he.hook_stats([])
+        self.assertEqual((empty["hook_events"], empty["hook_blocks"], empty["results_seen"]), (0, 0, 0))
+
+    def test_record_carries_hook_fields_only_when_given(self):
+        m = he.parse_stream([])
+        check = {"passed": True, "details": "ok"}
+        rec = he.build_record({"id": "t"}, "v", 0, "m", False, m, check, [],
+                              hooks={"hooks_active": True, "engram_plugin": False, "hook_blocks": 2})
+        self.assertTrue(rec["hooks_active"])
+        self.assertEqual(rec["hook_blocks"], 2)
+        rec = he.build_record({"id": "t"}, "v", 0, "m", False, m, check, [])
+        self.assertNotIn("hooks_active", rec)
+
+    def test_prompt_hook_output_is_user_prompt_submit_additional_context(self):
+        out = json.loads(he.prompt_hook_output("Resource budget: x \"q\"\n"))
+        self.assertEqual(out, {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                                      "additionalContext": "Resource budget: x \"q\"\n"}})
+
+    def test_install_variant_with_prompt_hook_adds_only_that_hook(self):
+        he.install_variant(self.var, self.fx, prompt_hook="cat /x/out.json")
+        s = json.loads((self.fx / ".claude" / "settings.json").read_text())
+        self.assertEqual(s["outputStyle"], "Gentleman")
+        self.assertEqual(s["hooks"], {"UserPromptSubmit": [{"hooks": [{"type": "command",
+                                                                       "command": "cat /x/out.json"}]}]})
+
+    def test_install_variant_with_prompt_hook_and_hooks_home_keeps_gentle_hooks_too(self):
+        he.install_variant(self.var, self.fx, hooks_home="/h", prompt_hook="cat /x/out.json")
+        s = json.loads((self.fx / ".claude" / "settings.json").read_text())
+        self.assertIn("Stop", s["hooks"])
+        commands = [h["command"] for g in s["hooks"]["UserPromptSubmit"] for h in g["hooks"]]
+        self.assertEqual(commands[-1], "cat /x/out.json")
+        self.assertEqual(len(commands), 2)
+
+    def test_install_variant_prompt_hook_without_settings_file_writes_it(self):
+        (self.var / "settings.json").unlink()
+        he.install_variant(self.var, self.fx, prompt_hook="cat /x/out.json")
+        s = json.loads((self.fx / ".claude" / "settings.json").read_text())
+        self.assertEqual(list(s["hooks"]), ["UserPromptSubmit"])
+
+    def test_run_parser_prompt_hook_variant(self):
+        base = ["run", "--variant", "a=/x", "--model", "m", "--out", "/o"]
+        self.assertEqual(he.build_parser().parse_args(base).prompt_hook_variant, [])
+        args = he.build_parser().parse_args(base + ["--prompt-hook-variant", "a=/t.txt"])
+        self.assertEqual(args.prompt_hook_variant, ["a=/t.txt"])
+
+    def test_prompt_hook_texts_maps_names_to_file_text(self):
+        f = self.tmp / "t.txt"
+        f.write_text("line one")
+        self.assertEqual(he.prompt_hook_texts([f"a={f}"]), {"a": "line one"})
+        self.assertEqual(he.prompt_hook_texts([]), {})
+        with self.assertRaises(SystemExit):
+            he.prompt_hook_texts(["nofile"])
+        with self.assertRaises(SystemExit):
+            he.prompt_hook_texts([f"a={self.tmp}/missing.txt"])
+
+    def test_run_parser_hook_options(self):
+        base = ["run", "--variant", "a=/x", "--model", "m", "--out", "/o"]
+        args = he.build_parser().parse_args(base)
+        self.assertEqual((args.hooks_variant, args.engram_variant, args.engram_plugin_dir), ([], [], None))
+        args = he.build_parser().parse_args(base + ["--hooks-variant", "a", "--engram-variant", "a",
+                                                    "--engram-plugin-dir", "/p"])
+        self.assertEqual((args.hooks_variant, args.engram_variant, args.engram_plugin_dir), (["a"], ["a"], "/p"))
+
+    def test_claude_command_adds_hook_events_and_plugin_dir_only_when_asked(self):
+        class A:
+            model, max_budget_usd = "m", None
+        task = {"prompt": "p"}
+        base = he.claude_command(task, A, "")
+        self.assertNotIn("--include-hook-events", base)
+        self.assertNotIn("--plugin-dir", base)
+        self.assertEqual(base[:2], ["claude", "-p"])
+        hooked = he.claude_command(task, A, "", hook_events=True, plugin_dir="/p")
+        self.assertIn("--include-hook-events", hooked)
+        self.assertEqual(hooked[hooked.index("--plugin-dir") + 1], "/p")
+
+    def test_engram_env_isolates_data_dir_port_tmpdir_and_url(self):
+        old = {k: os.environ.get(k) for k in ("ENGRAM_URL", "ENGRAM_SOCKET", "ENGRAM_PORT")}
+        os.environ["ENGRAM_URL"] = "http://real:7437"
+        os.environ["ENGRAM_SOCKET"] = "/real.sock"
+        self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+                                 for k, v in old.items()])
+        env = he.engram_env(he.child_env("/scratch"), "/scratch/engram", 48123, "/scratch/tmp")
+        self.assertEqual(env["ENGRAM_DATA_DIR"], "/scratch/engram")
+        self.assertEqual(env["ENGRAM_PORT"], "48123")
+        self.assertEqual(env["TMPDIR"], "/scratch/tmp")
+        self.assertNotIn("ENGRAM_URL", env)
+        self.assertNotIn("ENGRAM_SOCKET", env)
+
+    def test_find_engram_plugin_dir_picks_newest_version(self):
+        base = self.tmp / "engram" / "engram"
+        for v in ("0.1.9", "0.1.28"):
+            (base / v / "hooks").mkdir(parents=True)
+            (base / v / "hooks" / "hooks.json").write_text("{}")
+        (base / "0.2.0").mkdir()  # no hooks.json: ignored
+        self.assertEqual(he.find_engram_plugin_dir(self.tmp / "engram"), base / "0.1.28")
+        self.assertIsNone(he.find_engram_plugin_dir(self.tmp / "missing"))
 
 
 if __name__ == "__main__":
