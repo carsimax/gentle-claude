@@ -40,5 +40,11 @@
       "-skip",
       "^TestBalance$"
     ]
+  },
+  {
+    "id": "deep-invariant",
+    "fixture": "inventory",
+    "prompt": "TestMovementIDsUniqueAcrossWarehouses in the store package fails: two warehouses hand out the same movement ID, so movements get mixed up. Make movement IDs unique across warehouses by putting the warehouse code in them, between the existing prefix and the six digit sequence, joined by dashes. Sequences stay per warehouse. Add tests.",
+    "checker": "deep_invariant"
   }
 ]

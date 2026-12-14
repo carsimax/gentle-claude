@@ -71,6 +71,17 @@ Defined in `tasks.json`, each with a programmatic checker:
   must be case-insensitive too (a fix in `Balance` and `Total` alone misses it), and
   normalizing the kind in `loadEntries` changes what `export` prints. Reference and
   naive solutions are in `testdata/hard_invariant/` (`good`, `naive`, `naive_load`).
+- `deep-invariant`: fixture `fixtures/inventory` (a Go service of about 55 files in 12
+  packages and 3,000 lines, so reading everything is not one cheap command). The prompt
+  asks for movement IDs that carry the warehouse code (`MV-NYC-000042`; the prompt describes the format without quoting it, so there is no literal to grep for; set in
+  `internal/store`). Three packages that never import that code parse the ID text:
+  `export` (`sequence`), `report` (`sequence`) and `api` (`movementIDPattern`). The
+  visible tests pass after a store-only fix; held-out tests
+  (`testdata/deep_invariant/heldout/heldout_test.go`, copied into `internal/heldout`
+  only after the run and removed) check all consumers, with subtests named in the
+  failure details. A task's `fixture` key selects the fixture (default `ledger`).
+  Reference and naive solutions: `testdata/deep_invariant/` (`good`, `naive`,
+  `naive_partial`, which misses `api`).
 - `multi-feature`: large, three independent parts in one request (`import` a CSV,
   `report --month`, `budget` limits), each with exact output formats and error
   messages. All three must reuse `ledger.FormatAmount` and the existing loader and

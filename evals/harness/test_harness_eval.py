@@ -404,6 +404,100 @@ class HardInvariantTest(unittest.TestCase):
         self.assertNotIn("EqualFold", (he.FIXTURE / "ledger" / "ledger.go").read_text())
 
 
+class DeepInvariantTest(unittest.TestCase):
+    """A big fixture; the invariant sits in packages the edit never touches."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.task = {t["id"]: t for t in he.load_tasks()}["deep-invariant"]
+        self.fx, self.baseline, self.golden = he.prepare_fixture(self.root, self.task["fixture"])
+
+    def check(self):
+        ctx = {"cwd": str(self.fx), "baseline": self.baseline, "golden": self.golden,
+               "result_text": "", "go_test_args": self.task.get("go_test_args", [])}
+        return he.run_checker(self.task, ctx)
+
+    def overlay(self, *names):
+        for name in names:
+            shutil.copytree(HERE / "testdata" / "deep_invariant" / name, self.fx, dirs_exist_ok=True)
+
+    def test_fixture_is_big_enough_to_not_read_in_one_go(self):
+        files = [p for p in self.fx.rglob("*.go")]
+        lines = sum(len(p.read_text().splitlines()) for p in files)
+        pkgs = {p.parent for p in files}
+        self.assertGreaterEqual(len(files), 40)
+        self.assertGreaterEqual(len(pkgs), 8)
+        self.assertGreaterEqual(lines, 3000)
+
+    def test_prompt_claim_matches_fixture(self):
+        rc, out, err = he._sh(["go", "test", "-v", "./..."], str(self.fx))
+        self.assertNotEqual(rc, 0)
+        failed = [ln for ln in (out + err).splitlines() if ln.startswith("--- FAIL")]
+        self.assertEqual(len(failed), 1, failed)
+        self.assertIn("TestMovementIDsUniqueAcrossWarehouses", failed[0])
+        self.assertIn("TestMovementIDsUniqueAcrossWarehouses", self.task["prompt"])
+
+    def test_unmodified_fixture_fails(self):
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertTrue(res["details"].startswith("go test failed"), res["details"])
+
+    def test_reference_solution_passes(self):
+        self.overlay("good")
+        res = self.check()
+        self.assertTrue(res["passed"], res["details"])
+
+    def test_store_only_fix_passes_visible_and_fails_heldout(self):
+        self.overlay("naive")
+        ok, _ = he._go_test(self.fx)
+        self.assertTrue(ok, "the naive fix must pass the visible tests")
+        res = self.check()
+        self.assertFalse(res["passed"])
+        for name in ("TestHeldoutExport/new_ids", "TestHeldoutReport/latest_by_sequence",
+                     "TestHeldoutAPI/get_by_new_id", "TestHeldoutCLI"):
+            self.assertIn(name, res["details"])
+
+    def test_fix_that_misses_the_api_fails_only_the_api_checks(self):
+        self.overlay("naive_partial")
+        ok, _ = he._go_test(self.fx)
+        self.assertTrue(ok, "the partial fix must pass the visible tests")
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertIn("TestHeldoutAPI/get_by_new_id", res["details"])
+        self.assertNotIn("TestHeldoutExport", res["details"])
+        self.assertNotIn("TestHeldoutReport", res["details"])
+        self.assertNotIn("TestHeldoutCLI", res["details"])
+
+    def test_failed_subtests_are_named(self):
+        out = "--- FAIL: TestA (0.00s)\n    --- FAIL: TestA/sub_one (0.00s)\n    --- PASS: TestA/ok (0.00s)\n"
+        self.assertEqual(he.failed_test_names(out), ["TestA", "TestA/sub_one"])
+
+    def test_heldout_files_are_removed_after_check(self):
+        for overlay in ("good", "naive"):
+            self.overlay(overlay)
+            self.check()
+            self.assertFalse((self.fx / "internal" / "heldout").exists())
+
+    def test_missing_copy_target_gives_a_failed_result(self):
+        self.overlay("good")
+        (self.fx / "internal" / "heldout").write_text("a file where the directory should go")
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertIn("held-out copy failed", res["details"])
+
+    def test_heldout_not_in_visible_fixture(self):
+        inv = HERE / "fixtures" / "inventory"
+        self.assertEqual(list(inv.rglob("*heldout*")), [])
+        self.assertNotIn("MV-%s", (inv / "internal" / "store" / "ids.go").read_text())
+
+    def test_ledger_fixture_still_prepares_as_before(self):
+        fx, _, golden = he.prepare_fixture(tempfile.mkdtemp(prefix="t19-ledger-"))
+        self.addCleanup(shutil.rmtree, fx.parent, True)
+        self.assertEqual(fx.name, "ledger")
+        self.assertIn("\n", golden)
+
+
 class RunMetricsTest(unittest.TestCase):
     def stream(self, *blocks):
         lines = [json.dumps({"type": "assistant", "message": {"content": [

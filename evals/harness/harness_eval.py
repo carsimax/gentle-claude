@@ -22,6 +22,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FIXTURE = HERE / "fixtures" / "ledger"
+# name -> go run arguments whose output is the fixture's "default behavior" golden
+FIXTURE_GOLDEN = {"ledger": ["./cmd/ledger", "list"], "inventory": ["./cmd/inventory", "products"]}
 TASKS_FILE = HERE / "tasks.json"
 
 
@@ -370,6 +372,59 @@ def check_hard_invariant(ctx):
     return {"passed": True, "details": "ok"}
 
 
+DEEP_HELDOUT = HERE / "testdata" / "deep_invariant" / "heldout" / "heldout_test.go"
+
+
+def failed_test_names(output):
+    """Names of failed tests and subtests from `go test -v` output (subtests are indented)."""
+    names = []
+    for ln in output.splitlines():
+        parts = ln.strip().split()
+        if len(parts) > 2 and parts[0] == "---" and parts[1] == "FAIL:":
+            names.append(parts[2])
+    return names
+
+
+def _remove_heldout(dst, dst_dir, created):
+    """Remove the copied held-out file, and its directory if the checker made it; never raise."""
+    try:
+        dst.unlink(missing_ok=True)
+    except OSError:
+        pass
+    if created:
+        shutil.rmtree(dst_dir, ignore_errors=True)
+
+
+def check_deep_invariant(ctx):
+    """Visible tests plus held-out Go tests copied in only now: movement IDs carry the
+    warehouse code, and every package that reads an ID (export, report, api, cli) must
+    still work with the new and the old shape."""
+    cwd = Path(ctx["cwd"])
+    ok, det = _go_test(str(cwd), ctx.get("go_test_args") or ())
+    if not ok:
+        return {"passed": False, "details": "go test failed: " + det}
+    dst_dir = cwd / "internal" / "heldout"
+    created = not dst_dir.exists()
+    dst = dst_dir / "zz_heldout_test.go"
+    try:
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(DEEP_HELDOUT, dst)
+    except OSError as e:
+        _remove_heldout(dst, dst_dir, created)
+        return {"passed": False, "details": f"held-out copy failed: {e}"}
+    try:
+        rc, out, err = _sh(["go", "test", "-run", "TestHeldout", "-v", "./internal/heldout/"], str(cwd))
+    finally:
+        _remove_heldout(dst, dst_dir, created)
+    if rc != 0:
+        failed = failed_test_names(out + err)
+        return {"passed": False, "details": "held-out failed: " + (", ".join(failed) or (out + err)[-300:])}
+    rc, out, _ = _sh(["go", "run", "./cmd/inventory", "products"], str(cwd))
+    if rc != 0 or out != ctx["golden"]:
+        return {"passed": False, "details": "default products output changed"}
+    return {"passed": True, "details": "ok"}
+
+
 # The variant install dir is written by the harness itself; HARNESS_ARTIFACTS are
 # created by the installed gentle-ai hooks (e.g. the skill registry), not the model.
 INSTALL_DIRS = (".claude/",)
@@ -598,7 +653,7 @@ def check_multi_feature(ctx):
 
 CHECKERS = {"bugfix": check_bugfix, "feature": check_feature, "question": check_question,
             "shared_helper": check_shared_helper, "multi_feature": check_multi_feature,
-            "hard_invariant": check_hard_invariant}
+            "hard_invariant": check_hard_invariant, "deep_invariant": check_deep_invariant}
 
 
 def run_checker(task, ctx):
@@ -656,15 +711,15 @@ def install_variant(variant_dir, fixture, hooks_home=None):
         (dest / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
 
 
-def prepare_fixture(root):
-    fx = Path(root) / "ledger"
-    shutil.copytree(FIXTURE, fx)
+def prepare_fixture(root, name="ledger"):
+    fx = Path(root) / name
+    shutil.copytree(HERE / "fixtures" / name, fx)
     git = ["git", "-c", "user.email=eval@example.com", "-c", "user.name=eval"]
     _sh(["git", "init", "-q"], fx)
     _sh(git + ["add", "-A"], fx)
     _sh(git + ["commit", "-q", "-m", "baseline"], fx)
     _, sha, _ = _sh(["git", "rev-parse", "HEAD"], fx)
-    _, golden, _ = _sh(["go", "run", "./cmd/ledger", "list"], fx)
+    _, golden, _ = _sh(["go", "run", *FIXTURE_GOLDEN[name]], fx)
     return fx, sha.strip(), golden
 
 
@@ -759,7 +814,7 @@ def run_one(task, vname, vdir, rep, args, raw_dir):
     hooks_home = Path(root) / "hook-home"
     if hooks_on:
         hooks_home.mkdir()
-    fx, baseline, golden = prepare_fixture(root)
+    fx, baseline, golden = prepare_fixture(root, task.get("fixture", "ledger"))
     install_variant(vdir, fx, hooks_home=str(hooks_home) if hooks_on else None)
     env = child_env(scratch)
     plugin_dir, server = None, None
