@@ -80,7 +80,16 @@ const (
 	reviewLensContextResultSchema  = "GENTLE_AI_REVIEW_RESULT_SCHEMA"
 	reviewLensContextPatch         = "GENTLE_AI_REVIEW_PATCH"
 	reviewLensContextGenerated     = "GENTLE_AI_REVIEW_GENERATED"
+	reviewLensContextRelatedCode   = "GENTLE_AI_REVIEW_RELATED_CODE"
 )
+
+// reviewLensContextRelatedCodeReader is the optional capability of an inspector
+// that can render the bounded related code of its frozen candidate. It is an
+// optional interface, not a method of reviewLensCandidateInspector, so an
+// inspector without it yields exactly the block it always produced.
+type reviewLensContextRelatedCodeReader interface {
+	RelatedCode(context.Context) ([]byte, error)
+}
 
 // reviewLensContextBinding is the machine data a relaying orchestrator used to
 // be asked to author by hand. Every field is provider-derived, and `order` is
@@ -681,6 +690,37 @@ func reviewLensContextBlock(
 	binding reviewLensContextBinding, subject reviewtransaction.ArtifactSubject, frozen reviewtransaction.FrozenCandidateContext,
 	runtime string,
 ) ([]byte, error) {
+	var related []byte
+	if reader, ok := inspector.(reviewLensContextRelatedCodeReader); ok {
+		var err error
+		if related, err = reader.RelatedCode(ctx); err != nil {
+			// Related code is optional context: only the assembly deadline or
+			// a cancellation may fail the block; any other failure means no
+			// section, so START's refusals and every launch stay unchanged.
+			if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+				return nil, reviewLensContextInspectionFailure(ctx, err)
+			}
+			related = nil
+		}
+	}
+	if len(related) == 0 {
+		return reviewLensContextBlockWithRelated(ctx, deps, inspector, binding, subject, frozen, runtime, nil)
+	}
+	block, err := reviewLensContextBlockWithRelated(ctx, deps, inspector, binding, subject, frozen, runtime, related)
+	var refusal *reviewLensContextError
+	if errors.As(err, &refusal) && refusal.Code == "lens_context_budget_exceeded" {
+		// Related code is context, never evidence: it uses only budget the
+		// candidate left over and can never make a candidate unrepresentable.
+		return reviewLensContextBlockWithRelated(ctx, deps, inspector, binding, subject, frozen, runtime, nil)
+	}
+	return block, err
+}
+
+func reviewLensContextBlockWithRelated(
+	ctx context.Context, deps reviewLensContextDeps, inspector reviewLensCandidateInspector,
+	binding reviewLensContextBinding, subject reviewtransaction.ArtifactSubject, frozen reviewtransaction.FrozenCandidateContext,
+	runtime string, related []byte,
+) ([]byte, error) {
 	// RepositoryRoot stays empty: this block is produced only for an opaque
 	// binding, and a reviewer transcript never carries a provider path.
 	preflight := reviewCapturePreflightResult{
@@ -726,6 +766,9 @@ func reviewLensContextBlock(
 	instruction, err := reviewLensContextInstructionText(binding, len(frozen.ChangedPathManifest))
 	if err != nil {
 		return nil, err
+	}
+	if len(related) != 0 {
+		instruction += reviewLensContextRelatedCodeInstruction
 	}
 	if err := consume(reviewLensContextInstruction, reviewLensContextInstruction+"_END", []byte(instruction)); err != nil {
 		return nil, err
@@ -794,10 +837,20 @@ func reviewLensContextBlock(
 			return nil, err
 		}
 	}
+	if len(related) != 0 {
+		if err := consume(reviewLensContextRelatedCode, reviewLensContextRelatedCode+"_END", related); err != nil {
+			return nil, err
+		}
+	}
 	// Reserved above, so this write can never take the block past the budget.
 	block.WriteString(terminator)
 	return block.Bytes(), nil
 }
+
+// reviewLensContextRelatedCodeInstruction is appended to the instruction only
+// when the block carries a related-code section, so a candidate without one
+// receives the exact instruction bytes it always did.
+const reviewLensContextRelatedCodeInstruction = "\n\nRelated code. The " + reviewLensContextRelatedCode + " section lists, from the frozen base tree, references in files this candidate did not change to the declarations it changes, and the definitions of types it uses. It is context for judging the changed behavior, not part of the candidate: do not review it, and report a finding only when a changed line of this candidate is the cause. You may cite its path:line tokens in evidence and proof_refs to show who is affected or what a type contains."
 
 // reviewLensContextInstructionText is the reviewer's complete charge. At this
 // level there is no runtime layer behind the block to supply anything it
