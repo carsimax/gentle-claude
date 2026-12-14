@@ -25,7 +25,7 @@ func createWindowsCompatibilityJunction(t *testing.T, link, target string) {
 
 func windowsCompatibilitySelection() model.Selection {
 	return model.Selection{
-		Agents:     []model.AgentID{model.AgentID("opencode")},
+		Agents:     []model.AgentID{model.AgentClaudeCode},
 		Components: []model.ComponentID{model.ComponentSkills},
 		Skills:     []model.SkillID{model.SkillGoTesting},
 		Persona:    model.PersonaNeutral,
@@ -46,7 +46,7 @@ func installWindowsCompatibilityCloseHook(t *testing.T, hook func(error)) {
 	t.Cleanup(func() { windowsCompatibilityTransactionCloseHook = previous })
 }
 
-func TestRunSyncWithSelectionRefreshesCompatibilityAndOpenCodeAssetsOnWindows(t *testing.T) {
+func TestRunSyncWithSelectionRefreshesCompatibilityAssetsOnWindows(t *testing.T) {
 	home := t.TempDir()
 	closeCount := 0
 	installWindowsCompatibilityCloseHook(t, func(err error) {

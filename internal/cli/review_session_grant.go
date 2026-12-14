@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
 	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
@@ -208,17 +207,6 @@ func pruneReviewSessionGrants(home, keepSessionID string) error {
 		}
 	}
 	return firstErr
-}
-
-// reviewSessionGrantProcessAlive probes pid with signal 0. A permission error
-// still means the process exists.
-func reviewSessionGrantProcessAlive(pid int) bool {
-	process, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	err = process.Signal(syscall.Signal(0))
-	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
 // reviewSessionGrantAllows reports whether the current Claude Code session

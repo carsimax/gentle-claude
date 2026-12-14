@@ -20,6 +20,7 @@ func installClaudeSkillsWithPiLedger(t *testing.T, content []byte) (home, pi str
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir reads USERPROFILE on Windows
 	t.Setenv("GENTLE_AI_HOME", filepath.Join(home, ".gentle-ai"))
 	var out bytes.Buffer
 	if err := app.RunArgs([]string{"install", "--agent", "claude-code", "--components", "skills"}, &out); err != nil {
