@@ -694,10 +694,12 @@ func reviewLensContextBlock(
 	if reader, ok := inspector.(reviewLensContextRelatedCodeReader); ok {
 		var err error
 		if related, err = reader.RelatedCode(ctx); err != nil {
-			// Related code is optional context: only the assembly deadline or
-			// a cancellation may fail the block; any other failure means no
-			// section, so START's refusals and every launch stay unchanged.
-			if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			// Related code is optional context: only the outer assembly
+			// deadline or cancellation may fail the block. Any other failure,
+			// including a per-command Git timeout that unwraps to
+			// context.DeadlineExceeded, means no section, so START's refusals
+			// and every launch stay unchanged.
+			if ctx.Err() != nil {
 				return nil, reviewLensContextInspectionFailure(ctx, err)
 			}
 			related = nil

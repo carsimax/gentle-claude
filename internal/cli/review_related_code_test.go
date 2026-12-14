@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/carsimax/gentle-claude/v5/internal/model"
 	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
@@ -274,5 +275,49 @@ func TestLensContextRelatedCodeFailureDegradesToNoSection(t *testing.T) {
 		binding, reviewtransaction.ArtifactSubject{SubjectHash: "sha256:subject"}, frozen, "claude-code")
 	if err != nil || strings.Contains(string(block), relatedCodeHeader) {
 		t.Fatalf("err=%v, related section present=%v", err, strings.Contains(string(block), relatedCodeHeader))
+	}
+}
+
+type errRelatedInspector struct {
+	lensContextBudgetInspector
+	err error
+}
+
+func (inspector errRelatedInspector) RelatedCode(context.Context) ([]byte, error) {
+	return nil, inspector.err
+}
+
+func relatedCodeErrorBlock(t *testing.T, ctx context.Context, relatedErr error) ([]byte, error) {
+	t.Helper()
+	frozen := reviewtransaction.FrozenCandidateContext{BaseTree: "sha256:base", CandidateTree: "sha256:candidate",
+		ChangedPathManifest: []reviewtransaction.ChangedPathManifestEntry{{Path: "alpha.go"}}}
+	binding := reviewLensContextBinding{Lineage: "lineage", Target: "sha256:target", Lens: "review-reliability",
+		Revision: "sha256:revision", RepositoryContext: "rctx2_handle", SubjectHash: "sha256:subject"}
+	deps := reviewLensContextDeps{inspect: func(_ context.Context, _ reviewLensCandidateInspector, op string, _ int, _ string) ([]byte, error) {
+		switch op {
+		case "name-status":
+			return []byte("M\talpha.go\n"), nil
+		case "numstat":
+			return []byte("1\t0\talpha.go\n"), nil
+		}
+		return []byte("+a\n"), nil
+	}}
+	return reviewLensContextBlock(ctx, deps, errRelatedInspector{lensContextBudgetInspector{frozen: frozen}, relatedErr},
+		binding, reviewtransaction.ArtifactSubject{SubjectHash: "sha256:subject"}, frozen, "claude-code")
+}
+
+func TestLensContextRelatedCodePerCommandTimeoutDegradesToNoSection(t *testing.T) {
+	timeout := &reviewtransaction.GitCommandTimeoutError{Args: []string{"grep"}, Timeout: 120 * time.Second, Cause: context.DeadlineExceeded}
+	block, err := relatedCodeErrorBlock(t, t.Context(), fmt.Errorf("related code: %w", timeout))
+	if err != nil || strings.Contains(string(block), relatedCodeHeader) {
+		t.Fatalf("err=%v, related section present=%v", err, strings.Contains(string(block), relatedCodeHeader))
+	}
+}
+
+func TestLensContextRelatedCodeCancelledOuterContextStillFailsTheBlock(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := relatedCodeErrorBlock(t, ctx, context.Canceled); err == nil {
+		t.Fatal("a cancelled outer context must still fail the block")
 	}
 }
