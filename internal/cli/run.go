@@ -160,6 +160,7 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	} else if stateErr != nil {
 		return InstallResult{}, fmt.Errorf("persist install state preflight: %w", stateErr)
 	}
+	restoreClaudeOrchestratorMode(&input.Selection, persistedState)
 	restoreClaudePermissionMode(&input.Selection, persistedState)
 	review := planner.BuildReviewPayload(input.Selection, resolved)
 	stagePlan := buildStagePlan(input.Selection, resolved)
@@ -257,6 +258,7 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 		ClaudePhaseAssignments:   claudePhaseState,
 		Persona:                  string(input.Selection.Persona),
 	}
+	newState.RecordClaudeOrchestratorMode(input.Selection.ClaudeOrchestratorMode)
 	newState.RecordClaudePermissionMode(input.Selection.ClaudePermissionMode)
 	newState.SetSelection(PersistableSelection(input.Selection))
 	writer, err := deriveManagedAssetWriter()
@@ -315,6 +317,7 @@ func mergeFullInstallState(existing, fresh state.InstallState) state.InstallStat
 	merged.ClaudeModelAssignments, merged.ClaudePhaseAssignments = fresh.ClaudeModelAssignments, fresh.ClaudePhaseAssignments
 	merged.Persona = fresh.Persona
 	// The fresh mode is already resolved against the persisted one.
+	merged.ClaudeOrchestratorMode = fresh.ClaudeOrchestratorMode
 	merged.ClaudePermissionMode = fresh.ClaudePermissionMode
 	return merged
 }
@@ -343,6 +346,7 @@ func mergeExplicitAgentInstallState(homeDir string, newState state.InstallState,
 
 	merged := state.MergeAgents(existing, agentIDs)
 	// The fresh mode is already resolved against the persisted one.
+	merged.ClaudeOrchestratorMode = newState.ClaudeOrchestratorMode
 	merged.ClaudePermissionMode = newState.ClaudePermissionMode
 	if newState.ClaudeModelAssignments != nil {
 		merged.ClaudeModelAssignments = newState.ClaudeModelAssignments
@@ -760,6 +764,7 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 	// components so their managed assets are in place before guidance is merged.
 	for _, agent := range r.resolved.Agents {
 		apply = append(apply, agentRoutingGuidanceStep{
+			claudeMode:   r.selection.ClaudeOrchestratorMode,
 			id:           "agent-guidance:" + string(agent),
 			agent:        agent,
 			homeDir:      r.homeDir,
@@ -985,6 +990,7 @@ const legacyTriggerRulesSection = "trigger-rules"
 // configured agent receives it whether or not the optional SDD component was
 // selected (issue #1794).
 type agentRoutingGuidanceStep struct {
+	claudeMode   model.ClaudeOrchestratorMode
 	promptOnly   bool // refresh prompt guidance only, installing no hooks
 	id           string
 	agent        model.AgentID
@@ -1053,6 +1059,9 @@ func (s agentRoutingGuidanceStep) applyGuidance(adapter agents.Adapter, options 
 		return err
 	}
 
+	if s.agent == model.AgentClaudeCode {
+		options.ClaudeOrchestratorMode = s.claudeMode
+	}
 	injected, err := agentguidance.InjectRoutingWithOptions(targetDir, s.agent, options)
 	if err != nil {
 		return fmt.Errorf("inject routing guidance for %q: %w", s.agent, err)
@@ -2586,6 +2595,18 @@ func claudePhaseAssignmentsToState(m map[string]model.ClaudePhaseAssignment) map
 		out[k] = state.ClaudePhaseAssignmentState{Model: string(v.Model), Effort: string(v.Effort)}
 	}
 	return out
+}
+
+// restoreClaudeOrchestratorMode fills an unchosen Claude orchestrator mode from
+// persisted state. An explicit organic or full-delegation choice always wins;
+// the persisted value only ever holds full-delegation (organic is stored empty).
+func restoreClaudeOrchestratorMode(selection *model.Selection, persisted state.InstallState) {
+	if selection.ClaudeOrchestratorMode != "" {
+		return
+	}
+	if persisted.ClaudeOrchestratorMode == model.ClaudeOrchestratorFullDelegation {
+		selection.ClaudeOrchestratorMode = persisted.ClaudeOrchestratorMode
+	}
 }
 
 // restoreClaudePermissionMode fills an unchosen Claude permission mode from

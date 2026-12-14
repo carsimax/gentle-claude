@@ -3,15 +3,22 @@ package cli
 import (
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 	"github.com/carsimax/gentle-claude/v5/internal/state"
 )
 
-const fullDelegationHeading = "### Orchestrator workflow mode: full delegation"
+// fullDelegationHeading is the heading of the section full-delegation installs;
+// legacyFullDelegationHeading is what a pre-removal install left in a routing block.
+const (
+	fullDelegationHeading       = "### Delegation mode: full-delegation"
+	legacyFullDelegationHeading = "### Orchestrator workflow mode: full delegation"
+)
 
 func stubClaudeModeHome(t *testing.T) string {
 	t.Helper()
@@ -57,110 +64,213 @@ func stateText(t *testing.T, home string) string {
 	return string(raw)
 }
 
-func captureOrchestratorModeNotice(t *testing.T) *strings.Builder {
+func persistedClaudeMode(t *testing.T, home string) model.ClaudeOrchestratorMode {
 	t.Helper()
-	var buf strings.Builder
-	previous := orchestratorModeNoticeWriter
-	orchestratorModeNoticeWriter = &buf
-	t.Cleanup(func() { orchestratorModeNoticeWriter = previous })
-	return &buf
+	s, err := state.Read(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.ClaudeOrchestratorMode
 }
 
-const orchestratorModeDeprecation = "--orchestrator-mode is deprecated and ignored: organic is the only orchestrator workflow\n"
-
-func TestOrchestratorModeFlagIsDeprecatedNoOp(t *testing.T) {
-	for _, value := range []string{"organic", "full-delegation"} {
-		t.Run(value, func(t *testing.T) {
-			home := stubClaudeModeHome(t)
-			notice := captureOrchestratorModeNotice(t)
-
-			claudeModeInstall(t, "--orchestrator-mode", value)
-			if got := notice.String(); got != orchestratorModeDeprecation {
-				t.Fatalf("install stderr = %q, want %q", got, orchestratorModeDeprecation)
-			}
-			if strings.Contains(claudeMD(t, home), fullDelegationHeading) {
-				t.Fatal("install must not write the full delegation section")
-			}
-			if strings.Contains(stateText(t, home), "claude_orchestrator_mode") {
-				t.Fatalf("state must not record the mode:\n%s", stateText(t, home))
-			}
-
-			notice.Reset()
-			claudeModeSync(t, "--orchestrator-mode", value)
-			if got := notice.String(); got != orchestratorModeDeprecation {
-				t.Fatalf("sync stderr = %q, want %q", got, orchestratorModeDeprecation)
-			}
-			if strings.Contains(claudeMD(t, home), fullDelegationHeading) {
-				t.Fatal("sync must not write the full delegation section")
-			}
-			if strings.Contains(stateText(t, home), "claude_orchestrator_mode") {
-				t.Fatal("sync must not record the mode")
-			}
-		})
+func TestOrchestratorModeFlagParsing(t *testing.T) {
+	install, err := ParseInstallFlags([]string{"--orchestrator-mode", "full-delegation"})
+	if err != nil || install.ClaudeOrchestratorMode != "full-delegation" {
+		t.Fatalf("install flags = %+v, %v", install, err)
 	}
+	sync, err := ParseSyncFlags([]string{"--orchestrator-mode=organic"})
+	if err != nil || sync.ClaudeOrchestratorMode != "organic" {
+		t.Fatalf("sync flags = %+v, %v", sync, err)
+	}
+	var help strings.Builder
+	PrintInstallHelp(&help)
+	PrintSyncHelp(&help)
+	if strings.Count(help.String(), "--orchestrator-mode organic|full-delegation") != 2 {
+		t.Fatalf("both helps must document the flag:\n%s", help.String())
+	}
+}
+
+// captureStderr returns what fn writes to os.Stderr.
+func captureStderr(t *testing.T, fn func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := os.Stderr
+	os.Stderr = w
+	done := make(chan string)
+	go func() {
+		data, _ := io.ReadAll(r)
+		done <- string(data)
+	}()
+	func() {
+		defer func() { os.Stderr = previous }()
+		fn()
+	}()
+	_ = w.Close()
+	return <-done
 }
 
 func TestOrchestratorModeFlagRejectsInvalidValues(t *testing.T) {
 	for _, v := range []string{"bogus", "", "FULL-DELEGATION", "full_delegation"} {
-		want := `invalid Claude orchestrator mode "` + v + `" (valid values: organic, full-delegation); the flag is deprecated and ignored, so omit it or run ` + "`gentle-claude help`" + ` for the supported flags`
-		notice := captureOrchestratorModeNotice(t)
+		want := `invalid Claude orchestrator mode "` + v + `" (valid values: organic, full-delegation)`
 		if _, err := ParseSyncFlags([]string{"--orchestrator-mode", v}); err == nil || err.Error() != want {
 			t.Fatalf("sync %q: err=%v want %q", v, err, want)
 		}
 		if _, err := ParseInstallFlags([]string{"--orchestrator-mode", v}); err == nil || err.Error() != want {
 			t.Fatalf("install %q: err=%v want %q", v, err, want)
 		}
-		if notice.Len() != 0 {
-			t.Fatalf("invalid value must not warn, got %q", notice.String())
-		}
 	}
 }
 
-func TestOrchestratorModeHelpMarksFlagDeprecated(t *testing.T) {
-	var install, sync strings.Builder
-	PrintInstallHelp(&install)
-	PrintSyncHelp(&sync)
-	for name, help := range map[string]string{"install": install.String(), "sync": sync.String()} {
-		if !strings.Contains(help, "--orchestrator-mode organic|full-delegation") || !strings.Contains(help, "Deprecated") {
-			t.Fatalf("%s help must document the deprecated flag:\n%s", name, help)
+func TestOrchestratorModeFlagNoLongerWarns(t *testing.T) {
+	stderr := captureStderr(t, func() {
+		for _, v := range []string{"organic", "full-delegation"} {
+			if _, err := ParseSyncFlags([]string{"--orchestrator-mode", v}); err != nil {
+				t.Errorf("sync %q: %v", v, err)
+			}
+			if _, err := ParseInstallFlags([]string{"--orchestrator-mode", v}); err != nil {
+				t.Errorf("install %q: %v", v, err)
+			}
 		}
-		if strings.Contains(help, "routes every authorized change") {
-			t.Fatalf("%s help still describes full delegation:\n%s", name, help)
-		}
+	})
+	if stderr != "" {
+		t.Fatalf("the flag must not warn, stderr = %q", stderr)
+	}
+	var help strings.Builder
+	PrintInstallHelp(&help)
+	PrintSyncHelp(&help)
+	if strings.Contains(strings.ToLower(help.String()), "deprecated") && strings.Contains(help.String(), "organic is the only orchestrator workflow") {
+		t.Fatalf("help still says the flag is ignored:\n%s", help.String())
 	}
 }
 
-func TestInstallAndSyncWithoutOrchestratorModeWriteNoModeText(t *testing.T) {
+func TestOrchestratorModeInstallSyncLifecycle(t *testing.T) {
 	home := stubClaudeModeHome(t)
-	notice := captureOrchestratorModeNotice(t)
 
 	claudeModeInstall(t)
-	claudeModeSync(t)
-	if notice.Len() != 0 {
-		t.Fatalf("no flag must not warn, got %q", notice.String())
-	}
-	if strings.Contains(claudeMD(t, home), fullDelegationHeading) {
-		t.Fatal("default install and sync must stay organic")
+	organic := claudeMD(t, home)
+	if strings.Contains(organic, fullDelegationHeading) {
+		t.Fatal("default install must not carry the full-delegation section")
 	}
 	if strings.Contains(stateText(t, home), "claude_orchestrator_mode") {
-		t.Fatal("state must not mention the mode")
+		t.Fatalf("state must not mention the mode when organic:\n%s", stateText(t, home))
+	}
+
+	claudeModeInstall(t, "--orchestrator-mode", "full-delegation")
+	full := claudeMD(t, home)
+	if strings.Count(full, fullDelegationHeading) != 1 {
+		t.Fatal("install --orchestrator-mode full-delegation must write the section once")
+	}
+	if got := persistedClaudeMode(t, home); got != model.ClaudeOrchestratorFullDelegation {
+		t.Fatalf("persisted mode = %q", got)
+	}
+
+	claudeModeSync(t)
+	if claudeMD(t, home) != full || persistedClaudeMode(t, home) != model.ClaudeOrchestratorFullDelegation {
+		t.Fatal("sync without the flag must keep the persisted mode and change nothing")
+	}
+	claudeModeInstall(t)
+	if claudeMD(t, home) != full || persistedClaudeMode(t, home) != model.ClaudeOrchestratorFullDelegation {
+		t.Fatal("install without the flag must keep the persisted mode")
+	}
+
+	claudeModeSync(t, "--orchestrator-mode", "organic")
+	if got := claudeMD(t, home); got != organic {
+		t.Fatal("sync --orchestrator-mode organic must restore the organic bytes")
+	}
+	if got := persistedClaudeMode(t, home); got != "" {
+		t.Fatalf("organic must clear the persisted mode, got %q", got)
+	}
+	if strings.Contains(stateText(t, home), "claude_orchestrator_mode") {
+		t.Fatal("organic state must omit the key")
+	}
+
+	claudeModeSync(t, "--orchestrator-mode", "full-delegation")
+	if claudeMD(t, home) != full || persistedClaudeMode(t, home) != model.ClaudeOrchestratorFullDelegation {
+		t.Fatal("sync --orchestrator-mode full-delegation must write the section and persist the mode")
+	}
+	claudeModeSync(t, "--orchestrator-mode", "full-delegation")
+	if claudeMD(t, home) != full {
+		t.Fatal("a repeated sync must not change CLAUDE.md")
 	}
 }
 
-func TestSyncRewritesLegacyFullDelegationSectionAndLegacyState(t *testing.T) {
+func TestSyncModeSwitchPreservesUserContent(t *testing.T) {
+	home := stubClaudeModeHome(t)
+	claudeModeInstall(t)
+	path := filepath.Join(home, ".claude", "CLAUDE.md")
+	organic := claudeMD(t, home)
+	withUser := "USER-TOP keep me\n\n" + organic + "\nUSER-BOTTOM keep me\n"
+	if err := os.WriteFile(path, []byte(withUser), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	claudeModeSync(t, "--orchestrator-mode", "full-delegation")
+	full := claudeMD(t, home)
+	if !strings.HasPrefix(full, "USER-TOP keep me\n\n") || !strings.HasSuffix(full, "\nUSER-BOTTOM keep me\n") || strings.Count(full, fullDelegationHeading) != 1 {
+		t.Fatalf("switch to full-delegation lost user text or the section:\n%s", full)
+	}
+	claudeModeSync(t, "--orchestrator-mode", "organic")
+	if got := claudeMD(t, home); got != withUser {
+		t.Fatalf("switch back must restore the file byte for byte:\n%s", got)
+	}
+}
+
+func TestInstallOfRejectedOrchestratorModeDoesNotMutate(t *testing.T) {
+	home := stubClaudeModeHome(t)
+	claudeModeInstall(t, "--orchestrator-mode", "full-delegation")
+	statePath := state.Path(home)
+	mdPath := filepath.Join(home, ".claude", "CLAUDE.md")
+	stateBefore, mdBefore := fileSHA256(t, statePath), fileSHA256(t, mdPath)
+
+	if _, err := RunSync([]string{"--agent", "claude-code", "--scope", "global", "--orchestrator-mode", "bogus"}); err == nil || !strings.Contains(err.Error(), "organic") {
+		t.Fatalf("sync with an invalid --orchestrator-mode must fail naming the values, got %v", err)
+	}
+	if _, err := RunInstall([]string{"--agent", "claude-code", "--component", "persona", "--scope", "global", "--orchestrator-mode", "bogus"}, macOSDetectionResult()); err == nil {
+		t.Fatal("install with an invalid --orchestrator-mode must fail")
+	}
+	if fileSHA256(t, statePath) != stateBefore || fileSHA256(t, mdPath) != mdBefore {
+		t.Fatal("a rejected value must leave state and CLAUDE.md unchanged")
+	}
+}
+
+func TestRestoreClaudeOrchestratorModeExplicitWinsAndUnsetInherits(t *testing.T) {
+	saved := state.InstallState{ClaudeOrchestratorMode: model.ClaudeOrchestratorFullDelegation}
+	sel := model.Selection{}
+	restoreClaudeOrchestratorMode(&sel, saved)
+	if sel.ClaudeOrchestratorMode != model.ClaudeOrchestratorFullDelegation {
+		t.Fatalf("unset should inherit, got %q", sel.ClaudeOrchestratorMode)
+	}
+	sel = model.Selection{ClaudeOrchestratorMode: model.ClaudeOrchestratorOrganic}
+	restoreClaudeOrchestratorMode(&sel, saved)
+	if sel.ClaudeOrchestratorMode != model.ClaudeOrchestratorOrganic {
+		t.Fatalf("explicit organic must win, got %q", sel.ClaudeOrchestratorMode)
+	}
+	sel = model.Selection{}
+	restoreClaudeOrchestratorMode(&sel, state.InstallState{ClaudeOrchestratorMode: "bogus"})
+	if sel.ClaudeOrchestratorMode != "" {
+		t.Fatalf("hand-edited invalid value must not be restored, got %q", sel.ClaudeOrchestratorMode)
+	}
+}
+
+func TestSyncMigratesPreRemovalFullDelegationInstallToTheNewSection(t *testing.T) {
 	home := stubClaudeModeHome(t)
 	claudeModeInstall(t)
 	organic := claudeMD(t, home)
+	claudeModeSync(t, "--orchestrator-mode", "full-delegation")
+	full := claudeMD(t, home)
+	claudeModeSync(t, "--orchestrator-mode", "organic")
 
 	// A pre-removal install: a managed routing section ends with the old full
 	// delegation text and state.json carries the saved mode.
 	path := filepath.Join(home, ".claude", "CLAUDE.md")
-	legacy := organic + "\n<!-- gentle-ai:agent-routing -->\nrouting text\n\n" + fullDelegationHeading + "\n\nYou are a COORDINATOR in full delegation mode: you never implement.\n<!-- /gentle-ai:agent-routing -->\n"
+	legacy := organic + "\n<!-- gentle-ai:agent-routing -->\nrouting text\n\n" + legacyFullDelegationHeading + "\n\nYou are a COORDINATOR in full delegation mode: you never implement.\n<!-- /gentle-ai:agent-routing -->\n"
 	if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	raw := stateText(t, home)
-	legacyState := strings.Replace(raw, "{", "{\n  \"claude_orchestrator_mode\": \"full-delegation\",", 1)
+	legacyState := strings.Replace(stateText(t, home), "{", "{\n  \"claude_orchestrator_mode\": \"full-delegation\",", 1)
 	if err := os.WriteFile(state.Path(home), []byte(legacyState), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -168,17 +278,14 @@ func TestSyncRewritesLegacyFullDelegationSectionAndLegacyState(t *testing.T) {
 	claudeModeSync(t)
 
 	got := claudeMD(t, home)
-	if strings.Contains(strings.ToLower(got), "full delegation") || strings.Contains(got, "COORDINATOR") {
-		t.Fatal("sync must drop the stale full delegation section")
+	if strings.Contains(got, "COORDINATOR") || strings.Contains(got, legacyFullDelegationHeading) || strings.Contains(got, "<!-- gentle-ai:agent-routing -->") {
+		t.Fatalf("sync must drop the stale routing section and its full delegation text:\n%s", got)
 	}
-	if got != organic {
-		t.Fatal("sync must restore the minimal render byte for byte")
+	if got != full {
+		t.Fatalf("a saved full-delegation must render the new section byte for byte:\n%s", got)
 	}
-	if strings.Contains(got, "<!-- gentle-ai:agent-routing -->") {
-		t.Fatal("the retired routing section must be removed")
-	}
-	if strings.Contains(stateText(t, home), "claude_orchestrator_mode") {
-		t.Fatalf("the next state write must drop the legacy key:\n%s", stateText(t, home))
+	if persistedClaudeMode(t, home) != model.ClaudeOrchestratorFullDelegation {
+		t.Fatal("the saved mode must survive the sync")
 	}
 }
 
@@ -192,7 +299,7 @@ func TestLegacyFullDelegationMigrationPreservesUserContentAndIsIdempotent(t *tes
 		middle = "USER-LINE-MIDDLE keep me"
 		bottom = "USER-LINE-BOTTOM keep me"
 	)
-	legacy := top + "\n\n" + organic + "\n<!-- gentle-ai:agent-routing -->\n\n" + fullDelegationHeading + "\n\nYou are a COORDINATOR in full delegation mode: you never implement.\n<!-- /gentle-ai:agent-routing -->\n\n" + middle + "\n\n" + bottom + "\n"
+	legacy := top + "\n\n" + organic + "\n<!-- gentle-ai:agent-routing -->\n\n" + legacyFullDelegationHeading + "\n\nYou are a COORDINATOR in full delegation mode: you never implement.\n<!-- /gentle-ai:agent-routing -->\n\n" + middle + "\n\n" + bottom + "\n"
 	path := filepath.Join(home, ".claude", "CLAUDE.md")
 	if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
 		t.Fatal(err)
@@ -225,30 +332,4 @@ func fileSHA256(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return fmt.Sprintf("%x", sha256.Sum256(data))
-}
-
-func TestOrchestratorModeInvalidValueDoesNotMutateAndRepeatWarnsOnce(t *testing.T) {
-	home := stubClaudeModeHome(t)
-	claudeModeInstall(t)
-	statePath := state.Path(home)
-	mdPath := filepath.Join(home, ".claude", "CLAUDE.md")
-	stateBefore, mdBefore := fileSHA256(t, statePath), fileSHA256(t, mdPath)
-
-	if _, err := RunSync([]string{"--agent", "claude-code", "--scope", "global", "--orchestrator-mode", "bogus"}); err == nil {
-		t.Fatal("sync with an invalid --orchestrator-mode must fail")
-	}
-	if got := fileSHA256(t, statePath); got != stateBefore {
-		t.Fatal("state.json changed after a rejected sync")
-	}
-	if got := fileSHA256(t, mdPath); got != mdBefore {
-		t.Fatal("CLAUDE.md changed after a rejected sync")
-	}
-
-	notice := captureOrchestratorModeNotice(t)
-	if _, err := ParseSyncFlags([]string{"--orchestrator-mode", "organic", "--orchestrator-mode", "full-delegation"}); err != nil {
-		t.Fatalf("ParseSyncFlags error = %v", err)
-	}
-	if got := notice.String(); got != orchestratorModeDeprecation {
-		t.Fatalf("repeated flag stderr = %q, want exactly one %q", got, orchestratorModeDeprecation)
-	}
 }

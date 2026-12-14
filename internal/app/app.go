@@ -638,6 +638,11 @@ func tuiExecute(
 	profile := cli.ResolveInstallProfile(detection)
 	resolved.PlatformDecision = planner.PlatformDecisionFromProfile(profile)
 
+	// The TUI never chooses the Claude workflow mode, so a saved one must keep
+	// applying to what this install renders and persists.
+	if persisted, readErr := state.Read(homeDir); readErr == nil && selection.ClaudeOrchestratorMode == "" {
+		selection.ClaudeOrchestratorMode = persisted.ClaudeOrchestratorMode
+	}
 	if persisted, readErr := state.Read(homeDir); readErr == nil && selection.ClaudePermissionMode == "" {
 		selection.ClaudePermissionMode = persisted.ClaudePermissionMode
 	}
@@ -669,6 +674,7 @@ func tuiExecute(
 			installState.ClaudeModelAssignments = claudeLegacyAssignmentsForState(selection.ClaudeModelAssignments, claudePhaseState)
 			installState.ClaudePhaseAssignments = claudePhaseState
 			installState.Persona = string(selection.Persona)
+			installState.RecordClaudeOrchestratorMode(selection.ClaudeOrchestratorMode)
 			installState.RecordClaudePermissionMode(selection.ClaudePermissionMode)
 			installState.SetSelection(cli.PersistableSelection(selection))
 			if writeErr := appStateWriteReconciled(homeDir, installState); writeErr != nil {
@@ -846,6 +852,9 @@ func applyOverrides(selection *model.Selection, overrides *model.SyncOverrides) 
 		selection.ClaudePhaseAssignments = overrides.ClaudePhaseAssignments
 		selection.ClaudeModelAssignments = nil
 	}
+	if overrides.ClaudeOrchestratorMode != "" {
+		selection.ClaudeOrchestratorMode = overrides.ClaudeOrchestratorMode
+	}
 	if overrides.ClaudePermissionMode != "" {
 		selection.ClaudePermissionMode = overrides.ClaudePermissionMode
 		// An explicit permission mode applies the permissions component for
@@ -873,6 +882,9 @@ func loadPersistedAssignments(homeDir string, selection *model.Selection) {
 		return
 	}
 	cli.RestorePersistedSelection(selection, s, cli.SyncFlags{})
+	if selection.ClaudeOrchestratorMode == "" {
+		selection.ClaudeOrchestratorMode = s.ClaudeOrchestratorMode
+	}
 	if selection.ClaudePermissionMode == "" {
 		selection.ClaudePermissionMode = s.ClaudePermissionMode
 	}

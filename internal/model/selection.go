@@ -11,6 +11,7 @@ type Selection struct {
 	ClaudeModelAssignments map[string]ClaudeModelAlias      // key = phase name; value = fable|opus|sonnet|haiku
 	ClaudePhaseAssignments map[string]ClaudePhaseAssignment // key = phase name; value = Claude model+effort
 	CommunityTools         []CommunityToolID                // optional cross-agent community tools/plugins
+	ClaudeOrchestratorMode ClaudeOrchestratorMode           // "" = not chosen (keep persisted); organic|full-delegation
 	ClaudePermissionMode   ClaudePermissionMode             // "" = not chosen (keep persisted); yolo|super-yolo|chuck-norris
 	PermissionClaudeOnly   bool                             // permissions component was added only for an explicit permission mode: apply it to Claude Code alone
 }
@@ -70,5 +71,6 @@ type SyncOverrides struct {
 	ClaudePhaseAssignments map[string]ClaudePhaseAssignment // nil = no override; empty map = reset to defaults
 	SDDMode                SDDModeID                        // "" = no override; when non-empty, overrides the sync's default SDD mode
 	StrictTDD              *bool                            // nil = no override; non-nil = override strict TDD mode
+	ClaudeOrchestratorMode ClaudeOrchestratorMode           // "" = no override (keep persisted); organic|full-delegation = explicit choice
 	ClaudePermissionMode   ClaudePermissionMode             // "" = no override (keep persisted); yolo|super-yolo|chuck-norris = explicit choice
 }

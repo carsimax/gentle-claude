@@ -2,62 +2,46 @@ package state
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
-func writeLegacyState(t *testing.T, home string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(Path(home)), 0o755); err != nil {
-		t.Fatal(err)
+func TestRecordClaudeOrchestratorMode(t *testing.T) {
+	var s InstallState
+	s.RecordClaudeOrchestratorMode("")
+	if s.ClaudeOrchestratorMode != "" {
+		t.Fatalf("empty must be a no-op, got %q", s.ClaudeOrchestratorMode)
 	}
-	legacy := `{"installed_agents":["claude-code"],"claude_orchestrator_mode":"full-delegation","claude_permission_mode":"yolo"}`
-	if err := os.WriteFile(Path(home), []byte(legacy), 0o644); err != nil {
-		t.Fatal(err)
+	s.RecordClaudeOrchestratorMode(model.ClaudeOrchestratorFullDelegation)
+	if s.ClaudeOrchestratorMode != model.ClaudeOrchestratorFullDelegation {
+		t.Fatalf("mode = %q", s.ClaudeOrchestratorMode)
 	}
-}
-
-func TestLegacyClaudeOrchestratorModeLoadsAndIsDroppedOnNextWrite(t *testing.T) {
-	home := t.TempDir()
-	writeLegacyState(t, home)
-
-	got, err := Read(home)
-	if err != nil {
-		t.Fatalf("legacy key must load without error: %v", err)
+	s.RecordClaudeOrchestratorMode("")
+	if s.ClaudeOrchestratorMode != model.ClaudeOrchestratorFullDelegation {
+		t.Fatal("empty must keep the saved mode")
 	}
-	if len(got.InstalledAgents) != 1 || got.ClaudePermissionMode != "yolo" {
-		t.Fatalf("other fields must survive: %+v", got)
-	}
-
-	if err := Write(home, got); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(Path(home))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(raw), "claude_orchestrator_mode") {
-		t.Fatalf("next write must drop the legacy key:\n%s", raw)
-	}
-	if !strings.Contains(string(raw), "claude_permission_mode") {
-		t.Fatalf("write must keep unrelated fields:\n%s", raw)
+	s.RecordClaudeOrchestratorMode(model.ClaudeOrchestratorOrganic)
+	if s.ClaudeOrchestratorMode != "" {
+		t.Fatalf("organic must clear the saved mode, got %q", s.ClaudeOrchestratorMode)
 	}
 }
 
-func TestLegacyClaudeOrchestratorModeSurvivesMergeAgentsWithoutLeaking(t *testing.T) {
+func TestClaudeOrchestratorModeRoundTripsAndOmitsWhenOrganic(t *testing.T) {
 	home := t.TempDir()
-	writeLegacyState(t, home)
+	if err := Write(home, InstallState{InstalledAgents: []string{"claude-code"}}); err != nil {
+		t.Fatal(err)
+	}
+	if raw := mustReadState(t, home); strings.Contains(raw, "claude_orchestrator_mode") {
+		t.Fatalf("organic state mentions the mode:\n%s", raw)
+	}
+	if err := Write(home, InstallState{ClaudeOrchestratorMode: model.ClaudeOrchestratorFullDelegation}); err != nil {
+		t.Fatal(err)
+	}
 	got, err := Read(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := Write(home, MergeAgents(got, []string{"cursor"})); err != nil {
-		t.Fatal(err)
-	}
-	raw, _ := os.ReadFile(Path(home))
-	if strings.Contains(string(raw), "claude_orchestrator_mode") {
-		t.Fatalf("merged write must drop the legacy key:\n%s", raw)
+	if err != nil || got.ClaudeOrchestratorMode != model.ClaudeOrchestratorFullDelegation {
+		t.Fatalf("Read = %+v, %v", got, err)
 	}
 }
 
@@ -68,4 +52,39 @@ func mustReadState(t *testing.T, home string) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+func TestOldStateFilesLoadWithEitherOrchestratorModeValue(t *testing.T) {
+	for _, tt := range []struct {
+		stored string
+		want   model.ClaudeOrchestratorMode
+	}{
+		{"full-delegation", model.ClaudeOrchestratorFullDelegation},
+		{"organic", ""},
+		{"bogus", ""},
+	} {
+		t.Run(tt.stored, func(t *testing.T) {
+			home := t.TempDir()
+			if err := os.MkdirAll(Dir(home), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			raw := `{"installed_agents":["claude-code"],"claude_orchestrator_mode":"` + tt.stored + `","claude_permission_mode":"yolo"}`
+			if err := os.WriteFile(Path(home), []byte(raw), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			got, err := Read(home)
+			if err != nil {
+				t.Fatalf("Read: %v", err)
+			}
+			if got.ClaudeOrchestratorMode != tt.want || got.ClaudePermissionMode != "yolo" {
+				t.Fatalf("Read = %+v, want orchestrator %q and the permission mode kept", got, tt.want)
+			}
+			if err := Write(home, got); err != nil {
+				t.Fatal(err)
+			}
+			if has := strings.Contains(mustReadState(t, home), "claude_orchestrator_mode"); has != (tt.want != "") {
+				t.Fatalf("key present = %v after rewrite, want %v:\n%s", has, tt.want != "", mustReadState(t, home))
+			}
+		})
+	}
 }

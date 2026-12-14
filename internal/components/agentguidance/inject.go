@@ -36,6 +36,10 @@ type Result struct {
 // RoutingOptions tunes where InjectRoutingWithOptions and RoutingPathsWithOptions
 // look. The zero value is the ordinary install.
 type RoutingOptions struct {
+	// ClaudeOrchestratorMode selects the Claude Code workflow mode. Empty and
+	// organic render the minimal block unchanged; full-delegation appends the
+	// delegation section inside the same managed block.
+	ClaudeOrchestratorMode model.ClaudeOrchestratorMode
 	// ClaudeGlobalModules makes RoutingPathsWithOptions also report the module
 	// files and ledger of the retired user-global module pilot, so a snapshot
 	// taken before a sync covers their retirement. It never changes what is
@@ -58,7 +62,7 @@ type RoutingOptions struct {
 func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options RoutingOptions) (Result, error) {
 	// Render before resolving the delivery so an unsupported agent is rejected
 	// without having touched the filesystem.
-	orchestrator, err := RenderOrchestrator(agent)
+	orchestrator, err := RenderOrchestratorForMode(agent, options.ClaudeOrchestratorMode)
 	if err != nil {
 		return Result{}, err
 	}
