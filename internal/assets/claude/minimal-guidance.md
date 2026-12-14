@@ -8,6 +8,7 @@
   Wrappers, interpreters and delegated work do not bypass this, and delegation cannot widen the scope; do not weaken stricter instructions or change approval settings to proceed.
 
 ### Work approach
+- Aim for the smallest sufficient work: read the callers of whatever you change, make the edits, run the tests once, and stop.
 - Understand the existing code before changing it: read the relevant files and their callers.
 - For behavior changes, add or update a focused test and run the relevant tests before reporting the result.
 - Close every code change with `Risk: item N (reason)` or `Risk: none`; the high-risk items are in the `odd-workflow` skill.
