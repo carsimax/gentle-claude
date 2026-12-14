@@ -15,8 +15,8 @@ The test is opt-in and skips under `go test -short`. A missing or different Clau
 
 ## What it checks
 
-- The public installer produces the five reviewer definitions in a temporary project.
-- Scripted responses invoke each reviewer through `Agent`, not `--agent`.
+- The test writes a tool-free `probe-empty-tools` definition (`tools: []`) in a temporary project. The product no longer installs review agents, because the Claude capture runs its own in-process reviewer.
+- Scripted responses invoke the probe through `Agent`, not `--agent`.
 - Empty tool lists either prevent launch with a zero-tools error or expose no tools and reject a forced `Read` request.
 - Explicit `Read` and omitted-tool controls must actually read a sentinel file, proving the subagent route is exercised.
 - The sentinel file remains unchanged.
@@ -25,7 +25,7 @@ The parent process can use only `Agent` and `Read`. It uses a fresh configuratio
 
 ## Fork versus named reviewer
 
-`TestClaudeForkAndNamedReviewerToolBoundary` compares the special `fork` Agent type with the installed `review-risk` Markdown definition on the same pinned client:
+`TestClaudeForkAndNamedReviewerToolBoundary` compares the special `fork` Agent type with a named Markdown definition that declares `tools: []` on the same pinned client:
 
 ```bash
 GENTLE_AI_CLAUDE_SUBAGENT_E2E=1 go test ./e2e/organicruntime \

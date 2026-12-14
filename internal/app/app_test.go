@@ -779,7 +779,7 @@ func TestTuiSyncClaudeModelConfigWritesSelectedAssignments(t *testing.T) {
 		t.Fatal("tuiSync Claude model config changed 0 files, want Claude assets written")
 	}
 
-	for _, name := range []string{"review-risk.md", "jd-judge-a.md"} {
+	for _, name := range []string{"jd-judge-a.md"} {
 		path := filepath.Join(home, ".claude", "agents", name)
 		body, err := os.ReadFile(path)
 		if err != nil {
@@ -890,19 +890,14 @@ func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 		t.Fatalf("legacy claude_model_assignments should be cleared when phase assignments are persisted; got %#v", persisted.ClaudeModelAssignments)
 	}
 
-	reviewAgent := filepath.Join(home, ".claude", "agents", "review-risk.md")
-	body, err := os.ReadFile(reviewAgent)
-	if err != nil {
-		t.Fatalf("ReadFile(%s): %v", reviewAgent, err)
-	}
-	for _, want := range []string{"model: sonnet", "effort: max"} {
-		if !strings.Contains(string(body), want) {
-			t.Fatalf("review-risk agent missing %q; got:\n%s", want, body)
-		}
+	// The review roles are run in process, so no review-* agent file is written;
+	// the picker choice only feeds the in-process reviewer through state.
+	if _, err := os.Stat(filepath.Join(home, ".claude", "agents", "review-risk.md")); !os.IsNotExist(err) {
+		t.Fatalf("review-risk agent file must not be installed: %v", err)
 	}
 
 	judgeAgent := filepath.Join(home, ".claude", "agents", "jd-judge-a.md")
-	body, err = os.ReadFile(judgeAgent)
+	body, err := os.ReadFile(judgeAgent)
 	if err != nil {
 		t.Fatalf("ReadFile(%s): %v", judgeAgent, err)
 	}
@@ -911,10 +906,6 @@ func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 	}
 
 	beforeState := persisted.ClaudePhaseAssignments
-	beforeReview, err := os.ReadFile(reviewAgent)
-	if err != nil {
-		t.Fatalf("ReadFile(%s): %v", reviewAgent, err)
-	}
 	beforeJudge, err := os.ReadFile(judgeAgent)
 	if err != nil {
 		t.Fatalf("ReadFile(%s): %v", judgeAgent, err)
@@ -942,13 +933,6 @@ func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 	}
 	if !reflect.DeepEqual(persisted.ClaudePhaseAssignments, beforeState) {
 		t.Fatalf("ClaudePhaseAssignments changed after second sync: got %#v want %#v", persisted.ClaudePhaseAssignments, beforeState)
-	}
-	afterReview, err := os.ReadFile(reviewAgent)
-	if err != nil {
-		t.Fatalf("ReadFile(%s) after second sync: %v", reviewAgent, err)
-	}
-	if !bytes.Equal(afterReview, beforeReview) {
-		t.Fatalf("review-risk agent changed after idempotent sync")
 	}
 	afterJudge, err := os.ReadFile(judgeAgent)
 	if err != nil {

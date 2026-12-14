@@ -19,8 +19,6 @@ func TestInstallClaudeAgentsOmitClaudeMdOnlyForReadOnly(t *testing.T) {
 	dir := filepath.Join(home, ".claude", "agents")
 	for name, want := range map[string]bool{
 		"gentle-ai-explore.md": true, "gentle-ai-verify.md": true, "jd-judge-a.md": true, "jd-judge-b.md": true,
-		"review-risk.md": true, "review-resilience.md": true, "review-readability.md": true,
-		"review-reliability.md": true, "review-refuter.md": true,
 		"gentle-ai-worker.md": false, "jd-fix-agent.md": false,
 	} {
 		raw, err := os.ReadFile(filepath.Join(dir, name))

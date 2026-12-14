@@ -1748,7 +1748,7 @@ func TestRunSyncLegacySDDStateKeepsRetainedOwners(t *testing.T) {
 		t.Fatal("legacy SDD component entered active sync selection")
 	}
 	root := filepath.Join(home, ".claude")
-	for _, path := range []string{"agents/review-risk.md", "settings.json", "CLAUDE.md"} {
+	for _, path := range []string{"agents/jd-judge-a.md", "settings.json", "CLAUDE.md"} {
 		if _, err := os.Stat(filepath.Join(root, path)); err != nil {
 			t.Errorf("retained owner %s: %v", path, err)
 		}

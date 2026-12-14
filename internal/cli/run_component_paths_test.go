@@ -131,6 +131,8 @@ func TestComponentPathsLegacyCommandsExactAndAbsentFromODD(t *testing.T) {
 	}
 }
 
+// review-risk.md is a retired agent: it stays a backup target because install and
+// sync may remove it.
 func TestComponentPathsClaudeRetainsReviewAndRouting(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}

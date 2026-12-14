@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/carsimax/gentle-claude/v5/internal/agents"
-	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
 	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
@@ -39,7 +38,7 @@ func TestClaudeForkAndNamedReviewerToolBoundary(t *testing.T) {
 		canRead bool
 	}{
 		{name: "fork", canRead: true},
-		{name: "review-risk"},
+		{name: "probe-named-reviewer"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
@@ -47,8 +46,14 @@ func TestClaudeForkAndNamedReviewerToolBoundary(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{}); err != nil {
-				t.Fatal(err)
+			if tc.name != "fork" {
+				if err := os.MkdirAll(adapter.SubAgentsDir(home), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				definition := "---\nname: " + tc.name + "\ndescription: Named tool-free reviewer control.\nmodel: haiku\ntools: []\n---\nReturn the requested probe text.\n"
+				if err := os.WriteFile(filepath.Join(adapter.SubAgentsDir(home), tc.name+".md"), []byte(definition), 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
 			const sentinel = "CLAUDE_FORK_READ_CONTROL_5251"
 			const marker = "CLAUDE_PARENT_ONLY_CONTEXT_5251"

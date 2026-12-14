@@ -22,13 +22,13 @@ D3 options (A chosen; B is out of scope):
 
 ## Phases
 
-### Phase 0: measure (done, apart from the evidence commit)
+### Phase 0: measure (done)
 
 - **Goal:** know what the harness costs and what it buys before changing it.
 - **Feature:** [unhobbling-harness](tasks/unhobbling-harness.md), tasks T1-T2.
 - **Done:** the eval tool (commits 548ecb012 and 1196ceff2), `/context`, and `/doctor prompt-audit`.
 - **Done also:** behavioral baseline for all three tasks (bugfix, feature, question), see Baseline below.
-- **Pending:** the parent commits the evidence.
+- **Evidence:** committed. The eval tool is in 548ecb012 and 1196ceff2, and the baseline tables are in 7f5827c0b (this file and the feature doc).
 - **Exit:** baseline for all three tasks with valid success figures. Met.
 
 ### Phase 1: Claude-only cut
@@ -63,7 +63,7 @@ D3 options (A chosen; B is out of scope):
     - The artifact-language re-verify line in agents without Write.
   - **U3:** rewrite the ODD protocol block (`internal/components/agentguidance/routing.go:104-130`) as goal, reason and completion criteria (S3). In practice this became T8's skill move (the odd-workflow moved out of the always-loaded block).
   - **U4:** verification and review (S4). In practice this is T4/T14.
-  - **U5:** persona, output style and hooks (S6), including the SessionStart hook that creates `.atl/` in every repository session.
+  - **U5:** persona, output style and hooks (S6), including the skill-registry hook that creates `.atl/` in every repository session. Checked in T22-T24: it is a `UserPromptSubmit` hook, not SessionStart, and it feeds `skill-improver`, the `skill-registry` skill and the delegation skill-path handoff (`_shared/skill-resolver.md`), so it stays.
 - **Exit:** each step shows equal or better success at lower cost than the previous step.
 - **Outcome (T3-T14, see [unhobbling-harness](tasks/unhobbling-harness.md)):**
   - Minimal CLAUDE.md with skills loaded on demand.
@@ -73,6 +73,13 @@ D3 options (A chosen; B is out of scope):
   - One reliability lens by default for native review.
   - Related code for changed symbols added to the reviewer context.
   - Key numbers (from that doc's Log): installed CLAUDE.md from about 83 KB to 7.5 KB; median task cost down roughly 40-50% against the original install.
+- **Outcome of the follow-up measurements (T15-T21, see the same feature doc, L44-L55):**
+  - Hooks: the eval harness now measures the installed hooks. The gentle-claude hooks cost nothing measurable on `feature` (-3% cost); the Engram plugin hooks add about 6.5% cost and 2 turns.
+  - Review stop hook: it never blocked on medium-risk work (0 blocks in 6 runs; `review_due` was false, `under_budget`). A block needs a high-risk candidate.
+  - Resource signals: a prompt prefix with a budget cut cost 14-35% and turns up to 60% on `feature` and `multi-feature`, with no success loss (n=3).
+  - Trap tasks: `hard-invariant` (small fixture) and `deep-invariant` (54 files, 12 packages, invariant two directories away) with held-out tests. No arm failed a trap (0/12 lean runs), because the model greps for the changed symbol anyway.
+  - Shipped: "Aim for the smallest sufficient work: read the callers of whatever you change, make the edits, run the tests once, and stop." is the first bullet of `### Work approach` in the minimal guidance. In the installed `CLAUDE.md` it saves about 6% cost (`multi-feature`, n=3), much less than as a prefix.
+  - Rejected: a `UserPromptSubmit` hook injecting the same budget line each turn showed no measurable gain over the shipped line (+10%, -6% and 0% cost on three tasks, all ranges overlapping), so it was not built.
 - **Real install (2026-12-14):**
   - Backup: `~/gentle-backups/pre-gentle-claude-20261213-231145.tar.gz` (78 MB; `~/.claude` without `projects/` and `security/`, plus `~/.gentle-ai`).
   - `go install ./cmd/gentle-claude`: version 5.2.1-0.20261214050334-d20c6c32993b.
@@ -112,7 +119,7 @@ Interpretation:
 - Full-delegation mode adds one gentle-ai-worker spawn on implementation tasks and is the slowest variant.
 - The organic variant used the most input tokens and turns on the feature task.
 - The gentle-ai SessionStart hook created `.atl/` in every harness run.
-- Caveat: these are easy tasks, so success saturates at 100% (a ceiling effect). Any value the harness adds on hard or high-risk work is not measured yet, so Phase 3 needs at least one harder task (for example a multi-file change touching a shared helper) before cutting review or verification structure.
+- Caveat: these are easy tasks, so success saturates at 100% (a ceiling effect). Harder tasks now exist (`shared-helper`, `multi-feature`, `hard-invariant`, `deep-invariant`), but Opus 5.5 passed all of them under every variant, including no harness. None discriminates, so the value of review or verification structure on hard work is still unmeasured, and the high-risk review machinery was only probed (L41), not measured against a trap that the model fails.
 
 ## How to measure
 
