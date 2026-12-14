@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // TestSelectorlessStatusResumesCommittedRangeApprovedAcknowledgement pins
@@ -20,7 +20,6 @@ import (
 // approved lineage as unrelated instead of offering its acknowledgement.
 func TestSelectorlessStatusResumesCommittedRangeApprovedAcknowledgement(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo := initReviewCLIRepo(t)
 	const baseRef = "frozen-base"
 	const lineage = "committed-range-approved-acknowledgement"

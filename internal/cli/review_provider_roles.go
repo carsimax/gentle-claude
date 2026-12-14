@@ -10,9 +10,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewerprovider"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 var errReviewProviderRefuterNotRequired = errors.New("provider refuter request has no severe candidate-caused findings; continue through the remaining capture route") // refusal:by-design operator-knowledge: the native closure branch consumes this sentinel and derives the remaining capture transition; no caller-selected command exists
@@ -28,76 +28,6 @@ var errReviewProviderTargetedValidatorResultNotCaptured = errors.New("provider t
 const maxInconclusiveTargetedValidations = 3
 
 type reviewProviderRole = reviewerprovider.Role
-
-const reviewProviderTaskBindingHeader = "GENTLE_AI_REVIEW_PROVIDER_TASK"
-
-type reviewProviderTaskBinding struct {
-	LineageID         string `json:"lineage_id"`
-	Revision          string `json:"revision"`
-	TargetIdentity    string `json:"target_identity"`
-	RepositoryContext string `json:"repository_context"`
-	Role              string `json:"role"`
-}
-
-// newReviewProviderTask produces an opaque host task that only Go may
-// materialize and admit through the live OpenCode relay.
-func newReviewProviderTask(role reviewProviderRole, binding ReviewTransitionBinding) (ReviewProviderTask, error) {
-	agent := reviewProviderRoleOpenCodeAgent(role)
-	if agent == "" || binding.LineageID == "" || !providerSHA256(binding.Revision) || !providerSHA256(binding.TargetIdentity) ||
-		reviewtransaction.ValidateReviewRepositoryContextHandle(binding.RepositoryContext) != nil {
-		return ReviewProviderTask{}, errors.New("provider role task binding is incomplete") // refusal:by-design world-action: only a Go-issued STATUS transition may bind a managed provider role task
-	}
-	payload, err := json.Marshal(reviewProviderTaskBinding{
-		LineageID: binding.LineageID, Revision: binding.Revision, TargetIdentity: binding.TargetIdentity,
-		RepositoryContext: binding.RepositoryContext, Role: string(role),
-	})
-	if err != nil {
-		return ReviewProviderTask{}, err
-	}
-	return ReviewProviderTask{Agent: agent, Role: string(role), Prompt: reviewProviderTaskBindingHeader + " " + string(payload)}, nil
-}
-
-func reviewProviderRoleOpenCodeAgent(role reviewProviderRole) string {
-	switch role {
-	case reviewerprovider.RoleRefuter:
-		return "review-refuter"
-	case reviewerprovider.RoleTargetedValidator:
-		return "review-validator"
-	default:
-		return ""
-	}
-}
-
-func reviewProviderRoleTaskSchema(role reviewProviderRole) string {
-	contract, err := reviewerprovider.ContractFor(role)
-	if err != nil {
-		return ""
-	}
-	return string(contract.ResultSchema)
-}
-
-func reviewProviderRoleTaskRequest(ctx context.Context, repo, storeDir string, state reviewtransaction.CompactState, revision string, role reviewProviderRole) (reviewerprovider.Invocation, error) {
-	switch role {
-	case reviewerprovider.RoleRefuter:
-		request, err := reviewProviderNewRefuterRequest(ctx, repo, storeDir, state, revision)
-		if err != nil {
-			return reviewerprovider.Invocation{}, err
-		}
-		return request.Invocation, nil
-	case reviewerprovider.RoleTargetedValidator:
-		correction, err := reviewProviderTargetedValidatorCorrection(ctx, repo, state)
-		if err != nil {
-			return reviewerprovider.Invocation{}, err
-		}
-		request, err := reviewProviderNewTargetedValidatorRequest(ctx, repo, state, revision, correction)
-		if err != nil {
-			return reviewerprovider.Invocation{}, err
-		}
-		return request.Invocation, nil
-	default:
-		return reviewerprovider.Invocation{}, fmt.Errorf("unsupported provider role task %q", role) // refusal:by-design world-action: OpenCode may invoke only compiled provider roles
-	}
-}
 
 type reviewProviderRefuterRequest struct {
 	Schema           string                           `json:"schema"`
@@ -198,7 +128,7 @@ func reviewProviderNewRefuterRequest(ctx context.Context, repo, storeDir string,
 // manual_intervention_required.
 func reviewProviderRefutesDeterministic(runtime string) bool {
 	agent := model.AgentID(runtime)
-	return agent == model.AgentPi || agent == model.AgentOpenCode || reviewProviderCaptureRuntime(agent)
+	return reviewProviderCaptureRuntime(agent)
 }
 
 func reviewProviderRefuterClaims(snapshot string, input reviewtransaction.CompactReviewInput, runtime string) ([]reviewtransaction.RefuterClaim, error) {
@@ -766,7 +696,7 @@ func reviewProviderCaptureAdmittedTargetedValidatorResult(ctx context.Context, r
 			return nil, err
 		}
 		if remaining := state.CorrectionBudget - state.CumulativeCorrectionLines; actual < 0 || actual > remaining {
-			return nil, fmt.Errorf("actual correction is %d changed lines, exceeding the frozen budget of %d; shrink the correction to at most %d changed lines and rerun `gentle-ai review capture-validation` with the exact tokens STATUS reoffers", actual, state.CorrectionBudget, remaining)
+			return nil, fmt.Errorf("actual correction is %d changed lines, exceeding the frozen budget of %d; shrink the correction to at most %d changed lines and rerun `gentle-claude review capture-validation` with the exact tokens STATUS reoffers", actual, state.CorrectionBudget, remaining)
 		}
 	}
 	if outcome == "failed" {

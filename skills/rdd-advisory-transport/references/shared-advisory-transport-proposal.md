@@ -149,9 +149,9 @@ The sequence prevents a runtime from being advertised before it can complete the
 
 1. **Freeze the boundary.** Record this decision in the implementation decision record and add contract-level tests around existing native prompt/evidence/schema/admission behavior. Do not change capability advertisement.
 2. **Extract the provider contract.** Create the typed Go request/raw-result admission surface from existing `reviewLensContext`, `ReviewerResultSchema`, and capture logic. Differential-test it against current native admission. Keep old adapters unreachable from the new contract until all required invariants pass.
-3. **Add adapter conformance.** Implement thin Claude, OpenCode, and Codex adapters against the exact same request/response interface. Adapters must compile without binding parsers, evidence budgets, result-schema copies, artifact capture, or retry state. Codex remains unadvertised.
+3. **Add adapter conformance.** Implement thin Claude, OpenCode, and Codex adapters against the exact same request/response interface. Adapters must compile without binding parsers, evidence budgets, result-schema copies, artifact capture, or retry state.
 4. **Switch supported paths atomically.** Route Claude and OpenCode through the common contract in one change set with normal-session OpenCode proof. Remove the old OpenCode plugin and environment/session requirements in the same release slice, not after an advertised intermediate path.
-5. **Prove Codex before activation.** Run the required organic Codex matrix on the shared adapter. Only then change Codex from typed unavailable to supported in the canonical support matrix and documentation.
+5. **Prove any new runtime before activation.** A runtime other than Claude Code stays typed unavailable and unadvertised until a real compatible-runtime test passes both positive admission and negative malformed/stale/timeout cases on the shared adapter.
 6. **Retire historical transport code.** Remove managed plugin files, obsolete generated assets, test fixtures, policy branches, and stale support prose. Preserve historical receipt readers and migration safety for managed versus user-authored files.
 
 No slice may advertise a runtime as shared-contract-capable while it still relies on an adapter-local prompt/evidence/parser/capture implementation. A failed adapter remains typed unavailable before lifecycle mutation; it does not enter `collect` and hope a later retry changes the runtime.
@@ -185,7 +185,7 @@ Run one positive and one fail-closed scenario for each advertised runtime using 
 
 - Claude Code: normal configured session; no `inspect-candidate` shell dependency; valid raw result is admitted.
 - OpenCode: ordinary already-running session; no restart, child process, special user-visible session, or `OPENCODE_DISABLE_*` variable; valid raw result is admitted.
-- Codex: remains unavailable until a real compatible-runtime test passes both positive admission and negative malformed/stale/timeout cases.
+- Any runtime other than Claude Code: remains unavailable until a real compatible-runtime test passes both positive admission and negative malformed/stale/timeout cases.
 
 Each positive scenario must continue through receipt issuance and at least one informational review-context hook, then prove that its result does not control ordinary delivery or SDD archive. Each negative scenario must prove no source, authority, correction, receipt, commit, push, PR, or release mutation.
 
@@ -215,4 +215,4 @@ Open empirical questions:
 - [ ] No adapter can mint RDD authority or publish a reviewer result.
 - [ ] OpenCode uses an ordinary session with no restart, child, special session, or global disable variables.
 - [ ] Native RDD semantics and review-context hooks have regression proof, including refuter and correction flows; no receipt or hook output controls delivery or archive.
-- [ ] Codex remains unadvertised until the shared adapter passes organic positive and negative evidence.
+- [ ] A runtime other than Claude Code remains unadvertised until the shared adapter passes organic positive and negative evidence.

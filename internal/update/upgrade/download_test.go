@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
 )
 
 // --- test helpers ---
@@ -246,7 +246,7 @@ func TestDownload_WindowsAlwaysManualFallback(t *testing.T) {
 
 	r := update.UpdateResult{
 		Tool: update.ToolInfo{
-			Name:          "gentle-ai",
+			Name:          "gentle-claude",
 			Owner:         "Gentleman-Programming",
 			Repo:          "gentle-ai",
 			InstallMethod: update.InstallBinary,

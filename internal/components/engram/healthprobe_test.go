@@ -15,8 +15,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 // setStdioHelperProcess routes the execCommandContext seam through this test
@@ -734,81 +732,6 @@ func TestProbeStdio_UsesExactPersistedCommand(t *testing.T) {
 	}
 }
 
-func TestReadTOMLEngramCommand(t *testing.T) {
-	tests := []struct {
-		name        string
-		raw         string
-		wantCommand string
-		wantArgs    []string
-		wantErr     bool
-	}{
-		{
-			name: "inline comments",
-			raw: `# Codex MCP configuration
-[mcp_servers.engram] # persisted Engram transport
-command = "/configured/codex-engram" # do not resolve through PATH
-args = ["mcp", "--tools=codex"] # exact persisted arguments
-`,
-			wantCommand: "/configured/codex-engram",
-			wantArgs:    []string{"mcp", "--tools=codex"},
-		},
-		{
-			name: "literal strings",
-			raw: `[mcp_servers.engram]
-command = '/configured/codex-engram'
-args = ['mcp', '--tools=codex']
-`,
-			wantCommand: "/configured/codex-engram",
-			wantArgs:    []string{"mcp", "--tools=codex"},
-		},
-		{
-			name: "escaped basic strings",
-			raw: `[mcp_servers.engram]
-command = "C:\\Program Files\\Engram\\engram.exe"
-args = [
-  "mcp",
-  "--label=\"codex\"", # preserve the escaped quote
-]
-`,
-			wantCommand: `C:\Program Files\Engram\engram.exe`,
-			wantArgs:    []string{"mcp", `--label="codex"`},
-		},
-		{
-			name: "malformed TOML fails closed",
-			raw: `[mcp_servers.engram]
-command = "engram"
-args = ["mcp", "--tools=codex"]
-unclosed = [
-`,
-			wantErr: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, found, err := readTOMLEngramCommand(tt.raw)
-			if tt.wantErr {
-				if err == nil {
-					t.Fatal("readTOMLEngramCommand() error = nil, want malformed TOML rejection")
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("readTOMLEngramCommand() error = %v", err)
-			}
-			if !found {
-				t.Fatal("readTOMLEngramCommand() found = false, want persisted Engram command")
-			}
-			if got.Command != tt.wantCommand {
-				t.Errorf("command = %q, want %q", got.Command, tt.wantCommand)
-			}
-			if strings.Join(got.Args, "\x00") != strings.Join(tt.wantArgs, "\x00") {
-				t.Errorf("args = %q, want %q", got.Args, tt.wantArgs)
-			}
-		})
-	}
-}
-
 func TestReadPersistedStdioCommands_PreservesConfiguredCommandAndArguments(t *testing.T) {
 	homeDir := t.TempDir()
 	cases := []struct {
@@ -827,38 +750,11 @@ func TestReadPersistedStdioCommands_PreservesConfiguredCommandAndArguments(t *te
 			command: "/configured/claude-engram",
 			args:    []string{"mcp", "--tools=claude"},
 		},
-		{
-			name:    "OpenCode command array",
-			agentID: "opencode",
-			path:    ".config/opencode/opencode.json",
-			content: `{"mcp":{"engram":{"command":["/configured/opencode-engram","mcp","--tools=opencode"],"type":"local"}}}`,
-			command: "/configured/opencode-engram",
-			args:    []string{"mcp", "--tools=opencode"},
-		},
-		{
-			name:    "Codex TOML configuration",
-			agentID: "codex",
-			path:    ".codex/config.toml",
-			content: "[mcp_servers.engram]\ncommand = \"/configured/codex-engram\"\nargs = [\"mcp\", \"--tools=codex\"]\n",
-			command: "/configured/codex-engram",
-			args:    []string{"mcp", "--tools=codex"},
-		},
-		{
-			name:    "Hermes YAML configuration",
-			agentID: "hermes",
-			path:    ".hermes/config.yaml",
-			content: "mcp_servers:\n  engram:\n    command: /configured/hermes-engram\n    args:\n      - mcp\n      - --tools=hermes\n",
-			command: "/configured/hermes-engram",
-			args:    []string{"mcp", "--tools=hermes"},
-		},
 	}
 
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(homeDir, tt.path)
-			if tt.agentID == "hermes" {
-				path = filepath.Join(system.HermesConfigDir(homeDir), "config.yaml")
-			}
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -883,5 +779,27 @@ func TestReadPersistedStdioCommands_PreservesConfiguredCommandAndArguments(t *te
 				t.Errorf("source = %q, want %q", commands[0].Source, path)
 			}
 		})
+	}
+}
+
+func TestReadPersistedStdioCommandsIgnoresRetiredCodexToml(t *testing.T) {
+	home := t.TempDir()
+	claudePath := filepath.Join(home, ".claude.json")
+	if err := os.WriteFile(claudePath, []byte(`{"mcpServers":{"engram":{"command":"engram","args":["mcp","--tools=agent"]}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".codex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	toml := "model = \"gpt-5\"\n[mcp_servers.engram]\ncommand = \"engram\"\n"
+	if err := os.WriteFile(filepath.Join(home, ".codex", "config.toml"), []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmds, err := ReadPersistedStdioCommands(home, []string{"claude-code", "codex"})
+	if err != nil {
+		t.Fatalf("ReadPersistedStdioCommands error = %v", err)
+	}
+	if len(cmds) != 1 || cmds[0].Source != claudePath {
+		t.Fatalf("commands = %+v, want exactly the claude one from %s", cmds, claudePath)
 	}
 }

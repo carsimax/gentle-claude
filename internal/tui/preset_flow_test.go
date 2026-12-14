@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/tui/screens"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/screens"
 )
 
 type flowAction struct {
@@ -24,7 +24,7 @@ func TestOpenCodePresetSkipsExternalPlugins(t *testing.T) {
 	for _, preset := range []model.PresetID{model.PresetMinimal, model.PresetFullGentleman, model.PresetEcosystemOnly} {
 		t.Run(string(preset), func(t *testing.T) {
 			m := NewModel(system.DetectionResult{}, "dev")
-			m.Screen, m.Selection.Agents = ScreenPreset, []model.AgentID{model.AgentOpenCode}
+			m.Screen, m.Selection.Agents = ScreenPreset, []model.AgentID{model.AgentID("opencode")}
 			m.Cursor = presetCursor(t, preset)
 			state := applyFlowAction(t, m, flowAction{key: tea.KeyMsg{Type: tea.KeyEnter}})
 			if state.Screen != ScreenDependencyTree {
@@ -41,15 +41,15 @@ func TestPresetSelectionNextScreenFlowMatrix(t *testing.T) {
 		preset model.PresetID
 		want   Screen
 	}{
-		{"full OpenCode", []model.AgentID{model.AgentOpenCode}, model.PresetFullGentleman, ScreenDependencyTree},
-		{"ecosystem OpenCode", []model.AgentID{model.AgentOpenCode}, model.PresetEcosystemOnly, ScreenDependencyTree},
-		{"minimal OpenCode", []model.AgentID{model.AgentOpenCode}, model.PresetMinimal, ScreenDependencyTree},
-		{"custom OpenCode", []model.AgentID{model.AgentOpenCode}, model.PresetCustom, ScreenDependencyTree},
-		{"full Cursor", []model.AgentID{model.AgentCursor}, model.PresetFullGentleman, ScreenDependencyTree},
-		{"ecosystem Cursor", []model.AgentID{model.AgentCursor}, model.PresetEcosystemOnly, ScreenDependencyTree},
-		{"minimal Cursor", []model.AgentID{model.AgentCursor}, model.PresetMinimal, ScreenDependencyTree},
-		{"custom Cursor", []model.AgentID{model.AgentCursor}, model.PresetCustom, ScreenDependencyTree},
-		{"full picker agents", []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentCodex, model.AgentOpenCode}, model.PresetFullGentleman, ScreenDependencyTree},
+		{"full OpenCode", []model.AgentID{model.AgentID("opencode")}, model.PresetFullGentleman, ScreenDependencyTree},
+		{"ecosystem OpenCode", []model.AgentID{model.AgentID("opencode")}, model.PresetEcosystemOnly, ScreenDependencyTree},
+		{"minimal OpenCode", []model.AgentID{model.AgentID("opencode")}, model.PresetMinimal, ScreenDependencyTree},
+		{"custom OpenCode", []model.AgentID{model.AgentID("opencode")}, model.PresetCustom, ScreenDependencyTree},
+		{"full Cursor", []model.AgentID{model.AgentID("cursor")}, model.PresetFullGentleman, ScreenDependencyTree},
+		{"ecosystem Cursor", []model.AgentID{model.AgentID("cursor")}, model.PresetEcosystemOnly, ScreenDependencyTree},
+		{"minimal Cursor", []model.AgentID{model.AgentID("cursor")}, model.PresetMinimal, ScreenDependencyTree},
+		{"custom Cursor", []model.AgentID{model.AgentID("cursor")}, model.PresetCustom, ScreenDependencyTree},
+		{"full picker agents", []model.AgentID{model.AgentClaudeCode, model.AgentID("kiro-ide"), model.AgentID("codex"), model.AgentID("opencode")}, model.PresetFullGentleman, ScreenDependencyTree},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m := NewModel(system.DetectionResult{}, "dev")
@@ -69,7 +69,7 @@ func TestPresetSelectionNextScreenFlowMatrix(t *testing.T) {
 			}
 			if tt.preset == model.PresetCustom {
 				assertInstallerSnapshot(t, state, customComponentsSnapshot)
-			} else if tt.preset == model.PresetMinimal && tt.agents[0] == model.AgentCursor {
+			} else if tt.preset == model.PresetMinimal && tt.agents[0] == model.AgentID("cursor") {
 				assertInstallerSnapshot(t, state, minimalPlanSnapshot)
 			}
 			state = applyFlowAction(t, state, flowAction{key: tea.KeyMsg{Type: tea.KeyEsc}})
@@ -87,10 +87,10 @@ func TestCustomPresetPostComponentFlowMatrix(t *testing.T) {
 		components []model.ComponentID
 		want       Screen
 	}{
-		{"OpenCode Engram", model.AgentOpenCode, []model.ComponentID{model.ComponentEngram}, ScreenInstallReviewMode},
-		{"OpenCode Skills", model.AgentOpenCode, []model.ComponentID{model.ComponentSkills}, ScreenSkillPicker},
-		{"Cursor Skills", model.AgentCursor, []model.ComponentID{model.ComponentSkills}, ScreenSkillPicker},
-		{"Cursor Engram", model.AgentCursor, []model.ComponentID{model.ComponentEngram}, ScreenInstallReviewMode},
+		{"OpenCode Engram", model.AgentID("opencode"), []model.ComponentID{model.ComponentEngram}, ScreenInstallReviewMode},
+		{"OpenCode Skills", model.AgentID("opencode"), []model.ComponentID{model.ComponentSkills}, ScreenSkillPicker},
+		{"Cursor Skills", model.AgentID("cursor"), []model.ComponentID{model.ComponentSkills}, ScreenSkillPicker},
+		{"Cursor Engram", model.AgentID("cursor"), []model.ComponentID{model.ComponentEngram}, ScreenInstallReviewMode},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m := NewModel(system.DetectionResult{}, "dev")
@@ -132,12 +132,12 @@ func TestInstallNavigationRoundTrips(t *testing.T) {
 		forward    []Screen
 		reverse    []Screen
 	}{
-		{"minimal Cursor", model.AgentCursor, model.PresetMinimal, nil, []Screen{ScreenDependencyTree}, []Screen{ScreenPreset}},
-		{"full Cursor", model.AgentCursor, model.PresetFullGentleman, nil, []Screen{ScreenDependencyTree}, []Screen{ScreenPreset}},
-		{"minimal OpenCode", model.AgentOpenCode, model.PresetMinimal, nil, []Screen{ScreenDependencyTree}, []Screen{ScreenPreset}},
-		{"full OpenCode", model.AgentOpenCode, model.PresetFullGentleman, nil, []Screen{ScreenDependencyTree}, []Screen{ScreenPreset}},
-		{"custom Cursor Skills", model.AgentCursor, model.PresetCustom, []model.ComponentID{model.ComponentSDD, model.ComponentSkills}, []Screen{ScreenSkillPicker}, []Screen{ScreenDependencyTree}},
-		{"custom OpenCode Skills", model.AgentOpenCode, model.PresetCustom, []model.ComponentID{model.ComponentSDD, model.ComponentSkills}, []Screen{ScreenSkillPicker}, []Screen{ScreenDependencyTree}},
+		{"minimal Cursor", model.AgentID("cursor"), model.PresetMinimal, nil, []Screen{ScreenDependencyTree}, []Screen{ScreenPreset}},
+		{"full Cursor", model.AgentID("cursor"), model.PresetFullGentleman, nil, []Screen{ScreenDependencyTree}, []Screen{ScreenPreset}},
+		{"minimal OpenCode", model.AgentID("opencode"), model.PresetMinimal, nil, []Screen{ScreenDependencyTree}, []Screen{ScreenPreset}},
+		{"full OpenCode", model.AgentID("opencode"), model.PresetFullGentleman, nil, []Screen{ScreenDependencyTree}, []Screen{ScreenPreset}},
+		{"custom Cursor Skills", model.AgentID("cursor"), model.PresetCustom, []model.ComponentID{model.ComponentSDD, model.ComponentSkills}, []Screen{ScreenSkillPicker}, []Screen{ScreenDependencyTree}},
+		{"custom OpenCode Skills", model.AgentID("opencode"), model.PresetCustom, []model.ComponentID{model.ComponentSDD, model.ComponentSkills}, []Screen{ScreenSkillPicker}, []Screen{ScreenDependencyTree}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m := NewModel(system.DetectionResult{}, "dev")
@@ -167,41 +167,10 @@ func TestInstallNavigationRoundTrips(t *testing.T) {
 	}
 }
 
-func TestPiOnlyDependencyTreeBackReturnsToAgentSelection(t *testing.T) {
-	for _, tt := range []struct {
-		name string
-		back flowAction
-	}{
-		{"Enter on Back", flowAction{key: tea.KeyMsg{Type: tea.KeyEnter}, cursor: 1, setCursor: true}},
-		{"Esc", flowAction{key: tea.KeyMsg{Type: tea.KeyEsc}}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			m := NewModel(system.DetectionResult{}, "dev")
-			m.Screen = ScreenAgents
-			m.Selection.Agents = []model.AgentID{model.AgentPi}
-			m.Selection.Components = componentsForPreset(model.PresetFullGentleman, model.PersonaGentleman)
-			m.Cursor = len(screens.AgentOptions())
-			state := applyFlowAction(t, m, flowAction{key: tea.KeyMsg{Type: tea.KeyEnter}})
-			if state.Screen != ScreenDependencyTree {
-				t.Fatalf("screen = %v, want DependencyTree", state.Screen)
-			}
-			state = applyFlowAction(t, state, tt.back)
-			if state.Screen != ScreenAgents {
-				t.Fatalf("back screen = %v, want Agents", state.Screen)
-			}
-			state.Cursor = len(screens.AgentOptions())
-			state = applyFlowAction(t, state, flowAction{key: tea.KeyMsg{Type: tea.KeyEnter}})
-			if state.Screen != ScreenDependencyTree {
-				t.Fatalf("round-trip screen = %v, want DependencyTree", state.Screen)
-			}
-		})
-	}
-}
-
 func TestCustomEngramRDDChoiceReviewBack(t *testing.T) {
 	m := installReviewModeStatusFixture(NewModel(system.DetectionResult{}, "dev"))
 	m.Screen, m.Selection.Preset = ScreenDependencyTree, model.PresetCustom
-	m.Selection.Agents = []model.AgentID{model.AgentCursor}
+	m.Selection.Agents = []model.AgentID{model.AgentID("cursor")}
 	m.Selection.Components = []model.ComponentID{model.ComponentEngram}
 	m.Cursor = len(screens.AllComponents())
 	state := applyFlowAction(t, m, flowAction{key: tea.KeyMsg{Type: tea.KeyEnter}, runCmd: true})
@@ -272,14 +241,10 @@ Toggle components with enter or space.
     Managed agent behavior and conversation tone
   [ ] permissions
     Security-first defaults and guardrails
-  [ ] gga
-    Gentleman Guardian Angel — AI provider switcher
   [ ] theme
-    Visual polish: OpenCode color theme
+    Visual polish: Gentleman theme selection
   [ ] claude-theme
     Visual polish: Gentleman and Gentleman Cute theme assets
-  [ ] opencode-gentle-logo
-    Visual polish: OpenCode home logo plugin
 
   Continue
   Back
@@ -322,6 +287,8 @@ Foundation Skills
   [x] Work Unit Commits
   [x] RDD Defect Workflow
   [x] Systemic Issue Triage
+  [x] ODD Workflow
+  [x] RDD Review
 
   Continue
   Back

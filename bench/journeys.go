@@ -76,7 +76,7 @@ type statusEnvelope struct {
 		// Continuation is set only on the one stop reason_code
 		// (managed_assets_outdated) whose stop is itself the
 		// candidate-preserving continuation (#3299, #4170): the exact
-		// `gentle-ai sync` invocation that reconciles the recorded digest.
+		// `gentle-claude sync` invocation that reconciles the recorded digest.
 		Continuation *struct {
 			Operation   string   `json:"operation"`
 			Command     string   `json:"command"`
@@ -824,7 +824,7 @@ func assertReviewParseRefusalsPreflight(run *journeyRun, operation, booleanFlag 
 				if got := strings.TrimSpace(observation.Stderr); got != "Error: "+test.cause {
 					return fmt.Errorf("%s %s plain diagnostic = %q, want %q", operation, test.name, got, "Error: "+test.cause)
 				}
-				usage := "Usage: gentle-ai review " + operation + " [flags]"
+				usage := "Usage: gentle-claude review " + operation + " [flags]"
 				if got := strings.Contains(observation.Stdout, usage); got != test.usage {
 					return fmt.Errorf("%s %s plain usage %t, want %t", operation, test.name, got, test.usage)
 				}
@@ -892,27 +892,20 @@ func Journeys() []Journey {
 	journeys = append(journeys, issue2879Journeys()...)
 	journeys = append(journeys, managedAssetJourneys()...)
 	journeys = append(journeys, issue2906Journeys()...)
-	journeys = append(journeys, issue2138Journeys()...)
-	journeys = append(journeys, issue3500Journeys()...)
-	journeys = append(journeys, issue3043Journeys()...)
 	journeys = append(journeys, issue3557Journeys()...)
-	journeys = append(journeys, issue3561Journeys()...)
 	journeys = append(journeys, issue3565Journeys()...)
 	journeys = append(journeys, repositoryContextJourneys()...)
 	journeys = append(journeys, providerCaptureRetryJourneys()...)
 	journeys = append(journeys, capturedProviderValidatorJourneys()...)
 	journeys = append(journeys, issue3321Journeys()...)
 	journeys = append(journeys, issue3587Journeys()...)
-	journeys = append(journeys, issue3748Journeys()...)
 	journeys = append(journeys, issue3772Journeys()...)
 	journeys = append(journeys, issue3776Journeys()...)
 	journeys = append(journeys, issue3766Journeys()...)
-	journeys = append(journeys, issue4377Journeys()...)
 	journeys = append(journeys, issue4395Journeys()...)
 	journeys = append(journeys, issue3813Journeys()...)
 	journeys = append(journeys, stopHookJourneys()...)
 	journeys = append(journeys, issue2995Journeys()...)
-	journeys = append(journeys, issue4772Journeys()...)
 	journeys = append(journeys, correctionUnavailableJourneys()...)
 	journeys = removeRetiredAtomicJourneys(journeys)
 	return declareCoreJourneyReviewModes(journeys)

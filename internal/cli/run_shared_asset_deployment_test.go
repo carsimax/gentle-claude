@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/assets"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // embeddedSharedFileNames returns the names of every file embedded under
@@ -40,7 +40,7 @@ func embeddedSharedFileNames(t *testing.T) []string {
 // installed paths, rather than an implicit SDD-wide shared directory.
 func TestComponentPathsSDDCoversEveryEmbeddedSharedFile(t *testing.T) {
 	names := embeddedSharedFileNames(t)
-	for _, retained := range []string{"engram-convention.md", "odd-orchestrator-sections.md", "skill-resolver.md"} {
+	for _, retained := range []string{"engram-convention.md", "skill-resolver.md"} {
 		found := false
 		for _, name := range names {
 			if name == retained {
@@ -58,8 +58,8 @@ func TestComponentPathsSDDCoversEveryEmbeddedSharedFile(t *testing.T) {
 	}
 	home := t.TempDir()
 	selection := model.Selection{Skills: []model.SkillID{model.SkillGoTesting}}
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, selection, resolveAdapters([]model.AgentID{model.AgentGeminiCLI}), model.ComponentSkills)
-	if want := filepath.Join(home, ".gemini", "skills", "go-testing", "SKILL.md"); !containsPath(paths, want) {
+	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, selection, resolveAdapters([]model.AgentID{model.AgentClaudeCode}), model.ComponentSkills)
+	if want := filepath.Join(home, ".claude", "skills", "go-testing", "SKILL.md"); !containsPath(paths, want) {
 		t.Fatalf("retained skill not tracked: %s", want)
 	}
 }

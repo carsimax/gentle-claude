@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
+	"github.com/carsimax/gentle-claude/v5/internal/agents/claude"
+	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
 )
 
 // gentleAIMarkerToken matches every envelope marker either half of the

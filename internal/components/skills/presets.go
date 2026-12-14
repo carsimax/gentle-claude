@@ -1,6 +1,6 @@
 package skills
 
-import "github.com/gentleman-programming/gentle-ai/v5/internal/model"
+import "github.com/carsimax/gentle-claude/v5/internal/model"
 
 // Retained orchestration skill installed by every non-custom preset.
 var orchestrationSkills = []model.SkillID{model.SkillJudgmentDay}
@@ -33,6 +33,8 @@ var selectableFoundationSkills = []model.SkillID{
 	model.SkillWorkUnitCommits,
 	model.SkillRDDDefectWorkflow,
 	model.SkillSystemicIssueTriage,
+	model.SkillODDWorkflow,
+	model.SkillRDDReview,
 }
 
 var foundationSkills = excludeSkills(selectableFoundationSkills, contributorSkills)
@@ -49,6 +51,13 @@ func excludeSkills(src, exclude []model.SkillID) []model.SkillID {
 		}
 	}
 	return out
+}
+
+// GuidanceSkills returns the on-demand skills the always-loaded Claude guidance
+// block points at. They install wherever that block is installed, whatever
+// preset, component or skill selection is in effect.
+func GuidanceSkills() []model.SkillID {
+	return []model.SkillID{model.SkillODDWorkflow, model.SkillRDDReview}
 }
 
 // SkillsForPreset returns retained skills for a preset. Custom has no defaults;

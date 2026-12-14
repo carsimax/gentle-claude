@@ -10,9 +10,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
-	componentuninstall "github.com/gentleman-programming/gentle-ai/v5/internal/components/uninstall"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/catalog"
+	componentuninstall "github.com/carsimax/gentle-claude/v5/internal/components/uninstall"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 type UninstallFlags struct {
@@ -87,8 +87,6 @@ func RenderUninstallReport(result componentuninstall.Result) string {
 	// printed further down under manual cleanup.
 	if len(result.FailedAgents) > 0 {
 		_, _ = fmt.Fprintf(&b, "Managed uninstall partially complete: %s failed\n", strings.Join(agentLabels(result.FailedAgents), ", "))
-	} else if len(result.RetainedPiResources) > 0 {
-		_, _ = fmt.Fprintln(&b, "Managed uninstall finished; Pi resources retained for review")
 	} else {
 		_, _ = fmt.Fprintln(&b, "Managed uninstall complete")
 	}
@@ -105,8 +103,6 @@ func RenderUninstallReport(result componentuninstall.Result) string {
 	appendPathSection(&b, "Rewritten files", result.ChangedFiles)
 	appendPathSection(&b, "Deleted files", result.RemovedFiles)
 	appendPathSection(&b, "Deleted directories", result.RemovedDirectories)
-	appendPathSection(&b, "Retained Pi resources (not deleted)", result.RetainedPiResources)
-	appendOptionalPiPackageCleanup(&b, result.OptionalPiPackageCleanupCommands)
 	appendPathSection(&b, "Manual cleanup required", result.ManualActions)
 
 	return strings.TrimRight(b.String(), "\n")
@@ -118,6 +114,17 @@ func runUninstallWithInput(args []string, stdout io.Writer, stdin io.Reader) (co
 		// An explicit help request is answered here, where a writer exists;
 		// ParseUninstallFlags owns none of its own.
 		return componentuninstall.Result{}, writeHelpRequest(err, stdout)
+	}
+	// Reject a retired runtime before the prompt or any write, with the same
+	// text install and sync use.
+	if !flags.All {
+		agentIDs := make([]model.AgentID, 0, len(flags.Agents))
+		for _, agent := range flags.Agents {
+			agentIDs = append(agentIDs, model.AgentID(agent))
+		}
+		if err := rejectRetiredRuntimes(agentIDs); err != nil {
+			return componentuninstall.Result{}, err
+		}
 	}
 
 	homeDir, err := osUserHomeDir()
@@ -168,18 +175,6 @@ func promptUninstallConfirm(flags UninstallFlags, stdout io.Writer, stdin io.Rea
 		return false, fmt.Errorf("no confirmation provided (use --yes to skip prompt)")
 	}
 	return strings.EqualFold(strings.TrimSpace(scanner.Text()), "yes"), nil
-}
-
-func appendOptionalPiPackageCleanup(b *strings.Builder, commands []string) {
-	if len(commands) == 0 {
-		return
-	}
-
-	_, _ = fmt.Fprintln(b, "\nOptional Pi package cleanup:")
-	_, _ = fmt.Fprintln(b, "  Review shared or user-modified packages/resources before removing them:")
-	for _, command := range commands {
-		_, _ = fmt.Fprintf(b, "  - %s\n", command)
-	}
 }
 
 func appendPathSection(b *strings.Builder, title string, paths []string) {

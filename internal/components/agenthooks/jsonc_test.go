@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 type hookWriter struct {
@@ -20,10 +20,8 @@ type hookWriter struct {
 
 func hookWriters() []hookWriter {
 	return []hookWriter{
-		{"claude retained hooks", model.AgentClaudeCode, "gentle-ai review stop-hook --agent claude-code", InstallRetainedClaudeHooks},
-		{"claude skill registry", model.AgentClaudeCode, "gentle-ai skill-registry refresh", InstallSkillRegistry},
-		{"codex skill registry", model.AgentCodex, "gentle-ai skill-registry refresh", InstallSkillRegistry},
-		{"codex telemetry", model.AgentCodex, "gentle-ai telemetry runtime codex --json", InstallCodexTelemetry},
+		{"claude retained hooks", model.AgentClaudeCode, "gentle-claude review stop-hook --agent claude-code", InstallRetainedClaudeHooks},
+		{"claude skill registry", model.AgentClaudeCode, "gentle-claude skill-registry refresh", InstallSkillRegistry},
 	}
 }
 
@@ -34,9 +32,6 @@ func hookSettingsPath(t *testing.T, home string, agent model.AgentID) (agents.Ad
 		t.Fatal(err)
 	}
 	path := adapter.SettingsPath(home)
-	if agent == model.AgentCodex {
-		path = filepath.Join(adapter.GlobalConfigDir(home), "hooks.json")
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}

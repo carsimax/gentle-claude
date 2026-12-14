@@ -1,6 +1,6 @@
 package reviewerprovider
 
-import "github.com/gentleman-programming/gentle-ai/v5/internal/model"
+import "github.com/carsimax/gentle-claude/v5/internal/model"
 
 // ApprovedRuntimeContextBudget is the provider-owned cap on the complete
 // reviewer context one runtime is handed for a single capture: the whole
@@ -49,7 +49,7 @@ func RuntimeContextBudget(agent model.AgentID) int {
 // disagrees with itself.
 func CapturesInProcess(agent model.AgentID) bool {
 	switch agent {
-	case model.AgentClaudeCode, model.AgentCodex:
+	case model.AgentClaudeCode:
 		return true
 	default:
 		return false

@@ -10,18 +10,15 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/BurntSushi/toml"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"gopkg.in/yaml.v3"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/agents/claude"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // ErrNotInstalled reports that the supported bare Engram command could not be
@@ -61,7 +58,7 @@ func stdioProbeDeadline(configured time.Duration) time.Duration {
 }
 
 // stdioTimeoutFromConfig reads an MCP server's timeout. A bare number is
-// seconds, which is how the OpenCode MCP configuration expresses it and what
+// seconds, which is how MCP configurations commonly express it and what
 // #3068's reporter set; a string is a Go duration.
 //
 // Anything unparseable, zero, or negative yields 0 and falls back to the
@@ -385,6 +382,11 @@ func ReadPersistedStdioCommands(homeDir string, installedAgentIDs []string) ([]S
 	seenCommands := make(map[string]struct{}, len(installedAgentIDs))
 
 	for _, agentID := range installedAgentIDs {
+		if model.AgentID(agentID) != model.AgentClaudeCode {
+			// Retired runtimes may linger in persisted state; their configs are
+			// not JSON and are not probed.
+			continue
+		}
 		adapter, err := agents.NewAdapter(model.AgentID(agentID))
 		if err != nil || !adapter.SupportsMCP() {
 			continue
@@ -394,10 +396,6 @@ func ReadPersistedStdioCommands(homeDir string, installedAgentIDs []string) ([]S
 		if adapter.Agent() == model.AgentClaudeCode {
 			// Claude Code reads user-scope MCP entries from ~/.claude.json.
 			paths = []string{claude.UserConfigPath(homeDir)}
-		}
-		if adapter.Agent() == model.AgentAntigravity {
-			// Antigravity Engram registration is plugin-owned (#797, #5607).
-			paths = append(paths, filepath.Join(AntigravityPluginDir(homeDir), "mcp_config.json"))
 		}
 
 		for _, path := range paths {
@@ -438,97 +436,33 @@ func readPersistedStdioCommand(path string, agentID model.AgentID) (StdioCommand
 		return StdioCommand{}, false, fmt.Errorf("read persisted engram MCP configuration %q: %w", path, err)
 	}
 
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".toml":
-		command, found, err := readTOMLEngramCommand(string(raw))
-		if err != nil {
-			return StdioCommand{}, false, fmt.Errorf("parse persisted engram MCP configuration %q: %w", path, err)
-		}
-		return command, found, nil
-	case ".yaml", ".yml":
-		command, found, err := readYAMLEngramCommand(raw)
-		if err != nil {
-			return StdioCommand{}, false, fmt.Errorf("parse persisted engram MCP configuration %q: %w", path, err)
-		}
-		return command, found, nil
-	default:
-		root, err := filemerge.UnmarshalJSONObject(raw)
-		if err != nil {
-			return StdioCommand{}, false, fmt.Errorf("parse persisted engram MCP configuration %q: %w", path, err)
-		}
-		server, found := engramServerFromJSON(root, agentID)
-		if !found {
-			return StdioCommand{}, false, nil
-		}
-		command, err := stdioCommandFromServer(server)
-		if err != nil {
-			return StdioCommand{}, false, fmt.Errorf("parse persisted engram MCP configuration %q: %w", path, err)
-		}
-		return command, true, nil
+	root, err := filemerge.UnmarshalJSONObject(raw)
+	if err != nil {
+		return StdioCommand{}, false, fmt.Errorf("parse persisted engram MCP configuration %q: %w", path, err)
 	}
+	server, found := engramServerFromJSON(root, agentID)
+	if !found {
+		return StdioCommand{}, false, nil
+	}
+	command, err := stdioCommandFromServer(server)
+	if err != nil {
+		return StdioCommand{}, false, fmt.Errorf("parse persisted engram MCP configuration %q: %w", path, err)
+	}
+	return command, true, nil
 }
 
-func engramServerFromJSON(root map[string]any, agentID model.AgentID) (map[string]any, bool) {
+func engramServerFromJSON(root map[string]any, _ model.AgentID) (map[string]any, bool) {
 	if _, directCommand := root["command"]; directCommand {
 		return root, true
 	}
 
-	var server any
-	switch agentID {
-	case model.AgentOpenCode, model.AgentKilocode:
-		server = nestedJSONObject(root["mcp"])["engram"]
-	case model.AgentOpenClaw:
-		server = nestedJSONObject(nestedJSONObject(root["mcp"])["servers"])["engram"]
-	case model.AgentVSCodeCopilot:
-		server = nestedJSONObject(root["servers"])["engram"]
-	default:
-		server = nestedJSONObject(root["mcpServers"])["engram"]
-	}
-
-	entry, ok := server.(map[string]any)
+	entry, ok := nestedJSONObject(root["mcpServers"])["engram"].(map[string]any)
 	return entry, ok
 }
 
 func nestedJSONObject(value any) map[string]any {
 	object, _ := value.(map[string]any)
 	return object
-}
-
-func readTOMLEngramCommand(raw string) (StdioCommand, bool, error) {
-	var config struct {
-		MCPServers map[string]struct {
-			Command string   `toml:"command"`
-			Args    []string `toml:"args"`
-		} `toml:"mcp_servers"`
-	}
-	if _, err := toml.Decode(raw, &config); err != nil {
-		return StdioCommand{}, false, err
-	}
-
-	server, found := config.MCPServers["engram"]
-	if !found {
-		return StdioCommand{}, false, nil
-	}
-	if strings.TrimSpace(server.Command) == "" {
-		return StdioCommand{}, true, errors.New("command must be a non-empty string")
-	}
-	return StdioCommand{Command: server.Command, Args: server.Args}, true, nil
-}
-
-func readYAMLEngramCommand(raw []byte) (StdioCommand, bool, error) {
-	var root map[string]any
-	if err := yaml.Unmarshal(raw, &root); err != nil {
-		return StdioCommand{}, false, err
-	}
-	server := nestedJSONObject(nestedJSONObject(root["mcp_servers"])["engram"])
-	if server == nil {
-		return StdioCommand{}, false, nil
-	}
-	command, err := stdioCommandFromServer(server)
-	if err != nil {
-		return StdioCommand{}, false, err
-	}
-	return command, true, nil
 }
 
 func stdioCommandFromServer(server map[string]any) (StdioCommand, error) {

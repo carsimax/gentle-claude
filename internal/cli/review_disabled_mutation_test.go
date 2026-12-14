@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // The kill switch freezes review authority against every currently routed
@@ -61,8 +61,8 @@ func TestDisabledReviewRefusesEveryAuthorityProgressingVerb(t *testing.T) {
 		{verb: "start"},
 		{verb: "capture-result", args: []string{"--lineage", "review-disabled-sweep", "--target", digest, "--lens", "review-risk", "--order", "0", "--input", input}},
 		{verb: "capture-correction-plan", args: []string{"--lineage", "review-disabled-sweep", "--target", digest, "--expected-revision", digest, "--request-hash", digest, "--correction-lines", "1"}},
-		{verb: "capture-refuter", args: []string{"--lineage", "review-disabled-sweep", "--target", digest, "--expected-revision", digest, "--agent", "pi", "--input", input}},
-		{verb: "capture-validation", args: []string{"--lineage", "review-disabled-sweep", "--target", digest, "--expected-revision", digest, "--request-hash", digest, "--agent", "pi", "--input", input}},
+		{verb: "capture-refuter", args: []string{"--lineage", "review-disabled-sweep", "--target", digest, "--expected-revision", digest, "--agent", "claude-code", "--execute=true"}},
+		{verb: "capture-validation", args: []string{"--lineage", "review-disabled-sweep", "--target", digest, "--expected-revision", digest, "--request-hash", digest, "--agent", "claude-code", "--execute=true"}},
 		{verb: "repair", args: []string{"--contract", ReviewIntegrationContractV1}},
 		{verb: "invalidate", args: []string{"--lineage", "review-disabled-sweep", "--expected-revision", digest}},
 		{verb: "recover", args: []string{"--predecessor-lineage", "review-disabled-sweep", "--expected-predecessor-revision", digest, "--successor-lineage", "review-disabled-successor", "--disposition", "scope_changed"}},
@@ -71,7 +71,6 @@ func TestDisabledReviewRefusesEveryAuthorityProgressingVerb(t *testing.T) {
 	} {
 		t.Run(testCase.verb, func(t *testing.T) {
 			repo, _ := disabledReviewRepo(t, "review-disabled-sweep")
-			t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 			var output bytes.Buffer
 			err := RunReview(append([]string{testCase.verb, "--cwd", repo}, testCase.args...), &output)
 			if !errors.Is(err, reviewtransaction.ErrRDDDisabled) {
@@ -167,7 +166,7 @@ func TestDisabledReviewMutationRefusalNamesARunnableContinuation(t *testing.T) {
 		t.Fatalf("capture-result was not refused:\n%s", output.String())
 	}
 	message := err.Error()
-	if !strings.Contains(message, "gentle-ai review mode enable --scope=clone") {
+	if !strings.Contains(message, "gentle-claude review mode enable --scope=clone") {
 		t.Fatalf("mutation refusal names no runnable continuation: %s", message)
 	}
 	if !strings.Contains(message, "frozen") {
@@ -202,7 +201,7 @@ func TestDisabledReviewCaptureResultEmitsTheTypedFailure(t *testing.T) {
 	if failure.MutationOutcome != ReviewMutationNotStarted {
 		t.Fatalf("capture-result failure claimed mutation outcome %q", failure.MutationOutcome)
 	}
-	if !strings.Contains(failure.Cause, "gentle-ai review mode enable --scope=clone") {
+	if !strings.Contains(failure.Cause, "gentle-claude review mode enable --scope=clone") {
 		t.Fatalf("capture-result failure carries no runnable continuation: %#v", failure)
 	}
 	if err := failure.Validate(); err != nil {

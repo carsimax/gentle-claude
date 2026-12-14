@@ -20,7 +20,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // candidateDeclineDowngradeScanRoots mirrors review_pre_pr_composition_deletion_test.go's

@@ -7,8 +7,8 @@ import (
 	"os/exec"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/testenv"
+	"github.com/carsimax/gentle-claude/v5/internal/telemetry"
+	"github.com/carsimax/gentle-claude/v5/internal/testenv"
 )
 
 // TestMain gives the whole internal/app test binary a safe, sandboxed HOME

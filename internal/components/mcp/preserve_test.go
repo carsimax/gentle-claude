@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/versions"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/versions"
 )
 
 func assertContext7FileUnchanged(t *testing.T, path, want string) {
@@ -45,7 +45,7 @@ func TestInjectContext7PreservesConfiguredServers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range registry.SupportedAgents() {
+	for _, id := range []model.AgentID{model.AgentClaudeCode} {
 		adapter, _ := registry.Get(id)
 		if !adapter.SupportsMCP() {
 			continue
@@ -67,10 +67,6 @@ func TestInjectContext7PreservesConfiguredServers(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := "@upstash/context7-mcp@" + versions.Context7MCP
-				switch id {
-				case model.AgentCodex, model.AgentOpenCode, model.AgentKilocode, model.AgentVSCodeCopilot, model.AgentAntigravity, model.AgentKimi:
-					want = "https://mcp.context7.com/mcp"
-				}
 				if !bytes.Contains(installed, []byte(want)) {
 					t.Fatalf("managed default missing %q: %s", want, installed)
 				}
@@ -81,68 +77,40 @@ func TestInjectContext7PreservesConfiguredServers(t *testing.T) {
 				pinned := customization == "version pin" || customization == "near-miss pin"
 				managed := customization == "managed legacy"
 				var custom []byte
-				switch adapter.MCPStrategy() {
-				case model.StrategyTOMLFile:
-					custom = []byte("# user config\n[mcp_servers.context7]\ncommand = '/custom/launcher'\nargs = ['--custom']\nenv = { TOKEN_SOURCE = 'keychain' }\n")
-					if customization == "remote" {
-						custom = []byte("[mcp_servers.\"context7\"] # custom endpoint\nurl = 'https://example.com/mcp'\n")
-					}
-					if pinned {
-						custom = []byte("[mcp_servers.context7]\ncommand = 'npx'\nargs = ['-y', '--package=@upstash/context7-mcp@" + pin + "', '--', 'context7-mcp']\n")
-					}
-					if managed {
-						custom = []byte("[mcp_servers.context7]\nargs = ['-y', '@upstash/context7-mcp']\ncommand = 'npx'\n")
-					}
-				case model.StrategyMergeIntoYAML:
-					custom = []byte("# user config\nmcp_servers:\n  context7:\n    command: /custom/launcher\n    args: ['--custom']\n    env: {TOKEN_SOURCE: keychain}\n")
-					if customization == "remote" {
-						custom = []byte("mcp_servers: {context7: {url: 'https://example.com/mcp'}}\n")
-					}
-					if pinned {
-						custom = []byte("mcp_servers:\n  context7:\n    command: npx\n    args: ['-y', '--package=@upstash/context7-mcp@" + pin + "', '--', 'context7-mcp']\n")
-					}
-					if managed {
-						custom = []byte("mcp_servers:\n  context7:\n    args: ['-y', '@upstash/context7-mcp']\n    command: npx\n")
-					}
-				default:
-					var root map[string]any
-					if err := json.Unmarshal(installed, &root); err != nil {
-						t.Fatal(err)
-					}
-					servers, _ := root["mcpServers"].(map[string]any)
-					if servers == nil {
-						servers, _ = root["servers"].(map[string]any)
-					}
-					if servers == nil {
-						servers, _ = root["mcp"].(map[string]any)
-						if nested, ok := servers["servers"].(map[string]any); ok {
-							servers = nested
-						}
-					}
-					entry := map[string]any{"command": "/custom/launcher", "args": []string{"--custom"}, "env": map[string]string{"TOKEN_SOURCE": "keychain"}}
-					if customization == "remote" {
-						entry = map[string]any{"url": "https://example.com/mcp", "headers": map[string]any{"X-Custom": "keep", "number": json.Number("9007199254740993")}}
-					}
-					if pinned {
-						entry = map[string]any{"command": "npx", "args": []string{"-y", "--package=@upstash/context7-mcp@" + pin, "--", "context7-mcp"}}
-					}
-					if managed {
-						entry = map[string]any{"command": "npx", "args": []string{"-y", "@upstash/context7-mcp"}}
-					}
-					if servers == nil {
-						root = entry
-					} else {
-						servers["context7"] = entry
-					}
-					custom, err = json.MarshalIndent(root, "", "  ")
-					if err != nil {
-						t.Fatal(err)
-					}
-					custom = append(custom, '\n')
-					if id == model.AgentOpenClaw && customization == "remote" {
-						custom = append(custom, []byte(" \t\n")...)
+				var root map[string]any
+				if err := json.Unmarshal(installed, &root); err != nil {
+					t.Fatal(err)
+				}
+				servers, _ := root["mcpServers"].(map[string]any)
+				if servers == nil {
+					servers, _ = root["servers"].(map[string]any)
+				}
+				if servers == nil {
+					servers, _ = root["mcp"].(map[string]any)
+					if nested, ok := servers["servers"].(map[string]any); ok {
+						servers = nested
 					}
 				}
+				entry := map[string]any{"command": "/custom/launcher", "args": []string{"--custom"}, "env": map[string]string{"TOKEN_SOURCE": "keychain"}}
+				if customization == "remote" {
+					entry = map[string]any{"url": "https://example.com/mcp", "headers": map[string]any{"X-Custom": "keep", "number": json.Number("9007199254740993")}}
+				}
+				if pinned {
+					entry = map[string]any{"command": "npx", "args": []string{"-y", "--package=@upstash/context7-mcp@" + pin, "--", "context7-mcp"}}
+				}
+				if managed {
+					entry = map[string]any{"command": "npx", "args": []string{"-y", "@upstash/context7-mcp"}}
+				}
+				if servers == nil {
+					root = entry
+				} else {
+					servers["context7"] = entry
+				}
+				custom, err = json.MarshalIndent(root, "", "  ")
+				if err != nil {
+					t.Fatal(err)
+				}
+				custom = append(custom, '\n')
 				if err := os.WriteFile(path, custom, 0o600); err != nil {
 					t.Fatal(err)
 				}

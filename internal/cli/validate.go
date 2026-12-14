@@ -1,15 +1,15 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
-	"sort"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/catalog"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 )
 
 type InstallInput struct {
@@ -17,10 +17,6 @@ type InstallInput struct {
 	Scope     InstallScope
 	Channel   InstallChannel
 	DryRun    bool
-
-	// ClaudeOrchestratorModules opts a global install that selects Claude into
-	// the user-global module pilot (#5256).
-	ClaudeOrchestratorModules bool
 }
 
 func NormalizeInstallFlags(flags InstallFlags, detection system.DetectionResult) (InstallInput, error) {
@@ -55,9 +51,6 @@ func NormalizeInstallFlags(flags InstallFlags, detection system.DetectionResult)
 	if err != nil {
 		return InstallInput{}, err
 	}
-	if len(flags.Components) == 0 && strings.TrimSpace(flags.Preset) == "" && isPiOnlyAgents(selection.Agents) {
-		components = piOnlyComponents()
-	}
 
 	selection.Components = components
 
@@ -77,35 +70,6 @@ func NormalizeInstallFlags(flags InstallFlags, detection system.DetectionResult)
 	if err != nil {
 		return InstallInput{}, err
 	}
-	// Rejected here, before the runtime is created or anything is written.
-	if flags.ClaudeOrchestratorModules {
-		hasClaude := containsAgent(selection.Agents, model.AgentClaudeCode)
-		if scope != ScopeGlobal || !hasClaude {
-			// --agent selects installation targets here, not the runtime calling
-			// review. Preserve the caller's selection in the corrected command.
-			agentNames := make([]string, 0, len(selection.Agents)+1)
-			for _, agent := range selection.Agents {
-				agentNames = append(agentNames, string(agent))
-			}
-			if !hasClaude {
-				agentNames = append(agentNames, string(model.AgentClaudeCode))
-			}
-			agents := strings.Join(agentNames, ",")
-			if scope != ScopeGlobal {
-				return InstallInput{}, fmt.Errorf("--claude-orchestrator-modules requires --scope global, got %q; rerun gentle-ai install --agent %s --scope global --claude-orchestrator-modules", scope, agents)
-			}
-			return InstallInput{}, fmt.Errorf("--claude-orchestrator-modules requires the claude-code agent in the selection; rerun gentle-ai install --agent %s --scope global --claude-orchestrator-modules", agents)
-		}
-	}
-
-	if flags.ClaudeOrchestratorMode != "" {
-		mode, err := model.ParseClaudeOrchestratorMode(flags.ClaudeOrchestratorMode)
-		if err != nil {
-			return InstallInput{}, err
-		}
-		selection.ClaudeOrchestratorMode = mode
-	}
-
 	if flags.ClaudePermissionMode != "" {
 		mode, err := model.ParseClaudePermissionMode(flags.ClaudePermissionMode)
 		if err != nil {
@@ -126,7 +90,7 @@ func NormalizeInstallFlags(flags InstallFlags, detection system.DetectionResult)
 		return InstallInput{}, err
 	}
 
-	return InstallInput{Selection: selection, Scope: scope, Channel: channel, DryRun: flags.DryRun, ClaudeOrchestratorModules: flags.ClaudeOrchestratorModules}, nil
+	return InstallInput{Selection: selection, Scope: scope, Channel: channel, DryRun: flags.DryRun}, nil
 }
 
 // validateInstallModifierConsumers checks explicit payloads against the final plan,
@@ -153,7 +117,7 @@ func validateInstallModifierConsumers(flags InstallFlags, selection model.Select
 			}
 		}
 		if !found {
-			return fmt.Errorf("%s requires component %s in the resolved install plan; rerun gentle-ai install with --component %s added to your existing component list, or remove %s", modifier.flag, modifier.consumer, modifier.consumer, modifier.flag)
+			return fmt.Errorf("%s requires component %s in the resolved install plan; rerun gentle-claude install with --component %s added to your existing component list, or remove %s", modifier.flag, modifier.consumer, modifier.consumer, modifier.flag)
 		}
 	}
 	return nil
@@ -259,62 +223,10 @@ func componentsForPreset(preset model.PresetID, persona model.PersonaID) []model
 	return model.ComponentsForPreset(preset, persona)
 }
 
+// defaultAgentsFromDetection returns the agents an install or sync targets
+// when none is named. Claude Code is the only supported agent.
 func defaultAgentsFromDetection(detection system.DetectionResult) []model.AgentID {
-	agents := []model.AgentID{}
-	for _, state := range detection.Configs {
-		if !state.Exists {
-			continue
-		}
-
-		switch strings.TrimSpace(state.Agent) {
-		case string(model.AgentClaudeCode):
-			agents = append(agents, model.AgentClaudeCode)
-		case string(model.AgentOpenCode):
-			agents = append(agents, model.AgentOpenCode)
-		case string(model.AgentKilocode):
-			agents = append(agents, model.AgentKilocode)
-		case string(model.AgentGeminiCLI):
-			agents = append(agents, model.AgentGeminiCLI)
-		case string(model.AgentCursor):
-			agents = append(agents, model.AgentCursor)
-		case string(model.AgentVSCodeCopilot):
-			agents = append(agents, model.AgentVSCodeCopilot)
-		case string(model.AgentGitHubCopilotCLI):
-			agents = append(agents, model.AgentGitHubCopilotCLI)
-		case string(model.AgentCodex):
-			agents = append(agents, model.AgentCodex)
-		case string(model.AgentAntigravity):
-			agents = append(agents, model.AgentAntigravity)
-		case string(model.AgentWindsurf):
-			agents = append(agents, model.AgentWindsurf)
-		case string(model.AgentKimi):
-			agents = append(agents, model.AgentKimi)
-		case string(model.AgentQwenCode):
-			agents = append(agents, model.AgentQwenCode)
-		case string(model.AgentKiroIDE):
-			agents = append(agents, model.AgentKiroIDE)
-		case string(model.AgentOpenClaw):
-			agents = append(agents, model.AgentOpenClaw)
-		case string(model.AgentPi):
-			agents = append(agents, model.AgentPi)
-		case string(model.AgentTrae):
-			agents = append(agents, model.AgentTrae)
-		case string(model.AgentHermes):
-			agents = append(agents, model.AgentHermes)
-		}
-	}
-
-	if len(agents) > 0 {
-		return agents
-	}
-
-	catalogAgents := catalog.AllAgents()
-	agents = make([]model.AgentID, 0, len(catalogAgents))
-	for _, agent := range catalogAgents {
-		agents = append(agents, agent.ID)
-	}
-
-	return agents
+	return []model.AgentID{model.AgentClaudeCode}
 }
 
 // asAgentIDs converts raw --agent/--agents flag values into model.AgentID,
@@ -323,36 +235,41 @@ func defaultAgentsFromDetection(detection system.DetectionResult) []model.AgentI
 // by internal/app/app.go's default agent list -- so it can never drift from
 // a hand-written list (install/sync surface audit finding 3: an unknown
 // value like `cluade` previously converted silently and was later dropped
-// without any error, so `gentle-ai sync --agent cluade` reported success
+// without any error, so `gentle-claude sync --agent cluade` reported success
 // having synced nothing).
+// errUnsupportedRuntime rejects every runtime other than Claude Code. The text
+// matches the error the guidance renderer returns for the same condition.
+var errUnsupportedRuntime = errors.New("unsupported runtime: only claude-code is supported") // refusal:by-design operator-knowledge: only the caller can choose a supported runtime, and claude-code is the only one
+
+// rejectRetiredRuntimes fails when a mutating install or sync selects any
+// runtime other than Claude Code, before a file is written. Dry runs only
+// preview and stay permissive.
+func rejectRetiredRuntimes(agents []model.AgentID) error {
+	for _, id := range agents {
+		if id != model.AgentClaudeCode {
+			return fmt.Errorf("%w: %q", errUnsupportedRuntime, string(id))
+		}
+	}
+	return nil
+}
+
 func asAgentIDs(values []string) ([]model.AgentID, error) {
 	supported := catalog.AllAgents()
 	allowed := make(map[model.AgentID]struct{}, len(supported))
-	names := make([]string, 0, len(supported))
 	for _, agent := range supported {
 		allowed[agent.ID] = struct{}{}
-		names = append(names, string(agent.ID))
 	}
-	sort.Strings(names)
 
 	agents := make([]model.AgentID, 0, len(values))
 	for _, value := range values {
 		id := model.AgentID(value)
 		if _, ok := allowed[id]; !ok {
-			return nil, fmt.Errorf("unsupported agent %q (valid: %s)", value, strings.Join(names, ", "))
+			return nil, fmt.Errorf("%w: %q", errUnsupportedRuntime, value)
 		}
 		agents = append(agents, id)
 	}
 
 	return agents, nil
-}
-
-func isPiOnlyAgents(agents []model.AgentID) bool {
-	return len(agents) == 1 && agents[0] == model.AgentPi
-}
-
-func piOnlyComponents() []model.ComponentID {
-	return []model.ComponentID{model.ComponentEngram, model.ComponentPersona}
 }
 
 func unique[T comparable](items []T) []T {
@@ -367,4 +284,32 @@ func unique[T comparable](items []T) []T {
 	}
 
 	return result
+}
+
+// orchestratorModeNotice is printed once when the retired --orchestrator-mode
+// flag is passed.
+const orchestratorModeNotice = "--orchestrator-mode is deprecated and ignored: organic is the only orchestrator workflow"
+
+// orchestratorModeNoticeWriter is swappable in tests.
+var orchestratorModeNoticeWriter io.Writer = os.Stderr
+
+// claudeOrchestratorModulesNotice is printed once when the retired
+// --claude-orchestrator-modules flag is passed.
+const claudeOrchestratorModulesNotice = "--claude-orchestrator-modules is deprecated and ignored: the orchestrator is one minimal block, and install and sync retire any installed module pilot"
+
+// warnDeprecatedClaudeOrchestratorModules reports the retired flag on the same
+// writer the retired --orchestrator-mode flag uses.
+func warnDeprecatedClaudeOrchestratorModules() {
+	fmt.Fprintln(orchestratorModeNoticeWriter, claudeOrchestratorModulesNotice)
+}
+
+// acceptDeprecatedOrchestratorMode keeps the retired --orchestrator-mode flag
+// parsing for existing scripts: both former values are accepted, ignored, and
+// warned about on stderr; any other value is still rejected.
+func acceptDeprecatedOrchestratorMode(raw string) error {
+	if raw != "organic" && raw != "full-delegation" {
+		return fmt.Errorf("invalid Claude orchestrator mode %q (valid values: organic, full-delegation); the flag is deprecated and ignored, so omit it or run `gentle-claude help` for the supported flags", raw)
+	}
+	fmt.Fprintln(orchestratorModeNoticeWriter, orchestratorModeNotice)
+	return nil
 }

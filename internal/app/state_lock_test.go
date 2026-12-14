@@ -4,10 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/statecoord"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/statecoord"
 )
 
 // holdCanonicalInstallStateLock acquires the real canonical install-state lock
@@ -66,7 +66,7 @@ func TestPersistAssignmentsReReadsLatestStateUnderLock(t *testing.T) {
 	home := t.TempDir()
 	held := holdCanonicalInstallStateLock(t, home)
 	selection := model.Selection{
-		CodexCarrilModelAssignments: map[string]string{"sdd-strong": "test-model"},
+		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{"sdd-apply": model.ClaudeModelSonnet},
 	}
 	if err := persistAssignments(home, selection); err == nil || !strings.Contains(err.Error(), "acquire install state lock") {
 		t.Fatalf("contended persistAssignments error = %v, want lock acquisition failure", err)
@@ -85,8 +85,8 @@ func TestPersistAssignmentsReReadsLatestStateUnderLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.CodexCarrilModelAssignments["sdd-strong"] != "test-model" {
-		t.Fatalf("assignments were not persisted: %#v", got.CodexCarrilModelAssignments)
+	if got.ClaudeModelAssignments["sdd-apply"] != string(model.ClaudeModelSonnet) {
+		t.Fatalf("assignments were not persisted: %#v", got.ClaudeModelAssignments)
 	}
 	if got.RDDMode != "on" || got.Persona != "concurrent" {
 		t.Fatalf("concurrent writer state was clobbered: %#v", got)

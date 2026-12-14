@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/pathquote"
+	"github.com/carsimax/gentle-claude/v5/internal/pathquote"
 )
 
 const ReviewAuthorityStatusSchema = "gentle-ai.review-authority-status/v1"
@@ -278,7 +278,7 @@ func inventoryUnexpected(result authorityVersionInventory, path, problem string)
 // the surface that already knows.
 func compactUnreadableEntryProblem(lineage string, cause error) string {
 	return fmt.Sprintf(
-		"%v. Lineage %q alone cannot be read and every other lineage is unaffected; see this entry's own diagnosis and sanctioned exits with `gentle-ai review inspect-authority`",
+		"%v. Lineage %q alone cannot be read and every other lineage is unaffected; see this entry's own diagnosis and sanctioned exits with `gentle-claude review inspect-authority`",
 		cause, lineage)
 }
 
@@ -301,7 +301,7 @@ func inventoryLineage(ctx context.Context, repo string, version AuthorityVersion
 	}
 	if _, statErr := os.Stat(filepath.Join(path, compactStateFileName)); os.IsNotExist(statErr) && !compactStoreHoldsAuthority(items) {
 		entry.Status = AuthorityStatusIncomplete
-		entry.Problems = []string{"compact store entry has no review-state.json and no authoritative artifacts; declare it lost and quarantine it with gentle-ai review abandon --cwd " + pathquote.Quote(repo) + " --lineage " + lineage}
+		entry.Problems = []string{"compact store entry has no review-state.json and no authoritative artifacts; declare it lost and quarantine it with gentle-claude review abandon --cwd " + pathquote.Quote(repo) + " --lineage " + lineage}
 		return entry, locks, nil
 	}
 	store := CompactStore{Dir: path, lineageID: lineage, repo: repo}

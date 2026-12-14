@@ -5,14 +5,14 @@
 
 ← [Back to README](../README.md)
 
-`cmd/gentle-telemetry` is the self-hosted collector for gentle-ai's anonymous
+`cmd/gentle-telemetry` is the self-hosted collector for gentle-claude's anonymous
 telemetry (issue [#4310](https://github.com/Gentleman-Programming/gentle-ai/issues/4310)).
 It answers one question — "how many people use this, and how" — from events
 the client sends opportunistically, without ever learning who they are or
 where they run.
 
 The client side (when to send, `DO_NOT_TRACK`/`GENTLE_AI_TELEMETRY`/`CI`
-opt-out, `gentle-ai telemetry status|enable|disable|preview`) is implemented
+opt-out, `gentle-claude telemetry status|enable|disable|preview`) is implemented
 on a sibling branch and is out of scope here. This document covers the
 collector: the wire contract it accepts, storage and retention, the deploy
 kit under `deploy/telemetry/`, and how to read `/v1/summary`.
@@ -28,7 +28,7 @@ kit under `deploy/telemetry/`, and how to read `/v1/summary`.
   "version": "semver, e.g. 2.3.0 or 2.3.0-rc.1",
   "os": "darwin | linux | windows",
   "arch": "one of Go's GOARCH values, e.g. arm64 | amd64 | ...",
-  "agents": ["claude-code", "opencode", "... (enum of known agent ids)"],
+  "agents": ["claude-code", "... (enum of known agent ids)"],
   "components": ["sdd", "engram", "... (enum of known component ids)"],
   "rdd_enabled": true,
   "counters": {
@@ -62,7 +62,7 @@ IP address; see [No IP addresses, anywhere](#no-ip-addresses-anywhere).
 the schema is closed with either an `enum` (`event`, `os`, `arch`,
 `agents[]`, `components[]`, and `schema` itself) or a `pattern`
 (`install_id`, `version`, `sent_at`). `agents[]` and `components[]` accept
-only the fixed sets of known agent and component ids gentle-ai ships —
+only the fixed sets of known agent and component ids gentle-claude ships —
 never an arbitrary string — and `additionalProperties: false` at every
 object level rejects any field this document doesn't name.
 `TestEventSchema_EveryStringPropertyIsClosed` walks the schema and fails
@@ -307,12 +307,12 @@ once, under its newest version/agents/RDD state); *any* event makes it
   "generated_at": "2026-06-15T00:00:00Z",
   "installs_per_month": [{"month": "2026-06", "unique_installs": 42}, "... 12 entries"],
   "weekly_active_installs": [{"week": "2026-W24", "active_installs": 17}, "... 12 entries"],
-  "agent_distribution": {"claude-code": 30, "opencode": 12},
+  "agent_distribution": {"claude-code": 30},
   "component_distribution": {"sdd": 28, "engram": 19},
   "version_distribution": {"2.3.0": 25, "2.2.1": 5},
   "rdd_enabled_ratio": 0.63,
   "downloads": {
-    "npm": {"gentle-pi": {"last_day": 120, "last_30_days": 3400}},
+    "npm": {"example-package": {"last_day": 120, "last_30_days": 3400}},
     "github": {"v2.3.0": 890}
   }
 }
@@ -336,11 +336,10 @@ once, under its newest version/agents/RDD state); *any* event makes it
   merging the two — matching the design's "computed from `rollups_daily`
   plus today's raw events."
 - **`downloads`**: public download counts, fetched daily from the npm
-  registry (`--npm-package`, repeatable, default `gentle-pi`,
-  `gentle-engram`) and the GitHub API (`--github-repo`, repeatable, default
+  registry (`--npm-package`, repeatable, no default) and the GitHub API (`--github-repo`, repeatable, default
   `Gentleman-Programming/gentle-ai`) — see
   [External download counts](#external-download-counts). Nothing here
-  comes from a gentle-ai install; it is a public count of who downloaded
+  comes from a gentle-claude install; it is a public count of who downloaded
   the tools, not telemetry about how they are used.
 
 All of this is computed on demand in `BuildSummary`
@@ -393,7 +392,7 @@ address"`, with the header's value itself never logged.
 --runtime-rate-limit-per-minute 600                         # per-address budget on /v1/runtime-events
 --runtime-store sqlite                                      # sqlite (default) | metrics | both — see Runtime metrics for VictoriaMetrics
 --trusted-proxy-cidr 127.0.0.0/8 --trusted-proxy-cidr ::1/128  # peers allowed to set X-Forwarded-For (repeatable; this is the default)
---npm-package gentle-pi --npm-package gentle-engram        # npm packages to fetch daily downloads for (repeatable; this is the default)
+--npm-package <name>                                        # npm package to fetch daily downloads for (repeatable; none by default)
 --github-repo Gentleman-Programming/gentle-ai              # GitHub repo to fetch release downloads for (repeatable; this is the default)
 --github-token-file <path>                                  # optional: raises the GitHub API rate limit
 ```
@@ -410,11 +409,11 @@ connection.
 
 **Building it**: `cmd/gentle-telemetry` is not currently wired into
 `.goreleaser.yaml`. The existing config builds a single binary
-(`cmd/gentle-ai`) with release hooks specific to that binary (provider
+(`cmd/gentle-claude`) with release hooks specific to that binary (provider
 contract bundling, release provenance, minisign signing); bolting a second,
 unrelated binary onto the same `archives:`/`builds:` block would either
 duplicate those hooks unnecessarily or silently bundle `gentle-telemetry`
-into the `gentle-ai` release archive. Until there is a real need for signed
+into the `gentle-claude` release archive. Until there is a real need for signed
 releases of the collector, build it directly:
 
 ```
@@ -795,7 +794,7 @@ A few things follow from that setup, worth knowing before relying on it:
 
 **Dashboard**: `deploy/telemetry/grafana/dashboards/gentle-ai-usage.json`,
 provisioned via `deploy/telemetry/grafana/provisioning/dashboards/telemetry.yaml`
-into the "Gentle AI" folder. Its panels:
+into the "Gentle Claude" folder. Its panels:
 
 | Panel | What it shows |
 |---|---|
@@ -805,8 +804,8 @@ into the "Gentle AI" folder. Its panels:
 | RDD enabled ratio | Share of install-days over the trailing 30 days reporting `rdd_enabled=true`. |
 | Version distribution | Install-days per version over the trailing 30 days — a proxy for upgrade lag. |
 | Events per day | Raw event volume from the `events` table directly, so — unlike every other panel here — it is bounded by `--retention-days`: older days are gone once purged, since `rollups_daily` does not keep a raw event count. |
-| npm downloads per day | Daily download counts for `--npm-package` (gentle-pi, gentle-engram by default), from `rollups_daily.npm_downloads_day`. See [External download counts](#external-download-counts) — this is a public count, not telemetry. |
-| gentle-ai release downloads | Cumulative GitHub release asset download counts per tag, from `rollups_daily.github_release_downloads_total` — the latest known total per tag, not a per-day delta. See [External download counts](#external-download-counts) — also a public count, not telemetry. |
+| npm downloads per day | Daily download counts for `--npm-package` (none by default), from `rollups_daily.npm_downloads_day`. See [External download counts](#external-download-counts) — this is a public count, not telemetry. |
+| gentle-claude release downloads | Cumulative GitHub release asset download counts per tag, from `rollups_daily.github_release_downloads_total` — the latest known total per tag, not a per-day delta. See [External download counts](#external-download-counts) — also a public count, not telemetry. |
 
 **Reverse proxy**: the `:443` block in `apache/telemetry-vhost.conf.tmpl`
 proxies `/grafana/` to `127.0.0.1:3000`; `install.sh --with-grafana` sets
@@ -847,10 +846,9 @@ read this log anyway; they only ever see the SQLite database.
 ## External download counts
 
 Alongside the collector's own telemetry, the daily job also fetches two
-**public** counts that have nothing to do with any gentle-ai install:
+**public** counts that have nothing to do with any gentle-claude install:
 
-- **npm downloads** (`--npm-package`, repeatable, default `gentle-pi`,
-  `gentle-engram`): `GET https://api.npmjs.org/downloads/point/last-day/<pkg>`,
+- **npm downloads** (`--npm-package`, repeatable, no default): `GET https://api.npmjs.org/downloads/point/last-day/<pkg>`,
   the npm registry's own public download-count API. Stored under the day
   it reports (npm's "last-day" is always the day *before* the request,
   since today's count is still incomplete).

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agentbuilder"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
+	"github.com/carsimax/gentle-claude/v5/internal/agentbuilder"
+	"github.com/carsimax/gentle-claude/v5/internal/tui/styles"
 )
 
 // ABPreviewActions returns the action options shown on the preview screen.

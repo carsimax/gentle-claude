@@ -7,15 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewerprovider"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // reviewLensContextTimeout bounds the whole assembly, not one read. The surface
@@ -81,7 +80,16 @@ const (
 	reviewLensContextResultSchema  = "GENTLE_AI_REVIEW_RESULT_SCHEMA"
 	reviewLensContextPatch         = "GENTLE_AI_REVIEW_PATCH"
 	reviewLensContextGenerated     = "GENTLE_AI_REVIEW_GENERATED"
+	reviewLensContextRelatedCode   = "GENTLE_AI_REVIEW_RELATED_CODE"
 )
+
+// reviewLensContextRelatedCodeReader is the optional capability of an inspector
+// that can render the bounded related code of its frozen candidate. It is an
+// optional interface, not a method of reviewLensCandidateInspector, so an
+// inspector without it yields exactly the block it always produced.
+type reviewLensContextRelatedCodeReader interface {
+	RelatedCode(context.Context) ([]byte, error)
+}
 
 // reviewLensContextBinding is the machine data a relaying orchestrator used to
 // be asked to author by hand. Every field is provider-derived, and `order` is
@@ -123,7 +131,7 @@ const (
 	reviewLensContextBudgetAction = "immutable candidate evidence is never truncated and retrying this candidate cannot succeed; " +
 		"split the candidate into a chained sequence of smaller reviewable commits, each under the budget, then refresh the exact native next transition by running " +
 		reviewNextTransitionRefreshCommandV21 + " and execute the returned transition for the reduced scope"
-	reviewLensContextStartBudgetRefreshCommand = "gentle-ai review status --contract " + ReviewIntegrationContractV2 + " --next-transition --base-ref HEAD~1 --committed-only"
+	reviewLensContextStartBudgetRefreshCommand = "gentle-claude review status --contract " + ReviewIntegrationContractV2 + " --next-transition --base-ref HEAD~1 --committed-only"
 	reviewLensContextStartBudgetAction         = "no review authority was created, so nothing has to be abandoned or repaired; " +
 		"immutable candidate evidence is never truncated and retrying this exact candidate cannot succeed, so split it into a chained sequence of smaller reviewable commits, each under the budget; " +
 		"from the repository with a smaller commit checked out, refresh the exact native next transition by running `" + reviewLensContextStartBudgetRefreshCommand +
@@ -240,7 +248,7 @@ func runReviewLensContext(args []string, help io.Writer, deps reviewLensContextD
 	}
 	if flags.NArg() != 0 || strings.TrimSpace(*repositoryContext) == "" || strings.TrimSpace(*lens) == "" ||
 		requested.LineageID == "" || requested.TargetIdentity == "" || requested.Revision == "" {
-		return nil, reviewPreflightError(errors.New("review lens-context requires the exact provider-issued repository context, lineage, target, expected revision, and lens carried by the collect transition; run `gentle-ai review lens-context --help` for the closed command form"))
+		return nil, reviewPreflightError(errors.New("review lens-context requires the exact provider-issued repository context, lineage, target, expected revision, and lens carried by the collect transition; run `gentle-claude review lens-context --help` for the closed command form"))
 	}
 
 	level := reviewtransaction.ReviewerContextLevel(strings.TrimSpace(*delivery))
@@ -248,7 +256,7 @@ func runReviewLensContext(args []string, help io.Writer, deps reviewLensContextD
 		return nil, reviewPreflightError(errors.New("review lens-context delivery provider_contract is reserved for Go-owned provider execution and cannot be declared by callers")) // refusal:by-design world-action: current context delivery has no durable provenance record
 	}
 	if !reviewtransaction.ReviewerContextLevelAccepted(level) {
-		return nil, reviewPreflightError(fmt.Errorf("unknown reviewer context delivery %q; run `gentle-ai review lens-context --help` for the closed command form", *delivery))
+		return nil, reviewPreflightError(fmt.Errorf("unknown reviewer context delivery %q; run `gentle-claude review lens-context --help` for the closed command form", *delivery))
 	}
 
 	authority, err := resolveReviewLensAuthority(ctx, deps, *cwd, strings.TrimSpace(*repositoryContext), strings.TrimSpace(*lens), requested)
@@ -311,14 +319,8 @@ func reviewLensContextBudgetProbe(
 	}
 	defer deps.close(inspector)
 	frozen := inspector.FrozenCandidateContext()
-	// Measure with the handle the lens block will really carry: the runtime
-	// driving this call -- by the same rule STATUS emission follows -- decides
-	// whether that is the sealed rctx3 handle or the shorter rctx2 digest.
-	deriveContext := reviewtransaction.DeriveReviewRepositoryContextHandle
-	if reviewEffectiveRuntime(runtime, state.RuntimeAgent) == model.AgentOpenCode {
-		deriveContext = reviewtransaction.DeriveOpenCodeReviewRepositoryContextHandle
-	}
-	repositoryContext, err := deriveContext(assemblyContext, repo, reviewtransaction.ReviewRepositoryContextBinding{
+	// Measure with the handle the lens block will really carry.
+	repositoryContext, err := reviewtransaction.DeriveReviewRepositoryContextHandle(assemblyContext, repo, reviewtransaction.ReviewRepositoryContextBinding{
 		LineageID: state.LineageID, TargetIdentity: state.InitialSnapshot.Identity, Revision: revision,
 	})
 	if err != nil {
@@ -401,16 +403,11 @@ func reviewLensContextStatusBudgetExhausted(ctx context.Context, repo string, st
 }
 
 // reviewEffectiveRuntime is the runtime a STATUS renders for: the declared
-// --agent, else Pi when the exact Pi relay handshake is present (the same
-// proof that admits Pi, so the invocation is Pi-driven), else the runtime the
-// lineage froze at START. A lineage that froze no runtime keeps the manual
-// route.
+// --agent, else the runtime the lineage froze at START. A lineage that froze
+// no runtime keeps the manual route.
 func reviewEffectiveRuntime(declared model.AgentID, frozen string) model.AgentID {
 	if declared != "" {
 		return declared
-	}
-	if frozen != "" && os.Getenv(reviewPiHostRelayContractEnvironment) == reviewPiHostRelayContract {
-		return model.AgentPi
 	}
 	return model.AgentID(frozen)
 }
@@ -693,6 +690,39 @@ func reviewLensContextBlock(
 	binding reviewLensContextBinding, subject reviewtransaction.ArtifactSubject, frozen reviewtransaction.FrozenCandidateContext,
 	runtime string,
 ) ([]byte, error) {
+	var related []byte
+	if reader, ok := inspector.(reviewLensContextRelatedCodeReader); ok {
+		var err error
+		if related, err = reader.RelatedCode(ctx); err != nil {
+			// Related code is optional context: only the outer assembly
+			// deadline or cancellation may fail the block. Any other failure,
+			// including a per-command Git timeout that unwraps to
+			// context.DeadlineExceeded, means no section, so START's refusals
+			// and every launch stay unchanged.
+			if ctx.Err() != nil {
+				return nil, reviewLensContextInspectionFailure(ctx, err)
+			}
+			related = nil
+		}
+	}
+	if len(related) == 0 {
+		return reviewLensContextBlockWithRelated(ctx, deps, inspector, binding, subject, frozen, runtime, nil)
+	}
+	block, err := reviewLensContextBlockWithRelated(ctx, deps, inspector, binding, subject, frozen, runtime, related)
+	var refusal *reviewLensContextError
+	if errors.As(err, &refusal) && refusal.Code == "lens_context_budget_exceeded" {
+		// Related code is context, never evidence: it uses only budget the
+		// candidate left over and can never make a candidate unrepresentable.
+		return reviewLensContextBlockWithRelated(ctx, deps, inspector, binding, subject, frozen, runtime, nil)
+	}
+	return block, err
+}
+
+func reviewLensContextBlockWithRelated(
+	ctx context.Context, deps reviewLensContextDeps, inspector reviewLensCandidateInspector,
+	binding reviewLensContextBinding, subject reviewtransaction.ArtifactSubject, frozen reviewtransaction.FrozenCandidateContext,
+	runtime string, related []byte,
+) ([]byte, error) {
 	// RepositoryRoot stays empty: this block is produced only for an opaque
 	// binding, and a reviewer transcript never carries a provider path.
 	preflight := reviewCapturePreflightResult{
@@ -738,6 +768,9 @@ func reviewLensContextBlock(
 	instruction, err := reviewLensContextInstructionText(binding, len(frozen.ChangedPathManifest))
 	if err != nil {
 		return nil, err
+	}
+	if len(related) != 0 {
+		instruction += reviewLensContextRelatedCodeInstruction
 	}
 	if err := consume(reviewLensContextInstruction, reviewLensContextInstruction+"_END", []byte(instruction)); err != nil {
 		return nil, err
@@ -806,10 +839,20 @@ func reviewLensContextBlock(
 			return nil, err
 		}
 	}
+	if len(related) != 0 {
+		if err := consume(reviewLensContextRelatedCode, reviewLensContextRelatedCode+"_END", related); err != nil {
+			return nil, err
+		}
+	}
 	// Reserved above, so this write can never take the block past the budget.
 	block.WriteString(terminator)
 	return block.Bytes(), nil
 }
+
+// reviewLensContextRelatedCodeInstruction is appended to the instruction only
+// when the block carries a related-code section, so a candidate without one
+// receives the exact instruction bytes it always did.
+const reviewLensContextRelatedCodeInstruction = "\n\nRelated code. The " + reviewLensContextRelatedCode + " section lists, from the frozen base tree, references in files this candidate did not change to the declarations it changes, and the definitions of types it uses. It is context for judging the changed behavior, not part of the candidate: do not review it, and report a finding only when a changed line of this candidate is the cause. You may cite its path:line tokens in evidence and proof_refs to show who is affected or what a type contains."
 
 // reviewLensContextInstructionText is the reviewer's complete charge. At this
 // level there is no runtime layer behind the block to supply anything it

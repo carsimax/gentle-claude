@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/installcmd"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/installcmd"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 )
 
 // This is a protocol fixture, not evidence of real Homebrew's trust policy.
@@ -107,7 +107,7 @@ func TestPortableHomebrewComponentPipeline(t *testing.T) {
 	restore := SetCommandOutputStreaming(false)
 	t.Cleanup(restore)
 
-	for _, component := range []model.ComponentID{model.ComponentEngram, model.ComponentGGA} {
+	for _, component := range []model.ComponentID{model.ComponentEngram} {
 		for _, mode := range []string{"modern", "legacy", "denied", "untrusted-control"} {
 			t.Run(string(component)+"/"+mode, func(t *testing.T) {
 				t.Setenv("GENTLE_AI_TEST_BREW_STATE", filepath.Join(t.TempDir(), "state.json"))
@@ -130,9 +130,6 @@ func TestPortableHomebrewComponentPipeline(t *testing.T) {
 				err = runCommandSequence(withResolvedBrewCommand(commands))
 				formula := string(component)
 				action := "install"
-				if component == model.ComponentGGA {
-					action = "reinstall"
-				}
 				want := portableBrewState{Commands: []string{"help trust", "tap Gentleman-Programming/homebrew-tap"}}
 				if mode != "legacy" && mode != "untrusted-control" {
 					want.Commands = append(want.Commands, "trust --formula gentleman-programming/tap/"+formula)

@@ -3,14 +3,12 @@ package providercontractbundle
 import (
 	"fmt"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
-// reviewExecutionContractFor uses the non-SDD owner for the bundled runtime.
+// reviewExecutionContractFor reports that no runtime has a bundled review
+// execution contract: Claude, the only runtime, receives it through its
+// installed system prompt, so the orchestration channel is empty.
 func reviewExecutionContractFor(agent model.AgentID) (string, error) {
-	if agent != model.AgentPi {
-		return "", fmt.Errorf("%s has no bundled review execution contract", agent)
-	}
-	return reviewassets.ReviewExecutionContractFor(agent)
+	return "", fmt.Errorf("%s has no bundled review execution contract", agent)
 }

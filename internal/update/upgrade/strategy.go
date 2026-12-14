@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/cli"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
+	"github.com/carsimax/gentle-claude/v5/internal/cli"
+	"github.com/carsimax/gentle-claude/v5/internal/components/engram"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
 )
 
 // engramDownloadFn is the function used to download the engram binary on the stable channel.
@@ -56,8 +56,7 @@ type strategyOutcome struct {
 //   - brew profile → brewUpgrade (regardless of tool's declared method)
 //   - go-install method + apt/pacman/other → goInstallUpgrade
 //   - binary method + linux/darwin → binaryUpgrade
-//   - binary method + windows → manualFallback (gentle-ai explains the signed-distribution hold)
-//   - script method + linux/darwin + gga → ggaScriptUpgrade (git clone approach)
+//   - binary method + windows → manualFallback (gentle-claude explains the signed-distribution hold)
 //   - script method + linux/darwin + other → scriptUpgrade (curl | bash install.sh)
 //   - script method + windows → manualFallback
 //   - unknown method → manualFallback with explicit message
@@ -65,7 +64,7 @@ func runStrategy(ctx context.Context, r update.UpdateResult, profile system.Plat
 	ownership := update.HomebrewNone
 	if profile.PackageManager == "brew" {
 		var err error
-		ownership, err = homebrewOwnershipDetector(r.Tool.Name)
+		ownership, err = homebrewOwnershipDetector(installedName(r.Tool))
 		if err != nil {
 			return false, fmt.Errorf("detect Homebrew ownership for %s: %w", r.Tool.Name, err)
 		}
@@ -89,14 +88,6 @@ func runStrategy(ctx context.Context, r update.UpdateResult, profile system.Plat
 	case update.InstallBinary:
 		return false, binaryUpgrade(ctx, r, profile)
 	case update.InstallScript:
-		// GGA's install.sh expects to run from within a cloned repo — it references
-		// $SCRIPT_DIR/bin/gga and $SCRIPT_DIR/lib/*.sh. The generic scriptUpgrade
-		// only downloads and runs the script in isolation (bash -c <content>), which
-		// breaks because those relative paths don't exist. Use the git clone approach
-		// (same as the initial install resolver) for GGA specifically.
-		if r.Tool.Name == "gga" {
-			return false, ggaScriptUpgrade(ctx, r)
-		}
 		return false, scriptUpgrade(ctx, r, profile)
 	default:
 		return false, &ManualFallbackError{
@@ -118,13 +109,13 @@ func runStrategyWithOutcome(ctx context.Context, r update.UpdateResult, profile 
 // network), the upgrade is still attempted using the existing cache — a stale
 // cache is better than no upgrade at all.
 func brewUpgrade(ctx context.Context, r update.UpdateResult, ownership update.HomebrewOwnership) error {
-	toolName := r.Tool.Name
+	toolName := installedName(r.Tool)
 	flag := "--" + string(ownership)
 	// Ensure the Gentleman-Programming homebrew tap is present before upgrading.
 	// Non-fatal: brew tap is a no-op when already present; if it fails for any other
 	// reason, the subsequent brew upgrade will surface the real error. See issue #455:
 	// without this, a lost tap (untap, machine swap, brew cleanup) makes upgrades fail
-	// with "No available formula" for engram/gga/gentle-ai.
+	// with "No available formula" for engram/gga/gentle-claude.
 	tapCmd := execCommand("brew", "tap", "Gentleman-Programming/homebrew-tap")
 	tapCmd.Stdin = nil
 	_ = tapCmd.Run()
@@ -282,7 +273,7 @@ func goInstallUpgrade(ctx context.Context, r update.UpdateResult, profile system
 }
 
 func preflightWindowsGentleAIGoInstall(r update.UpdateResult, profile system.PlatformProfile) (string, error) {
-	if profile.OS != "windows" || r.Tool.Name != "gentle-ai" {
+	if profile.OS != "windows" || r.Tool.Name != "gentle-claude" {
 		return "", nil
 	}
 	destDir, destErr := goInstallDestinationDir()
@@ -300,7 +291,7 @@ func firstString(values []string) string {
 }
 
 func preflightWindowsGentleAIGoInstallWithDestination(r update.UpdateResult, profile system.PlatformProfile, destDir string, destErr error) error {
-	if profile.OS != "windows" || r.Tool.Name != "gentle-ai" {
+	if profile.OS != "windows" || r.Tool.Name != "gentle-claude" {
 		return nil
 	}
 	if destErr != nil {
@@ -323,9 +314,9 @@ func gentleAIWindowsGoInstallProvenanceHint(r update.UpdateResult, destination, 
 	details := "could not determine the Go installation destination"
 	switch {
 	case destination != "" && active == "":
-		details = fmt.Sprintf("could not resolve the active gentle-ai executable before Go would write to %s", destination)
+		details = fmt.Sprintf("could not resolve the active gentle-claude executable before Go would write to %s", destination)
 	case destination != "" && active != "":
-		details = fmt.Sprintf("resolves gentle-ai to %s, but Go would write to %s", active, destination)
+		details = fmt.Sprintf("resolves gentle-claude to %s, but Go would write to %s", active, destination)
 	}
 
 	hint := fmt.Sprintf("Windows self-upgrade %s. No files were changed. ", details)
@@ -344,13 +335,13 @@ func gentleAIWindowsGoInstallProvenanceHint(r update.UpdateResult, destination, 
 		hint += update.GentleAISourceInstallCommand(r.LatestVersion)
 	}
 	if destination != "" {
-		hint += fmt.Sprintf("\nAfter a successful migration, ensure only %s resolves for gentle-ai on PATH.", destination)
+		hint += fmt.Sprintf("\nAfter a successful migration, ensure only %s resolves for gentle-claude on PATH.", destination)
 	}
 	return hint
 }
 
 func isBetaGentleAIUpgrade(r update.UpdateResult) bool {
-	return r.Tool.Name == "gentle-ai" &&
+	return r.Tool.Name == "gentle-claude" &&
 		strings.EqualFold(r.Tool.Owner, "Gentleman-Programming") &&
 		r.Tool.Repo == "gentle-ai" &&
 		strings.HasPrefix(strings.TrimSpace(r.LatestVersion), "main@")
@@ -434,7 +425,7 @@ func binaryUpgrade(ctx context.Context, r update.UpdateResult, profile system.Pl
 	if needsSourceBuildManualUpgrade(r, profile) {
 		return &ManualFallbackError{Hint: gentleAISourceBuildUpgradeHint(r)}
 	}
-	if profile.OS == "windows" && r.Tool.Name == "gentle-ai" {
+	if profile.OS == "windows" && r.Tool.Name == "gentle-claude" {
 		return &ManualFallbackError{Hint: gentleAIWindowsSourceInstallHint(r)}
 	}
 
@@ -468,7 +459,7 @@ func isUnanchoredSourceBuild(profile system.PlatformProfile) bool {
 }
 
 func needsSourceBuildManualUpgrade(r update.UpdateResult, profile system.PlatformProfile) bool {
-	return r.Tool.Name == "gentle-ai" && isUnanchoredSourceBuild(profile) &&
+	return r.Tool.Name == "gentle-claude" && isUnanchoredSourceBuild(profile) &&
 		!isBetaGentleAIUpgrade(r) && effectiveMethod(r.Tool, profile) == update.InstallBinary &&
 		(!profile.GoAvailable || r.Tool.GoImportPath == "")
 }
@@ -625,81 +616,7 @@ func scriptUpgrade(ctx context.Context, r update.UpdateResult, profile system.Pl
 	return nil
 }
 
-// ggaMkdirTemp is the function used to create a temporary directory for GGA git clone.
-// Package-level var for testability — swapped in tests to control the temp dir path.
-var ggaMkdirTemp = func() (string, error) {
-	return os.MkdirTemp("", "gentle-ai-gga-*")
-}
-
-// ggaScriptUpgrade upgrades GGA by cloning its repository and running install.sh
-// from within the cloned repo — the same approach used by the initial install resolver.
-//
-// This is required because GGA's install.sh references $SCRIPT_DIR/bin/gga and
-// $SCRIPT_DIR/lib/*.sh (relative to the cloned repo). The generic scriptUpgrade
-// downloads and runs the script in isolation via `bash -c <content>`, which fails
-// because those relative paths don't exist without the full repo context.
-//
-// On Windows, bash is not available — returns ManualFallbackError.
-func ggaScriptUpgrade(ctx context.Context, r update.UpdateResult) error {
-	return ggaScriptUpgradeForOS(ctx, r, detectOS())
-}
-
 // detectOS returns the current runtime OS name. Package-level var for testability.
 var detectOS = func() string {
 	return runtime.GOOS
-}
-
-// ggaScriptUpgradeForOS is the testable version of ggaScriptUpgrade that accepts
-// an explicit OS string so tests can simulate Windows without actually running on it.
-func ggaScriptUpgradeForOS(ctx context.Context, r update.UpdateResult, osName string) error {
-	if osName == "windows" {
-		hint := r.UpdateHint
-		if hint == "" {
-			hint = fmt.Sprintf("Download manually from https://github.com/%s/%s/releases", r.Tool.Owner, r.Tool.Repo)
-		}
-		return &ManualFallbackError{
-			Hint: fmt.Sprintf("upgrade %q on Windows requires manual update: %s", r.Tool.Name, hint),
-		}
-	}
-
-	// Use an unpredictable temp directory to avoid TOCTOU races on the fixed path.
-	tmpDir, err := ggaMkdirTemp()
-	if err != nil {
-		return fmt.Errorf("create temp dir for gga clone: %w", err)
-	}
-	defer os.RemoveAll(tmpDir)
-
-	// Fetch and check out the exact release tag so the install.sh
-	// executed here matches the version the user is upgrading TO, not whatever
-	// is on main at the moment of the upgrade or a homonymous branch ref.
-	targetTagRef := "refs/tags/v" + r.LatestVersion
-	repoURL := fmt.Sprintf("https://github.com/%s/%s.git", r.Tool.Owner, r.Tool.Repo)
-
-	initCmd := execCommand("git", "init", tmpDir)
-	initCmd.Stdin = nil
-	if out, err := initCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git init %s: %w (output: %s)", r.Tool.Repo, err, strings.TrimSpace(string(out)))
-	}
-
-	fetchCmd := execCommand("git", "-C", tmpDir, "fetch", "--depth=1", repoURL, targetTagRef+":"+targetTagRef)
-	fetchCmd.Stdin = nil
-	if out, err := fetchCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git fetch %s: %w (output: %s)", r.Tool.Repo, err, strings.TrimSpace(string(out)))
-	}
-
-	checkoutCmd := execCommand("git", "-C", tmpDir, "checkout", "-f", targetTagRef)
-	checkoutCmd.Stdin = nil
-	if out, err := checkoutCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git checkout %s: %w (output: %s)", r.Tool.Repo, err, strings.TrimSpace(string(out)))
-	}
-
-	// Execute install.sh from within the cloned repo (non-interactive).
-	installScript := filepath.Join(tmpDir, "install.sh")
-	installCmd := execCommand("bash", installScript)
-	installCmd.Stdin = nil
-	if out, err := installCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("install.sh failed for %q: %w\nOutput: %s", r.Tool.Name, err, strings.TrimSpace(string(out)))
-	}
-
-	return nil
 }

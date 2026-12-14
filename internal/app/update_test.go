@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update/upgrade"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
+	"github.com/carsimax/gentle-claude/v5/internal/update/upgrade"
 )
 
 func TestRunUpdate_ReturnsErrorWhenChecksFail(t *testing.T) {
@@ -111,7 +111,7 @@ func TestPartialUpdateChecks(t *testing.T) {
 				t.Setenv("USERPROFILE", home)
 				results := []update.UpdateResult{
 					{Tool: update.ToolInfo{Name: "engram"}, Status: update.CheckFailed},
-					{Tool: update.ToolInfo{Name: "gga"}, InstalledVersion: "1.0.0", LatestVersion: "2.0.0", Status: healthyStatus},
+					{Tool: update.ToolInfo{Name: "sample-tool"}, InstalledVersion: "1.0.0", LatestVersion: "2.0.0", Status: healthyStatus},
 				}
 				origAll, origFiltered, origExecute := updateCheckAll, updateCheckFiltered, upgradeExecuteWithOptions
 				t.Cleanup(func() {
@@ -126,7 +126,7 @@ func TestPartialUpdateChecks(t *testing.T) {
 						t.Fatalf("executor arguments = %v, %q, %v, %+v", got, gotHome, dryRun, opts)
 					}
 					if command == "upgrade-failure" {
-						return upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{{ToolName: "gga", Status: upgrade.UpgradeFailed, Err: fmt.Errorf("upgrade failure")}}}
+						return upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{{ToolName: "sample-tool", Status: upgrade.UpgradeFailed, Err: fmt.Errorf("upgrade failure")}}}
 					}
 					return upgrade.UpgradeReport{}
 				}
@@ -139,7 +139,7 @@ func TestPartialUpdateChecks(t *testing.T) {
 					err = runUpgrade(context.Background(), upgradeArgs{dryRun: command == "dry-run", noBackup: true}, system.DetectionResult{System: system.SystemInfo{Profile: profile}}, &out)
 				}
 				if command == "upgrade-failure" {
-					if err == nil || !strings.Contains(err.Error(), "upgrade failed for \"gga\"") {
+					if err == nil || !strings.Contains(err.Error(), "upgrade failed for \"sample-tool\"") {
 						t.Fatalf("error = %v, want actual upgrade failure", err)
 					}
 				} else if err != nil {
@@ -153,7 +153,7 @@ func TestPartialUpdateChecks(t *testing.T) {
 					t.Fatalf("executor calls = %d, want %d", calls, wantCalls)
 				}
 				text := out.String()
-				for _, want := range []string{"[!!] engram", "check failed", "gga"} {
+				for _, want := range []string{"[!!] engram", "check failed", "sample-tool"} {
 					if !strings.Contains(text, want) {
 						t.Fatalf("missing %q in output:\n%s", want, text)
 					}
@@ -172,8 +172,8 @@ func TestPartialUpdateChecks(t *testing.T) {
 	}
 }
 
-// TestRunUpgrade_RestartsAfterGentleAIUpgrade verifies that `gentle-ai upgrade`
-// prints the restart guidance message after a successful gentle-ai upgrade.
+// TestRunUpgrade_RestartsAfterGentleAIUpgrade verifies that `gentle-claude upgrade`
+// prints the restart guidance message after a successful gentle-claude upgrade.
 // After task 4.6, no re-exec occurs on any OS — the message is always printed.
 func TestRunUpgrade_RestartsAfterGentleAIUpgrade(t *testing.T) {
 	unsetEnv(t, envSelfUpdateDone)
@@ -187,7 +187,7 @@ func TestRunUpgrade_RestartsAfterGentleAIUpgrade(t *testing.T) {
 
 	updateCheckFiltered = func(context.Context, string, system.PlatformProfile, []string) []update.UpdateResult {
 		return []update.UpdateResult{{
-			Tool:             update.ToolInfo{Name: "gentle-ai", InstallMethod: update.InstallBinary},
+			Tool:             update.ToolInfo{Name: "gentle-claude", InstallMethod: update.InstallBinary},
 			InstalledVersion: "1.36.1",
 			LatestVersion:    "1.36.2",
 			Status:           update.UpdateAvailable,
@@ -195,7 +195,7 @@ func TestRunUpgrade_RestartsAfterGentleAIUpgrade(t *testing.T) {
 	}
 	upgradeExecuteWithOptions = func(context.Context, []update.UpdateResult, system.PlatformProfile, string, bool, upgrade.ExecuteOptions) upgrade.UpgradeReport {
 		return upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{{
-			ToolName:   "gentle-ai",
+			ToolName:   "gentle-claude",
 			OldVersion: "1.36.1",
 			NewVersion: "1.36.2",
 			Status:     upgrade.UpgradeSucceeded,
@@ -208,7 +208,7 @@ func TestRunUpgrade_RestartsAfterGentleAIUpgrade(t *testing.T) {
 		t.Fatalf("runUpgrade() error = %v", err)
 	}
 	// After task 4.6: restart message printed, no re-exec.
-	if !strings.Contains(buf.String(), "restart gentle-ai") {
+	if !strings.Contains(buf.String(), "restart gentle-claude") {
 		t.Fatalf("runUpgrade() output missing restart notice:\n%s", buf.String())
 	}
 }
@@ -256,10 +256,10 @@ func TestRunUpgrade_DryRunDoesNotRestartAfterGentleAIUpgrade(t *testing.T) {
 	})
 
 	updateCheckFiltered = func(context.Context, string, system.PlatformProfile, []string) []update.UpdateResult {
-		return []update.UpdateResult{{Tool: update.ToolInfo{Name: "gentle-ai"}, Status: update.UpdateAvailable}}
+		return []update.UpdateResult{{Tool: update.ToolInfo{Name: "gentle-claude"}, Status: update.UpdateAvailable}}
 	}
 	upgradeExecuteWithOptions = func(context.Context, []update.UpdateResult, system.PlatformProfile, string, bool, upgrade.ExecuteOptions) upgrade.UpgradeReport {
-		return upgrade.UpgradeReport{DryRun: true, Results: []upgrade.ToolUpgradeResult{{ToolName: "gentle-ai", NewVersion: "1.36.2", Status: upgrade.UpgradeSucceeded}}}
+		return upgrade.UpgradeReport{DryRun: true, Results: []upgrade.ToolUpgradeResult{{ToolName: "gentle-claude", NewVersion: "1.36.2", Status: upgrade.UpgradeSucceeded}}}
 	}
 
 	var buf bytes.Buffer
@@ -283,11 +283,11 @@ func TestTUIUpgrade_DoesNotRestartBeforeModelCanRenderReport(t *testing.T) {
 	})
 
 	upgradeExecute = func(context.Context, []update.UpdateResult, system.PlatformProfile, string, bool, ...io.Writer) upgrade.UpgradeReport {
-		return upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{{ToolName: "gentle-ai", NewVersion: "1.36.2", Status: upgrade.UpgradeSucceeded}}}
+		return upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{{ToolName: "gentle-claude", NewVersion: "1.36.2", Status: upgrade.UpgradeSucceeded}}}
 	}
 
 	report := tuiUpgrade(system.PlatformProfile{OS: "darwin", PackageManager: "brew"}, os.TempDir())(context.Background(), nil)
-	if len(report.Results) != 1 || report.Results[0].ToolName != "gentle-ai" {
+	if len(report.Results) != 1 || report.Results[0].ToolName != "gentle-claude" {
 		t.Fatalf("tuiUpgrade() report = %#v", report)
 	}
 }
@@ -310,7 +310,7 @@ func TestRunUpgrade_ForwardsParsedArgsOnceWithoutReparsing(t *testing.T) {
 	updateCheckFiltered = func(_ context.Context, _ string, _ system.PlatformProfile, filters []string) []update.UpdateResult {
 		checkCalls++
 		checkFilters = filters
-		return []update.UpdateResult{{Tool: update.ToolInfo{Name: "gentle-ai"}, Status: update.UpToDate}}
+		return []update.UpdateResult{{Tool: update.ToolInfo{Name: "gentle-claude"}, Status: update.UpToDate}}
 	}
 
 	var execDryRun, execSkipBackup bool
@@ -326,15 +326,15 @@ func TestRunUpgrade_ForwardsParsedArgsOnceWithoutReparsing(t *testing.T) {
 	setupMockHome(t, home)
 
 	var buf bytes.Buffer
-	err := runUpgrade(context.Background(), upgradeArgs{dryRun: true, noBackup: true, toolFilter: []string{"engram", "gga"}}, system.DetectionResult{System: system.SystemInfo{Profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}}}, &buf)
+	err := runUpgrade(context.Background(), upgradeArgs{dryRun: true, noBackup: true, toolFilter: []string{"engram", "sample-tool"}}, system.DetectionResult{System: system.SystemInfo{Profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}}}, &buf)
 	if err != nil {
 		t.Fatalf("runUpgrade() error = %v, want nil", err)
 	}
 	if checkCalls != 1 {
 		t.Fatalf("updateCheckFiltered called %d times, want exactly 1", checkCalls)
 	}
-	if !reflect.DeepEqual(checkFilters, []string{"engram", "gga"}) {
-		t.Fatalf("updateCheckFiltered filters = %#v, want [engram gga] forwarded once", checkFilters)
+	if !reflect.DeepEqual(checkFilters, []string{"engram", "sample-tool"}) {
+		t.Fatalf("updateCheckFiltered filters = %#v, want [engram sample-tool] forwarded once", checkFilters)
 	}
 	if execCalls != 1 {
 		t.Fatalf("upgradeExecuteWithOptions called %d times, want exactly 1", execCalls)
@@ -349,7 +349,7 @@ func TestRunUpgrade_ForwardsParsedArgsOnceWithoutReparsing(t *testing.T) {
 
 // TestPrintPostUpgradeDoctorAdvisory_OutputFormat verifies the advisory
 // message format: starts with a newline, has the [info] tag, and names the
-// `gentle-ai doctor` command. The exact wording is part of the public contract
+// `gentle-claude doctor` command. The exact wording is part of the public contract
 // because the issue (#1901) specifies the literal expected output.
 func TestPrintPostUpgradeDoctorAdvisory_OutputFormat(t *testing.T) {
 	var buf bytes.Buffer
@@ -359,8 +359,8 @@ func TestPrintPostUpgradeDoctorAdvisory_OutputFormat(t *testing.T) {
 	if !strings.HasPrefix(out, "\n[info]") {
 		t.Errorf("output must start with newline + [info] tag, got %q", out)
 	}
-	if !strings.Contains(out, "gentle-ai doctor") {
-		t.Errorf("output must mention 'gentle-ai doctor', got %q", out)
+	if !strings.Contains(out, "gentle-claude doctor") {
+		t.Errorf("output must mention 'gentle-claude doctor', got %q", out)
 	}
 	if !strings.Contains(out, "ecosystem health") {
 		t.Errorf("output must mention ecosystem health context, got %q", out)
@@ -368,7 +368,7 @@ func TestPrintPostUpgradeDoctorAdvisory_OutputFormat(t *testing.T) {
 }
 
 // TestRunUpgrade_PrintsDoctorAdvisoryAfterGentleAIUpgrade verifies that a
-// successful `gentle-ai upgrade` of the gentle-ai binary prints the doctor
+// successful `gentle-claude upgrade` of the gentle-ai binary prints the doctor
 // advisory (per #1901). The advisory must appear AFTER the restart message
 // and must NOT appear in dry-run mode.
 func TestRunUpgrade_PrintsDoctorAdvisoryAfterGentleAIUpgrade(t *testing.T) {
@@ -383,7 +383,7 @@ func TestRunUpgrade_PrintsDoctorAdvisoryAfterGentleAIUpgrade(t *testing.T) {
 
 	updateCheckFiltered = func(context.Context, string, system.PlatformProfile, []string) []update.UpdateResult {
 		return []update.UpdateResult{{
-			Tool:             update.ToolInfo{Name: "gentle-ai", InstallMethod: update.InstallBinary},
+			Tool:             update.ToolInfo{Name: "gentle-claude", InstallMethod: update.InstallBinary},
 			InstalledVersion: "1.36.1",
 			LatestVersion:    "1.36.2",
 			Status:           update.UpdateAvailable,
@@ -391,7 +391,7 @@ func TestRunUpgrade_PrintsDoctorAdvisoryAfterGentleAIUpgrade(t *testing.T) {
 	}
 	upgradeExecuteWithOptions = func(context.Context, []update.UpdateResult, system.PlatformProfile, string, bool, upgrade.ExecuteOptions) upgrade.UpgradeReport {
 		return upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{{
-			ToolName:   "gentle-ai",
+			ToolName:   "gentle-claude",
 			OldVersion: "1.36.1",
 			NewVersion: "1.36.2",
 			Status:     upgrade.UpgradeSucceeded,
@@ -405,15 +405,15 @@ func TestRunUpgrade_PrintsDoctorAdvisoryAfterGentleAIUpgrade(t *testing.T) {
 	}
 
 	out := buf.String()
-	if !strings.Contains(out, "restart gentle-ai") {
+	if !strings.Contains(out, "restart gentle-claude") {
 		t.Errorf("runUpgrade() output missing restart notice:\n%s", out)
 	}
-	if !strings.Contains(out, "Run 'gentle-ai doctor' to verify ecosystem health after upgrade") {
+	if !strings.Contains(out, "Run 'gentle-claude doctor' to verify ecosystem health after upgrade") {
 		t.Errorf("runUpgrade() output missing post-upgrade doctor advisory:\n%s", out)
 	}
 	// Advisory must come AFTER the restart notice (lexicographic order in output).
-	restartIdx := strings.Index(out, "restart gentle-ai")
-	advisoryIdx := strings.Index(out, "gentle-ai doctor")
+	restartIdx := strings.Index(out, "restart gentle-claude")
+	advisoryIdx := strings.Index(out, "gentle-claude doctor")
 	if restartIdx < 0 || advisoryIdx < 0 || advisoryIdx <= restartIdx {
 		t.Errorf("advisory must appear AFTER restart notice (restart=%d, advisory=%d):\n%s", restartIdx, advisoryIdx, out)
 	}
@@ -430,10 +430,10 @@ func TestRunUpgrade_DryRunDoesNotPrintDoctorAdvisory(t *testing.T) {
 	})
 
 	updateCheckFiltered = func(context.Context, string, system.PlatformProfile, []string) []update.UpdateResult {
-		return []update.UpdateResult{{Tool: update.ToolInfo{Name: "gentle-ai"}, Status: update.UpdateAvailable}}
+		return []update.UpdateResult{{Tool: update.ToolInfo{Name: "gentle-claude"}, Status: update.UpdateAvailable}}
 	}
 	upgradeExecuteWithOptions = func(context.Context, []update.UpdateResult, system.PlatformProfile, string, bool, upgrade.ExecuteOptions) upgrade.UpgradeReport {
-		return upgrade.UpgradeReport{DryRun: true, Results: []upgrade.ToolUpgradeResult{{ToolName: "gentle-ai", NewVersion: "1.36.2", Status: upgrade.UpgradeSucceeded}}}
+		return upgrade.UpgradeReport{DryRun: true, Results: []upgrade.ToolUpgradeResult{{ToolName: "gentle-claude", NewVersion: "1.36.2", Status: upgrade.UpgradeSucceeded}}}
 	}
 
 	var buf bytes.Buffer
@@ -441,8 +441,8 @@ func TestRunUpgrade_DryRunDoesNotPrintDoctorAdvisory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runUpgrade() error = %v", err)
 	}
-	if strings.Contains(buf.String(), "gentle-ai doctor") {
-		t.Fatalf("dry-run output must NOT mention 'gentle-ai doctor' advisory:\n%s", buf.String())
+	if strings.Contains(buf.String(), "gentle-claude doctor") {
+		t.Fatalf("dry-run output must NOT mention 'gentle-claude doctor' advisory:\n%s", buf.String())
 	}
 }
 

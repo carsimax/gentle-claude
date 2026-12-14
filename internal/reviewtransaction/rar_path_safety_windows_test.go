@@ -451,7 +451,7 @@ func TestRARWindowsUNCCommonDirIsATypedUnsupportedFilesystem(t *testing.T) {
 				t.Fatalf("err = %v, want the unsafe-path and unknown-filesystem sentinels", err)
 			}
 			if strings.Contains(err.Error(), "check the path and rerun") ||
-				!strings.Contains(err.Error(), "gentle-ai review mode disable --scope global") {
+				!strings.Contains(err.Error(), "gentle-claude review mode disable --scope global") {
 				t.Fatalf("message %q does not name the documented continuation", err.Error())
 			}
 		})

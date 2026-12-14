@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // rdd-risk-gated S14/S17: STATUS preflights the START options a caller
@@ -159,7 +159,7 @@ func TestReviewStatusPreflightsStartOptionsIntoTheFreshStart(t *testing.T) {
 					t.Fatalf("relayed START = %s", output.String())
 				}
 				words := reviewShellWords(t, question.Choices[0].Invocation)
-				if len(words) < 3 || words[0] != "gentle-ai" || words[1] != "review" {
+				if len(words) < 3 || words[0] != ExecutableName || words[1] != "review" {
 					t.Fatalf("granted follow-up = %q", question.Choices[0].Invocation)
 				}
 				output.Reset()
@@ -236,10 +236,9 @@ func TestReviewStatusPreflightRendersEachStartOptionAlone(t *testing.T) {
 func TestReviewStatusWithoutStartOptionsIsUnchanged(t *testing.T) {
 	reviewEnabledHome(t)
 	// The Pi host relay must declare its contract, as the installed launcher does.
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo := initReviewCLIRepo(t)
 	writeReviewStartCandidate(t, repo, "tracked.txt", "candidate\n", 0o644)
-	first, firstPayload, err := runStartPreflightStatus(t, ReviewIntegrationContractV2, repo, "--agent", "pi")
+	first, firstPayload, err := runStartPreflightStatus(t, ReviewIntegrationContractV2, repo, "--agent", "claude-code")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +246,7 @@ func TestReviewStatusWithoutStartOptionsIsUnchanged(t *testing.T) {
 	if got := startPreflightTransitionNames(t, first); !reflect.DeepEqual(got, want) {
 		t.Fatalf("plain START arguments = %v, want %v", got, want)
 	}
-	_, secondPayload, err := runStartPreflightStatus(t, ReviewIntegrationContractV2, repo, "--agent", "pi")
+	_, secondPayload, err := runStartPreflightStatus(t, ReviewIntegrationContractV2, repo, "--agent", "claude-code")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
+	"github.com/carsimax/gentle-claude/v5/internal/tui/styles"
 )
 
 type ProgressItem struct {

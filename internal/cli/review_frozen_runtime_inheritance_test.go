@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // #4808 made every slot of a lineage START froze to a runtime inherit that
@@ -77,10 +77,7 @@ func frozenRuntimeStatusTransition(t *testing.T, repo, lineage string, extra ...
 }
 
 func TestStatusWithoutAgentInheritsFrozenCompiledRuntime(t *testing.T) {
-	// Inheritance applies only without the Pi relay handshake; a Pi host
-	// running this test must not turn the STATUS into a Pi-driven one.
-	t.Setenv(reviewPiHostRelayContractEnvironment, "")
-	for _, runtime := range []model.AgentID{model.AgentClaudeCode, model.AgentCodex} {
+	for _, runtime := range []model.AgentID{model.AgentClaudeCode} {
 		for _, phase := range []struct {
 			name            string
 			refuterRequired bool

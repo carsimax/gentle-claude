@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 func initUnbornReviewCLIRepo(t *testing.T) string {
@@ -55,7 +55,7 @@ func closeUnbornReviewOnSelectedCaptures(t *testing.T, repo string, started Revi
 
 // TestReviewFacadeUnbornHeadDefaultProjectionStart proves 1771 on the direct
 // `review start` path (default workspace projection, no --projection flag),
-// which is the exact community repro (lu149e): plain `gentle-ai review start
+// which is the exact community repro (lu149e): plain `gentle-claude review start
 // --cwd $PWD` on an unborn-HEAD repository with staged candidate files used
 // to fail with "build facade review target: git rev-parse --verify
 // HEAD^{tree} failed with exit code 128: fatal: Needed a single revision"

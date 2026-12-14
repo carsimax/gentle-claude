@@ -1,0 +1,6 @@
+[
+  {"description": "salary", "amount_cents": 250000, "kind": "credit"},
+  {"description": "rent", "amount_cents": 90000, "kind": "debit"},
+  {"description": "groceries", "amount_cents": 15050, "kind": "debit"},
+  {"description": "refund", "amount_cents": 2500, "kind": "credit"}
+]

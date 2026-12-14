@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // runNonBlockingStatus runs the same contracted STATUS with and without the
@@ -155,10 +155,10 @@ func TestEscalatedStatusReturnsNonBlockingFindingsOnlyToOptedInClient(t *testing
 		t.Fatal(err)
 	}
 	var closure bytes.Buffer
-	if err := RunReviewCaptureValidation([]string{
+	if err := runReviewVerbRawAsClaude(t, "capture-validation", []string{
 		"--cwd", repo, "--lineage", lineage, "--target", request.CorrectionTargetIdentity,
 		"--expected-revision", record.State.CapturePhaseRevision, "--request-hash", request.RequestHash,
-		"--agent", "pi", "--input", writeReviewCLIRawInput(t, payload),
+		"--agent", "claude-code", "--input", writeReviewCLIRawInput(t, payload),
 	}, &closure); err != nil {
 		t.Fatalf("capture rejected targeted validator: %v\n%s", err, closure.String())
 	}
@@ -216,7 +216,6 @@ func TestNonBlockingFindingsOptInRequiresContractV2(t *testing.T) {
 
 func TestRefutedSevereFindingIsNonBlockingOnCorrectionRequired(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo, started, store, _ := newArtifactReview(t, false)
 	findings := []facadeFinding{}
 	for _, id := range []string{"R3-001", "R3-002"} {
@@ -246,7 +245,7 @@ func TestRefutedSevereFindingIsNonBlockingOnCorrectionRequired(t *testing.T) {
 		{FindingID: "R3-001", Outcome: reviewtransaction.OutcomeCorroborated, ProofRefs: []string{"independent reproduction"}},
 		{FindingID: "R3-002", Outcome: reviewtransaction.OutcomeRefuted, ProofRefs: []string{"the guard on line 1 prevents it"}},
 	}})
-	if err := RunReview(append(append([]string{"capture-refuter"}, piRefuterBinding(repo, record, handle)...), "--agent", "pi", "--input", refuterInput), &bytes.Buffer{}); err != nil {
+	if err := runReviewRawAsClaude(t, append(append([]string{"capture-refuter"}, piRefuterBinding(repo, record, handle)...), "--agent", "claude-code", "--input", refuterInput), &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	plain, opted := runNonBlockingStatus(t, repo, started.LineageID)

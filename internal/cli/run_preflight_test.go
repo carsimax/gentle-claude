@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/installcmd"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/installcmd"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/planner"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 )
 
 // windowsProfile is a convenience profile for Windows tests that exercise the
@@ -130,7 +130,7 @@ func TestCheckDependenciesStepDoesNotBlockKimiOnMissingUV(t *testing.T) {
 		id:      "prepare:check-dependencies",
 		profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true},
 		selection: model.Selection{
-			Agents: []model.AgentID{model.AgentKimi},
+			Agents: []model.AgentID{model.AgentID("kimi")},
 		},
 	}
 
@@ -214,7 +214,7 @@ func TestCheckDependenciesStepDoesNotBlockOpenCodeOnMissingNpm(t *testing.T) {
 		id:      "prepare:check-dependencies",
 		profile: windowsProfile,
 		selection: model.Selection{
-			Agents: []model.AgentID{model.AgentOpenCode},
+			Agents: []model.AgentID{model.AgentID("opencode")},
 		},
 	}
 
@@ -232,8 +232,8 @@ func TestCheckDependenciesStepPassesWhenNpmPresent(t *testing.T) {
 
 	for _, agent := range []model.AgentID{
 		model.AgentClaudeCode,
-		model.AgentOpenCode,
-		model.AgentKilocode,
+		model.AgentID("opencode"),
+		model.AgentID("kilocode"),
 	} {
 		agent := agent
 		t.Run(string(agent), func(t *testing.T) {
@@ -251,41 +251,6 @@ func TestCheckDependenciesStepPassesWhenNpmPresent(t *testing.T) {
 	}
 }
 
-// TestCheckDependenciesStepFailsWhenNpmMissingForPi verifies that selecting Pi with
-// npm absent produces a clear, actionable Node.js / npm error before any npm command
-// runs. Pi's install always runs engramInitCommand(), which falls through to
-// `npm exec` when pnpm is absent — so npm (and Node.js) is an unconditional
-// requirement, and Pi is the one agent this step still preflights.
-func TestCheckDependenciesStepFailsWhenNpmMissingForPi(t *testing.T) {
-	restore := installcmd.OverrideLookPath(func(file string) (string, error) {
-		// pi binary is present, but npm (and pnpm) are absent.
-		if file == "pi" {
-			return "/usr/local/bin/pi", nil
-		}
-		return "", errNotFound{}
-	})
-	t.Cleanup(restore)
-
-	step := checkDependenciesStep{
-		id:      "prepare:check-dependencies",
-		profile: windowsProfile,
-		selection: model.Selection{
-			Agents: []model.AgentID{model.AgentPi},
-		},
-	}
-
-	err := step.Run()
-	if err == nil {
-		t.Fatal("checkDependenciesStep.Run() expected error for missing npm when pi is selected")
-	}
-	if !strings.Contains(err.Error(), "npm") {
-		t.Fatalf("checkDependenciesStep.Run() error = %q, want npm remediation hint", err.Error())
-	}
-	if !strings.Contains(err.Error(), "Node.js") {
-		t.Fatalf("checkDependenciesStep.Run() error = %q, want Node.js remediation hint", err.Error())
-	}
-}
-
 func TestCheckDependenciesStepKimiNotBlockedByNpmPreflight(t *testing.T) {
 	restore := installcmd.OverrideLookPath(func(file string) (string, error) {
 		// npm is missing, uv is also missing
@@ -297,7 +262,7 @@ func TestCheckDependenciesStepKimiNotBlockedByNpmPreflight(t *testing.T) {
 		id:      "prepare:check-dependencies",
 		profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true},
 		selection: model.Selection{
-			Agents: []model.AgentID{model.AgentKimi},
+			Agents: []model.AgentID{model.AgentID("kimi")},
 		},
 	}
 

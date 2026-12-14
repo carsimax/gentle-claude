@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	componentskills "github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
+	"github.com/carsimax/gentle-claude/v5/internal/backup"
+	componentskills "github.com/carsimax/gentle-claude/v5/internal/components/skills"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/pipeline"
+	"github.com/carsimax/gentle-claude/v5/internal/planner"
 )
 
 func temporaryUserHome(t *testing.T) string {
@@ -659,7 +659,7 @@ func (failingCompatibilityStep) ID() string { return "test:fail-after-refresh" }
 func (failingCompatibilityStep) Run() error { return errors.New("injected failure") }
 
 func TestStagePlansRefreshCompatibilitySkillsOncePerOperation(t *testing.T) {
-	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode, model.AgentCodex}, Components: []model.ComponentID{model.ComponentSkills, model.ComponentSDD}, Skills: []model.SkillID{model.SkillGoTesting}}
+	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode, model.AgentID("codex")}, Components: []model.ComponentID{model.ComponentSkills, model.ComponentSDD}, Skills: []model.SkillID{model.SkillGoTesting}}
 	resolved := planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components}
 	plans := []pipeline.StagePlan{
 		(&installRuntime{selection: selection, resolved: resolved, state: &runtimeState{}}).stagePlan(),

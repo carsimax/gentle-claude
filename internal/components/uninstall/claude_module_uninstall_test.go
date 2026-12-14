@@ -1,6 +1,7 @@
 package uninstall
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -8,15 +9,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/backup"
+	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
+	"github.com/carsimax/gentle-claude/v5/internal/managedownership"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
 )
 
-// #5256 U2c: a complete Claude uninstall retires the user-global module pilot
-// to the monolithic orchestrator; a narrower uninstall leaves it alone.
+// A complete Claude uninstall retires the user-global module pilot (the retired
+// --claude-orchestrator-modules install option) behind the minimal block; a
+// narrower uninstall leaves it alone.
 
 const claudeModuleUserText = "# My rules\n\nprefix text\n\nsuffix text\n"
 
@@ -33,9 +35,9 @@ func (r *recordingSnapshotter) Create(snapshotDir string, paths []string) (backu
 	return backup.Manifest{}, os.MkdirAll(snapshotDir, 0o755)
 }
 
-// claudeModuleUninstallFixture installs Claude guidance around user text,
-// through the module pilot when modules is set, next to a native agent and
-// an install state recording Claude.
+// claudeModuleUninstallFixture installs Claude guidance around user text, with
+// the files the module pilot left behind when modules is set, next to a native
+// agent and an install state recording Claude.
 func claudeModuleUninstallFixture(t *testing.T, modules bool) (*Service, *recordingSnapshotter, string) {
 	t.Helper()
 	home := t.TempDir()
@@ -46,8 +48,9 @@ func claudeModuleUninstallFixture(t *testing.T, modules bool) (*Service, *record
 			t.Fatalf("write %s", path)
 		}
 	}
-	options := agentguidance.RoutingOptions{ClaudeGlobalModules: modules, ReviewContract: reviewassets.ReviewExecutionContractFor}
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
+	if modules {
+		layPilotDown(t, filepath.Join(home, ".claude"))
+	} else if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentClaudeCode)}}); err != nil {
@@ -60,6 +63,36 @@ func claudeModuleUninstallFixture(t *testing.T, modules bool) (*Service, *record
 	snapshots := &recordingSnapshotter{}
 	svc.snapshotter = snapshots
 	return svc, snapshots, home
+}
+
+// layPilotDown writes what the retired module pilot left in a config
+// directory: a core that reads the modules, three modules and their ledger.
+func layPilotDown(t *testing.T, configDir string) {
+	t.Helper()
+	moduleDir := filepath.Join(configDir, "gentle-ai", "orchestrator")
+	core := claudeModuleUserText + "\n<!-- gentle-ai:orchestrator -->\nold core that reads " + moduleDir + "\n<!-- /gentle-ai:orchestrator -->\n"
+	if err := os.WriteFile(filepath.Join(configDir, "CLAUDE.md"), []byte(core), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(moduleDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, name := range []string{"delegation", "verification", "writer"} {
+		file := "orchestrator-" + name + ".md"
+		content := "module " + name + "\n"
+		if err := os.WriteFile(filepath.Join(moduleDir, file), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		files[file] = managedownership.Hash([]byte(content))
+	}
+	ledger, err := json.Marshal(map[string]any{"version": managedownership.Version, "files": files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(moduleDir, ".gentle-ai-orchestrator-module-ownership.json"), append(ledger, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func readTestFile(t *testing.T, path string) string {
@@ -113,9 +146,6 @@ func TestClaudeUninstallRetiresModulePilotOnlyOnFullRemoval(t *testing.T) {
 	if err := os.WriteFile(modified, []byte("user edit\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	routing := readTestFile(t, corePath)
-	routing = routing[strings.Index(routing, "<!-- gentle-ai:agent-routing -->"):]
-
 	result, err := svc.PartialUninstall([]model.AgentID{model.AgentClaudeCode}, nil)
 	if err != nil {
 		t.Fatalf("PartialUninstall: %v", err)
@@ -128,14 +158,13 @@ func TestClaudeUninstallRetiresModulePilotOnlyOnFullRemoval(t *testing.T) {
 	if !snapshots.existed[ledger] || !snapshots.existed[modified] {
 		t.Fatal("uninstall snapshot was taken after the pilot changed")
 	}
-	monolith, err := agentguidance.RenderOrchestratorWithSource(model.AgentClaudeCode, reviewassets.ReviewExecutionContractFor, "")
+	minimal, err := agentguidance.RenderOrchestrator(model.AgentClaudeCode)
 	if err != nil {
 		t.Fatal(err)
 	}
 	core := readTestFile(t, corePath)
-	if !strings.HasPrefix(core, claudeModuleUserText) || !strings.Contains(core, strings.TrimSpace(monolith)) ||
-		!strings.HasSuffix(core, routing) || strings.Contains(core, moduleDir) {
-		t.Fatalf("core is not user text, monolith and unchanged routing:\n%s", core)
+	if !strings.HasPrefix(core, claudeModuleUserText) || !strings.Contains(core, strings.TrimSpace(minimal)) || strings.Contains(core, moduleDir) {
+		t.Fatalf("core is not user text and the minimal block:\n%s", core)
 	}
 	wantMode := os.FileMode(0o600)
 	if runtime.GOOS == "windows" {
@@ -161,7 +190,7 @@ func TestClaudeUninstallRetiresModulePilotOnlyOnFullRemoval(t *testing.T) {
 	}
 }
 
-func TestClaudeUninstallLeavesMonolithicInstallUnchanged(t *testing.T) {
+func TestClaudeUninstallLeavesInstallWithoutPilotUnchanged(t *testing.T) {
 	svc, snapshots, home := claudeModuleUninstallFixture(t, false)
 	corePath := filepath.Join(home, ".claude", "CLAUDE.md")
 	before := readTestFile(t, corePath)
@@ -170,14 +199,14 @@ func TestClaudeUninstallLeavesMonolithicInstallUnchanged(t *testing.T) {
 	}
 	for path := range snapshots.existed {
 		if strings.Contains(path, filepath.Join(".claude", "gentle-ai")) {
-			t.Fatalf("monolithic uninstall planned module path %s", path)
+			t.Fatalf("uninstall without a pilot planned module path %s", path)
 		}
 	}
 	if readTestFile(t, corePath) != before {
-		t.Fatal("monolithic orchestrator guidance changed")
+		t.Fatal("orchestrator guidance changed")
 	}
 	if _, err := os.Lstat(filepath.Join(home, ".claude", "gentle-ai")); !os.IsNotExist(err) {
-		t.Fatalf("monolithic uninstall created module storage: %v", err)
+		t.Fatalf("uninstall without a pilot created module storage: %v", err)
 	}
 }
 

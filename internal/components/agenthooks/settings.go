@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
 )
 
 // decodeHookSettings decodes hook settings that may be JSONC (comments and
@@ -38,5 +38,5 @@ func encodeHookSettings(data []byte, root, hooks map[string]any) ([]byte, error)
 	if err != nil {
 		return nil, err
 	}
-	return filemerge.MergeOpenCodeJSONCObjects(data, overlay)
+	return filemerge.MergeJSONCObjects(data, overlay)
 }

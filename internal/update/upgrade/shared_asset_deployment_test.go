@@ -7,8 +7,8 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
+	"github.com/carsimax/gentle-claude/v5/internal/agents/claude"
+	"github.com/carsimax/gentle-claude/v5/internal/assets"
 )
 
 // embeddedSharedFileNames returns the names of every file embedded under
@@ -41,7 +41,7 @@ func embeddedSharedFileNames(t *testing.T) []string {
 // preserves and restores it instead of dropping it.
 func TestManagedSkillBackupPathsCoverEveryEmbeddedSharedFile(t *testing.T) {
 	home := t.TempDir()
-	adapter := opencode.NewAdapter()
+	adapter := claude.NewAdapter()
 
 	paths := managedSkillBackupPaths(home, adapter, io.Discard)
 	got := make(map[string]struct{}, len(paths))

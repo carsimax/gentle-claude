@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
+	"github.com/carsimax/gentle-claude/v5/internal/telemetry"
 )
 
 func TestReadClaudeFileReturnsOnlyBoundedTail(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // TestScreensShowNoRetiredWorkflowText guards S2 of the SDD retirement: no
@@ -14,10 +14,8 @@ func TestScreensShowNoRetiredWorkflowText(t *testing.T) {
 	for name, view := range map[string]string{
 		"complete":               RenderComplete(CompletePayload{ConfiguredAgents: 1, InstalledComponents: 1}),
 		"preset":                 RenderPreset(model.PresetEcosystemOnly, 0),
-		"opencode background":    RenderOpenCodeBackground(0),
-		"pi background":          RenderPiBackground(0),
 		"uninstall engram scope": RenderUninstallEngramScope(false, model.EngramUninstallScopeGlobal, 0),
-		"uninstall confirm":      RenderUninstallConfirm(model.UninstallModeFull, []model.AgentID{model.AgentWindsurf}, []model.ComponentID{model.ComponentSkills}, model.EngramUninstallScopeGlobal, false, 0, false, 0),
+		"uninstall confirm":      RenderUninstallConfirm(model.UninstallModeFull, []model.AgentID{model.AgentID("windsurf")}, []model.ComponentID{model.ComponentSkills}, model.EngramUninstallScopeGlobal, false, 0, false, 0),
 	} {
 		if match := retired.FindString(view); match != "" {
 			t.Errorf("%s screen shows retired workflow text %q:\n%s", name, match, view)

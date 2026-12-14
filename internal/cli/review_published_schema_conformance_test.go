@@ -9,7 +9,7 @@ import (
 
 	jsonschema "github.com/santhosh-tekuri/jsonschema/v6"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 func compileWholePublishedReviewSchema(t *testing.T, version, name string) *jsonschema.Schema {
@@ -126,14 +126,13 @@ func TestPublishedLastEventClosureSchemaAcceptsApprovedTerminalCapture(t *testin
 
 func TestPublishedLastEventClosureSchemaAcceptsTerminalRefuterCapture(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo, store, record, handle := piRefuterReview(t)
 	// The pi host relay submits its own raw result through --input (#4611):
 	// Go never spawns anything for this capture.
 	resultFile := writeReviewCLIRawInput(t, piRefuterRawResult(t, repo, store, record))
 
 	var output bytes.Buffer
-	if err := RunReview(append(append([]string{"capture-refuter"}, piRefuterBinding(repo, record, handle)...), "--agent", "pi", "--input", resultFile), &output); err != nil {
+	if err := runReviewRawAsClaude(t, append(append([]string{"capture-refuter"}, piRefuterBinding(repo, record, handle)...), "--agent", "claude-code", "--input", resultFile), &output); err != nil {
 		t.Fatal(err)
 	}
 
@@ -143,7 +142,6 @@ func TestPublishedLastEventClosureSchemaAcceptsTerminalRefuterCapture(t *testing
 
 func TestPublishedLastEventClosureSchemaAcceptsRejectedTargetedValidatorCapture(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo, lineage, request := providerCorrectionReadyWithoutVerificationEvidence(t)
 	store, err := reviewtransaction.CompactAuthoritativeStore(t.Context(), repo, lineage)
 	if err != nil {
@@ -172,13 +170,13 @@ func TestPublishedLastEventClosureSchemaAcceptsRejectedTargetedValidatorCapture(
 	failedResultFile := writeReviewCLIRawInput(t, failedPayload)
 
 	var output bytes.Buffer
-	if err := RunReviewCaptureValidation([]string{
+	if err := runReviewVerbRawAsClaude(t, "capture-validation", []string{
 		"--cwd", repo,
 		"--lineage", lineage,
 		"--target", request.CorrectionTargetIdentity,
 		"--expected-revision", record.State.CapturePhaseRevision,
 		"--request-hash", request.RequestHash,
-		"--agent", "pi",
+		"--agent", "claude-code",
 		"--input", failedResultFile,
 	}, &output); err != nil {
 		t.Fatalf("capture rejected targeted validator: %v\\n%s", err, output.String())
@@ -222,14 +220,13 @@ func TestPublishedLastEventClosureSchemaAcceptsRejectedTargetedValidatorCapture(
 
 func TestPublishedLastEventClosureSchemaRejectsNonStatusCorrectionContinuation(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo, store, record, handle := piRefuterReview(t)
 	// The pi host relay submits its own raw result through --input (#4611):
 	// Go never spawns anything for this capture.
 	resultFile := writeReviewCLIRawInput(t, piRefuterRawResult(t, repo, store, record))
 
 	var output bytes.Buffer
-	if err := RunReview(append(append([]string{"capture-refuter"}, piRefuterBinding(repo, record, handle)...), "--agent", "pi", "--input", resultFile), &output); err != nil {
+	if err := runReviewRawAsClaude(t, append(append([]string{"capture-refuter"}, piRefuterBinding(repo, record, handle)...), "--agent", "claude-code", "--input", resultFile), &output); err != nil {
 		t.Fatal(err)
 	}
 	var closure map[string]any

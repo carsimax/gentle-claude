@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 )
 
 const WindowsDistributionHoldMessage = "Windows binary distribution and Scoop are temporarily unavailable until publicly trusted Authenticode signing is enforced."
@@ -23,14 +23,14 @@ func GentleAISourceInstallCommand(version string) string {
 	if version != "" {
 		target = "v" + strings.TrimPrefix(version, "v")
 	}
-	module := ModulePathForVersion("github.com/gentleman-programming/gentle-ai/cmd/gentle-ai", "gentle-ai", version)
+	module := ModulePathForVersion("github.com/gentleman-programming/gentle-ai/cmd/gentle-claude", "gentle-ai", version)
 	return "go install " + module + "@" + target
 }
 
 // BetaSourceInstallCommand composes a source install from metadata already
 // validated against the exact checked commit. It never follows mutable main.
 func BetaSourceInstallCommand(module, commit string) string {
-	return "go install " + module + "/cmd/gentle-ai@" + commit
+	return "go install " + module + "/cmd/gentle-claude@" + commit
 }
 
 // ValidatedBetaSourceInstallCommand rejects unchecked or inconsistent beta metadata.
@@ -55,14 +55,10 @@ func BetaReleaseUnknownHint(r UpdateResult) string {
 // updateHint returns a platform-specific instruction string for updating the given tool.
 func updateHint(tool ToolInfo, profile system.PlatformProfile) string {
 	switch tool.Name {
-	case "gentle-ai":
+	case "gentle-claude":
 		return gentleAIHint(profile)
 	case "engram":
 		return engramHint(profile)
-	case "gga":
-		return ggaHint(profile)
-	case "opencode-subagent-statusline", "opencode-sdd-engram-manage":
-		return "gentle-ai upgrade updates ~/.config/opencode npm deps, clears this plugin's @latest cache, then requires OpenCode restart/reload"
 	default:
 		return ""
 	}
@@ -70,7 +66,7 @@ func updateHint(tool ToolInfo, profile system.PlatformProfile) string {
 
 func updateHintForOwnership(tool ToolInfo, profile system.PlatformProfile, ownership HomebrewOwnership) string {
 	if profile.PackageManager == "brew" && ownership != HomebrewNone {
-		return fmt.Sprintf("brew upgrade --%s %s", ownership, tool.Name)
+		return fmt.Sprintf("brew upgrade --%s %s", ownership, InstalledExecutableName(tool))
 	}
 	return updateHint(tool, profile)
 }
@@ -80,15 +76,16 @@ func updateHintForOwnership(tool ToolInfo, profile system.PlatformProfile, owner
 // hint with BetaSourceInstallCommand so the printed instruction installs
 // the advertised target instead of the latest stable release.
 func gentleAIHint(profile system.PlatformProfile) string {
-	if profile.PackageManager == "brew" && homebrewPackageInstalled("gentle-ai") {
-		return "brew upgrade gentle-ai"
+	installed := InstalledExecutableName(ToolInfo{Name: "gentle-claude"})
+	if profile.PackageManager == "brew" && homebrewPackageInstalled(installed) {
+		return "brew upgrade " + installed
 	}
 
 	switch profile.OS {
 	case "linux":
 		return "curl -fsSL https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/scripts/install.sh | bash"
 	case "darwin":
-		return "gentle-ai upgrade (downloads pre-built binary)"
+		return "gentle-claude upgrade (downloads pre-built binary)"
 	case "windows":
 		return WindowsDistributionHoldMessage + " Source installation requires an exact stable release tag; rerun the update check."
 	default:
@@ -100,12 +97,5 @@ func engramHint(profile system.PlatformProfile) string {
 	if profile.PackageManager == "brew" && homebrewPackageInstalled("engram") {
 		return "brew upgrade engram"
 	}
-	return "gentle-ai upgrade (downloads pre-built binary)"
-}
-
-func ggaHint(profile system.PlatformProfile) string {
-	if profile.PackageManager == "brew" && homebrewPackageInstalled("gga") {
-		return "brew upgrade gga"
-	}
-	return "See https://github.com/Gentleman-Programming/gentleman-guardian-angel"
+	return "gentle-claude upgrade (downloads pre-built binary)"
 }

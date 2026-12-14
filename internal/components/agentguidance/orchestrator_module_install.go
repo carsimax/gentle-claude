@@ -10,10 +10,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mutationjournal"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/managedownership"
+	"github.com/carsimax/gentle-claude/v5/internal/components/mutationjournal"
+	"github.com/carsimax/gentle-claude/v5/internal/managedownership"
 )
 
 // #5256 U1a: the private installer for user-global orchestrator modules,
@@ -73,35 +72,6 @@ type orchestratorModuleInstall struct {
 	staged, finalized bool
 }
 
-// prepareOrchestratorModuleInstall plans installing modules under configDir,
-// the absolute runtime config directory. configDir may itself be or sit under
-// a symlink, as the atomic writer allows; the gentle-ai/orchestrator
-// directories this installer owns must be real directories when present.
-//
-// A referenced module is written when absent or hash-owned by the ledger,
-// adopted when it already holds the exact desired bytes, and otherwise
-// rejected. An unused known module is retired only when its bytes match its
-// ledger hash; any other unused file is preserved and leaves the ledger.
-// Other names in the directory are never enumerated or touched.
-//
-// Every decision is made from the journal's captured before-image, the same
-// bytes stage and finalize compare-and-swap against, so a file changed after
-// it was captured fails the later write instead of being overwritten.
-func prepareOrchestratorModuleInstall(configDir string, modules []orchestratorModule) (*orchestratorModuleInstall, error) {
-	return prepareObservedOrchestratorModuleInstall(configDir, modules, func(string) {})
-}
-
-// prepareObservedOrchestratorModuleInstall calls observed after it checks the
-// ledger or a module path and before the journal captures it, so tests can
-// change a file inside that window.
-func prepareObservedOrchestratorModuleInstall(configDir string, modules []orchestratorModule, observed func(path string)) (*orchestratorModuleInstall, error) {
-	desired, err := desiredOrchestratorModules(modules)
-	if err != nil {
-		return nil, err
-	}
-	return prepareDesiredOrchestratorModules(configDir, desired, observed)
-}
-
 // prepareOrchestratorModuleRemoval plans retiring every module: with nothing
 // referenced, hash-owned modules are retired, every other file is kept, and
 // finalize removes an existing ledger instead of writing an empty one.
@@ -115,8 +85,8 @@ func prepareOrchestratorModuleRemoval(configDir string) (*orchestratorModuleInst
 	return p, nil
 }
 
-// prepareDesiredOrchestratorModules is the shared preflight; desired maps each
-// referenced module file to its bytes and may be empty only for removal.
+// prepareDesiredOrchestratorModules is the preflight; desired maps each
+// referenced module file to its bytes. Only removal runs today, so it is empty.
 func prepareDesiredOrchestratorModules(configDir string, desired map[string][]byte, observed func(path string)) (*orchestratorModuleInstall, error) {
 	if !filepath.IsAbs(configDir) {
 		return nil, fmt.Errorf("orchestrator module config directory %q is not absolute", configDir)
@@ -192,24 +162,6 @@ func prepareDesiredOrchestratorModules(configDir string, desired map[string][]by
 	}
 	p.writeLedger = !exists || !maps.Equal(old.Files, p.ledger.Files)
 	return p, nil
-}
-
-// desiredOrchestratorModules maps each module file name to its bytes, rejecting
-// an empty set and any unknown, misnamed, empty or duplicate module.
-func desiredOrchestratorModules(modules []orchestratorModule) (map[string][]byte, error) {
-	if len(modules) == 0 {
-		return nil, errors.New("no orchestrator modules to install")
-	}
-	desired := make(map[string][]byte, len(modules))
-	for _, module := range modules {
-		file := orchestratorModuleFile(module.name)
-		_, duplicate := desired[file]
-		if !slices.Contains(orchestratorModuleNames, module.name) || module.file != file || duplicate || strings.TrimSpace(module.content) == "" {
-			return nil, fmt.Errorf("invalid orchestrator module %q (%s)", module.name, module.file)
-		}
-		desired[file] = []byte(module.content)
-	}
-	return desired, nil
 }
 
 // capturedLedgerMatches reports whether the ledger's captured before-image is

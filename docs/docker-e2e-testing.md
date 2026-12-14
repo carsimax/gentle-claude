@@ -3,7 +3,7 @@
 > [!NOTE]
 > These docs track `main`, which may include unreleased changes. For the latest release, see the [v4.0.0 docs](https://github.com/Gentleman-Programming/gentle-ai/tree/v4.0.0/docs).
 
-End-to-end tests that validate the `gentle-ai` installer binary inside Docker containers running real Linux distributions.
+End-to-end tests that validate the `gentle-claude` installer binary inside Docker containers running real Linux distributions.
 
 ## Architecture
 
@@ -31,7 +31,7 @@ RUN_FULL_E2E=1 RUN_BACKUP_TESTS=1 ./e2e/docker-test.sh
 | Tier | Env var | What it tests |
 |------|---------|---------------|
 | 1 (default) | — | Binary exists, runs, dry-run output format, flag validation |
-| 2 | `RUN_FULL_E2E=1` | Full install: opencode+permissions, claude-code+persona, context7, skills |
+| 2 | `RUN_FULL_E2E=1` | Full install: claude-code+permissions+persona, context7, skills |
 | 3 | `RUN_BACKUP_TESTS=1` | Backup snapshot creation, backup file contents |
 
 ## Supported platforms
@@ -72,7 +72,7 @@ docker run --rm -it gentle-ai-e2e-ubuntu /bin/bash
 1. Create `e2e/Dockerfile.<platform>` following the existing pattern
 2. Add the entry to `PLATFORMS` array in `docker-test.sh`
 3. Ensure the Dockerfile creates `testuser` with NOPASSWD sudo
-4. Build the `gentle-ai` binary for `linux/amd64`
+4. Build the `gentle-claude` binary for `linux/amd64`
 
 ## Adding new test cases
 

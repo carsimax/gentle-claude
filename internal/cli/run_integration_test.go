@@ -1,29 +1,24 @@
 package cli
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kimi"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/installcmd"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/components/skills"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/pipeline"
+	"github.com/carsimax/gentle-claude/v5/internal/planner"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 )
 
 // missingBinaryLookPath simulates all installable binaries (engram, gga) as
@@ -84,36 +79,6 @@ func stringSliceContains(items []string, want string) bool {
 
 const engramInitCommandForTest = "npm exec --yes --package gentle-engram@latest -- pi-engram init"
 
-func TestRunInstallAppliesFilesystemChanges(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	runCommand = func(string, ...string) error { return nil }
-	cmdLookPath = missingBinaryLookPath
-
-	result, err := RunInstall([]string{"--agent", "opencode", "--component", "permissions"}, system.DetectionResult{})
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false, report = %#v", result.Verify)
-	}
-
-	configPath := filepath.Join(home, ".config", "opencode", "opencode.json")
-	if _, err := os.Stat(configPath); err != nil {
-		t.Fatalf("expected config file %q: %v", configPath, err)
-	}
-}
-
 // TestRunInstallReturnsStatePersistenceFailure verifies that a failed state
 // commit restores the managed asset bytes and preserves the previous state.
 func TestRunInstallReturnsStatePersistenceFailure(t *testing.T) {
@@ -139,7 +104,7 @@ func TestRunInstallReturnsStatePersistenceFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	configPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	configPath := filepath.Join(home, ".config", "claude-code", "opencode.json")
 	if _, err := os.ReadFile(configPath); !os.IsNotExist(err) {
 		t.Fatalf("pre-install config read error = %v, want absent", err)
 	}
@@ -152,7 +117,7 @@ func TestRunInstallReturnsStatePersistenceFailure(t *testing.T) {
 		t.Skipf("state symlink unavailable: %v", err)
 	}
 
-	_, err = RunInstall([]string{"--agent", "opencode", "--component", "permissions"}, system.DetectionResult{})
+	_, err = RunInstall([]string{"--agent", "claude-code", "--component", "permissions"}, system.DetectionResult{})
 	if err == nil || !strings.Contains(err.Error(), "persist install state") {
 		t.Fatalf("RunInstall() error = %v, want state persistence failure", err)
 	}
@@ -165,252 +130,6 @@ func TestRunInstallReturnsStatePersistenceFailure(t *testing.T) {
 	}
 	if string(finalState) != string(originalState) {
 		t.Fatalf("state after failed install changed:\n got %s\nwant %s", finalState, originalState)
-	}
-}
-
-func TestCodexODDAssignmentInstallRoutingStep(t *testing.T) {
-	home := t.TempDir()
-	step := agentRoutingGuidanceStep{
-		agent: model.AgentCodex, homeDir: home, scope: ScopeGlobal,
-		codexPhaseModels: map[string]string{"odd-worker": "gpt-explicit"},
-		codexEfforts:     map[string]model.CodexEffort{"odd-worker": model.CodexEffortXHigh},
-		codexCarrils:     map[string]string{"sdd-cheap": "gpt-cheap", "sdd-strong": "gpt-strong"},
-	}
-	if err := step.Run(); err != nil {
-		t.Fatal(err)
-	}
-	body, err := os.ReadFile(filepath.Join(home, ".codex", "AGENTS.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"| `odd-worker` | `gpt-explicit` | `xhigh` |", "| `odd-explorer` | `gpt-cheap` | `high` |", "| `odd-verify` | `gpt-strong` | `medium` |"} {
-		if !strings.Contains(string(body), want) {
-			t.Errorf("installed Codex guidance missing %q", want)
-		}
-	}
-}
-
-func TestRunInstallCodexKeepsOldRuntimeFailure(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = func(string) (string, error) { return "/usr/local/bin/engram", nil }
-	runCommand = func(string, ...string) error { return nil }
-	restoreRuntime := codex.SetRuntimeVersionCommandForTest("codex-cli 0.143.9", nil)
-	t.Cleanup(restoreRuntime)
-
-	profiles := []string{"sdd-strong.config.toml", "sdd-mid.config.toml", "sdd-cheap.config.toml"}
-	for _, name := range profiles {
-		path := filepath.Join(home, ".codex", name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte("user-content\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	_, err := RunInstall([]string{"--agent", "codex", "--component", "engram"}, macOSDetectionResult())
-	if err == nil || !strings.Contains(err.Error(), "Codex >=0.144.0") {
-		t.Fatalf("RunInstall() error = %v, want old Codex runtime failure", err)
-	}
-	for _, name := range profiles {
-		content, readErr := os.ReadFile(filepath.Join(home, ".codex", name))
-		if readErr != nil || string(content) != "user-content\n" {
-			t.Fatalf("old runtime modified %s: got=%q error=%v", name, content, readErr)
-		}
-	}
-}
-
-func TestRunInstallEngramForPiAndOpenCodeProvisionsNativePiAndOpenCodeMCP(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = func(name string) (string, error) {
-		return filepath.Join(home, "bin", name), nil
-	}
-	restorePreflightLookPath := installcmd.OverrideLookPath(func(name string) (string, error) {
-		return filepath.Join(home, "bin", name), nil
-	})
-	t.Cleanup(restorePreflightLookPath)
-
-	seedLegacyPiMCPAdapter(t, filepath.Join(home, ".pi", "agent"))
-	settingsPath := filepath.Join(home, ".pi", "agent", "settings.json")
-	if err := os.WriteFile(settingsPath, []byte(`{"packages":["npm:other@1.0.0","npm:pi-mcp-adapter","npm:gentle-engram","npm:gentle-engram@0.1.16"]}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	var commands []string
-	runCommand = func(name string, args ...string) error {
-		commands = append(commands, strings.Join(append([]string{name}, args...), " "))
-		return nil
-	}
-
-	result, err := RunInstall([]string{
-		"--agent", "pi",
-		"--agent", "opencode",
-		"--component", "engram",
-	}, system.DetectionResult{})
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false, report = %#v", result.Verify)
-	}
-
-	if _, err := os.Stat(filepath.Join(home, ".pi", "agent", "mcp.json")); !os.IsNotExist(err) {
-		t.Fatalf("native Pi Engram must not create MCP config: %v", err)
-	}
-	assertFileContains(t, filepath.Join(home, ".pi", "agent", "settings.json"), "npm:other@1.0.0")
-	assertFileNotContains(t, filepath.Join(home, ".pi", "agent", "settings.json"), "pi-mcp-adapter")
-	assertFileContains(t, filepath.Join(home, ".pi", "agent", "npm", "package.json"), "left-pad")
-	assertFileNotContains(t, filepath.Join(home, ".pi", "agent", "npm", "package.json"), "pi-mcp-adapter")
-	assertFileContains(t, filepath.Join(home, ".config", "opencode", "opencode.json"), "engram")
-	settingsBytes, err := os.ReadFile(settingsPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var settings struct {
-		Packages []string `json:"packages"`
-	}
-	if err := json.Unmarshal(settingsBytes, &settings); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(settings.Packages, []string{"npm:other@1.0.0", "npm:gentle-engram@0.1.16"}) {
-		t.Fatalf("install did not repair duplicate Engram declarations: %v", settings.Packages)
-	}
-
-	if stringSliceContains(commands, "pi install npm:pi-mcp-adapter") {
-		t.Fatalf("commands still install the retired pi-mcp-adapter; got %v", commands)
-	}
-	if stringSliceContains(commands, engramInitCommandForTest) {
-		t.Fatalf("commands still run redundant Engram init; got %v", commands)
-	}
-}
-
-// TestRunInstallPiExcludePackageSkipsExcludedSource proves an excluded
-// managed Pi package never reaches `pi install` while the rest of the stack
-// still installs.
-func TestRunInstallPiExcludePackageSkipsExcludedSource(t *testing.T) {
-	t.Setenv(PiExcludePackagesEnv, "")
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = func(name string) (string, error) {
-		return filepath.Join(home, "bin", name), nil
-	}
-	restorePreflightLookPath := installcmd.OverrideLookPath(func(name string) (string, error) {
-		return filepath.Join(home, "bin", name), nil
-	})
-	t.Cleanup(restorePreflightLookPath)
-
-	var commands []string
-	runCommand = func(name string, args ...string) error {
-		commands = append(commands, strings.Join(append([]string{name}, args...), " "))
-		return nil
-	}
-
-	if _, err := RunInstall([]string{
-		"--agent", "pi",
-		"--component", "engram",
-		"--pi-exclude-package", "npm:gentle-pi",
-	}, system.DetectionResult{}); err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	if stringSliceContains(commands, "pi install npm:gentle-pi") {
-		t.Fatalf("commands install the excluded npm:gentle-pi; got %v", commands)
-	}
-	for _, want := range []string{"pi install npm:gentle-engram", "pi install npm:pi-web-access", "pi install npm:pi-btw"} {
-		if !stringSliceContains(commands, want) {
-			t.Fatalf("commands missing %q; got %v", want, commands)
-		}
-	}
-}
-
-// TestRunInstallEngramForPiTargetsConfiguredAgentDirectory proves that
-// setting PI_CODING_AGENT_DIR (as gentle-shell does for its isolated Pi home)
-// makes install target that directory instead of the real ~/.pi, and leaves
-// the real ~/.pi untouched.
-func TestRunInstallEngramForPiTargetsConfiguredAgentDirectory(t *testing.T) {
-	home := t.TempDir()
-	// internal/agents/pi.isRealUserHome only honors an absolute
-	// PI_CODING_AGENT_DIR override for the process's actual home directory,
-	// so this test must make home look real for the duration of the test
-	// (osUserHomeDir below only feeds this package's own home resolution,
-	// not pi's os.UserHomeDir() check).
-	t.Setenv("HOME", home)
-	if runtime.GOOS == "windows" {
-		t.Setenv("USERPROFILE", home)
-	}
-	configured := filepath.Join(t.TempDir(), "gentle-shell-home", "agent")
-	t.Setenv("PI_CODING_AGENT_DIR", configured)
-	seedLegacyPiMCPAdapter(t, configured)
-
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = func(name string) (string, error) {
-		return filepath.Join(home, "bin", name), nil
-	}
-	restorePreflightLookPath := installcmd.OverrideLookPath(func(name string) (string, error) {
-		return filepath.Join(home, "bin", name), nil
-	})
-	t.Cleanup(restorePreflightLookPath)
-
-	runCommand = func(name string, args ...string) error {
-		return nil
-	}
-
-	result, err := RunInstall([]string{
-		"--agent", "pi",
-		"--component", "engram",
-	}, system.DetectionResult{})
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false, report = %#v", result.Verify)
-	}
-
-	if _, err := os.Stat(filepath.Join(configured, "mcp.json")); !os.IsNotExist(err) {
-		t.Fatalf("native Pi Engram must not create MCP config: %v", err)
-	}
-	assertFileNotContains(t, filepath.Join(configured, "settings.json"), "pi-mcp-adapter")
-	assertFileNotContains(t, filepath.Join(configured, "npm", "package.json"), "pi-mcp-adapter")
-
-	if _, statErr := os.Stat(filepath.Join(home, ".pi")); !os.IsNotExist(statErr) {
-		t.Fatalf("real home .pi dir stat err = %v, want IsNotExist (install must not touch the real ~/.pi while PI_CODING_AGENT_DIR is set)", statErr)
 	}
 }
 
@@ -446,64 +165,6 @@ func TestExecuteCommandInheritsPiCodingAgentDirForChildProcesses(t *testing.T) {
 	}
 }
 
-// TestAgentInstallStepSkipsMissingNonPiRuntime proves an explicitly selected
-// desktop agent does not block installation or trigger agent acquisition when
-// its runtime is absent.
-func TestAgentInstallStepSkipsMissingNonPiRuntime(t *testing.T) {
-	restoreCommand := runCommand
-	recorder := &commandRecorder{}
-	runCommand = recorder.record
-	t.Cleanup(func() { runCommand = restoreCommand })
-
-	step := agentInstallStep{
-		id:      "agent:vscode-copilot",
-		agent:   model.AgentVSCodeCopilot,
-		homeDir: t.TempDir(),
-	}
-	if err := step.Run(); err != nil {
-		t.Fatalf("agentInstallStep.Run() error = %v, want absent non-Pi runtime to be skipped", err)
-	}
-	if got := recorder.get(); len(got) != 0 {
-		t.Fatalf("commands executed = %v, want none for non-Pi agent", got)
-	}
-}
-
-func TestPiAgentInstallProgressUsesAdapterCommandNames(t *testing.T) {
-	restorePreflightLookPath := installcmd.OverrideLookPath(func(name string) (string, error) { return name, nil })
-	t.Cleanup(restorePreflightLookPath)
-
-	restoreCommand := runCommand
-	t.Cleanup(func() { runCommand = restoreCommand })
-	runCommand = func(string, ...string) error { return nil }
-
-	var events []pipeline.ProgressEvent
-	step := agentInstallStep{
-		id:      "agent:pi",
-		agent:   model.AgentPi,
-		homeDir: t.TempDir(),
-		progress: func(event pipeline.ProgressEvent) {
-			events = append(events, event)
-		},
-	}
-	if err := step.Run(); err != nil {
-		t.Fatalf("agentInstallStep.Run() error = %v", err)
-	}
-
-	wantPackages := []string{"pi install npm:gentle-pi", "pi install npm:gentle-engram", "pi install npm:pi-web-access", "pi install npm:pi-btw"}
-	if len(events) != len(wantPackages)*2 {
-		t.Fatalf("progress events = %d, want %d: %v", len(events), len(wantPackages)*2, events)
-	}
-	for i, commandLabel := range wantPackages {
-		wantID := "agent:pi:" + commandLabel
-		if events[i*2].StepID != wantID || events[i*2].Status != pipeline.StepStatusRunning {
-			t.Fatalf("running event[%d] = %+v, want step %q", i*2, events[i*2], wantID)
-		}
-		if events[i*2+1].StepID != wantID || events[i*2+1].Status != pipeline.StepStatusSucceeded {
-			t.Fatalf("succeeded event[%d] = %+v, want step %q", i*2+1, events[i*2+1], wantID)
-		}
-	}
-}
-
 func TestRunCommandSequenceWithProgressStopsAfterFailedCommand(t *testing.T) {
 	restoreCommand := runCommand
 	t.Cleanup(func() { runCommand = restoreCommand })
@@ -536,66 +197,9 @@ func TestRunCommandSequenceWithProgressStopsAfterFailedCommand(t *testing.T) {
 	}
 }
 
-func TestPiAgentInstallRunsPackageCommandsWhenPiAlreadyInstalled(t *testing.T) {
-	binDir := t.TempDir()
-	fakePi := filepath.Join(binDir, "pi")
-	if err := os.WriteFile(fakePi, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatalf("WriteFile(fake pi) error = %v", err)
-	}
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	fakeNpm := filepath.Join(binDir, "npm")
-	if err := os.WriteFile(fakeNpm, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatalf("WriteFile(fake npm) error = %v", err)
-	}
-
-	restorePreflightLookPath := installcmd.OverrideLookPath(func(name string) (string, error) {
-		switch name {
-		case "pi":
-			return fakePi, nil
-		case "npm":
-			// Pi's npm-backed package installs still require npm.
-			return fakeNpm, nil
-		default:
-			return "", exec.ErrNotFound
-		}
-	})
-	t.Cleanup(restorePreflightLookPath)
-
-	restoreCommand := runCommand
-	t.Cleanup(func() { runCommand = restoreCommand })
-
-	var commands []string
-	runCommand = func(name string, args ...string) error {
-		commands = append(commands, strings.Join(append([]string{name}, args...), " "))
-		return nil
-	}
-
-	step := agentInstallStep{
-		id:      "agent:pi",
-		agent:   model.AgentPi,
-		homeDir: t.TempDir(),
-	}
-
-	if err := step.Run(); err != nil {
-		t.Fatalf("agentInstallStep.Run() error = %v", err)
-	}
-
-	for _, want := range []string{
-		"pi install npm:gentle-pi",
-		"pi install npm:gentle-engram",
-		"pi install npm:pi-web-access",
-		"pi install npm:pi-btw",
-	} {
-		if !stringSliceContains(commands, want) {
-			t.Fatalf("commands missing %q; got %v", want, commands)
-		}
-	}
-}
-
 func TestRunInstallRollsBackOnComponentFailure(t *testing.T) {
 	home := t.TempDir()
-	settingsPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	settingsPath := filepath.Join(home, ".claude", "settings.json")
 	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
@@ -629,7 +233,7 @@ func TestRunInstallRollsBackOnComponentFailure(t *testing.T) {
 	// makes the before/after comparison fail even when the pipeline rollback
 	// works correctly. Context7 rollback is tracked separately.
 	_, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
+		[]string{"--agent", "claude-code", "--component", "engram"},
 		system.DetectionResult{},
 	)
 	if err == nil {
@@ -669,7 +273,7 @@ func TestInstallPersonaOnlyRollbackRestoresOpenCodeSettingsAfterCleanup(t *testi
 	}
 
 	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentOpenCode},
+		Agents:     []model.AgentID{model.AgentID("opencode")},
 		Components: []model.ComponentID{model.ComponentPersona},
 		Persona:    model.PersonaGentleman,
 	}
@@ -756,7 +360,7 @@ func TestRunInstallLinuxUbuntuResolvesAptCommands(t *testing.T) {
 
 	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
 	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "permissions"},
+		[]string{"--agent", "claude-code", "--component", "permissions"},
 		detection,
 	)
 	if err != nil {
@@ -794,7 +398,7 @@ func TestRunInstallLinuxArchResolvesPacmanCommands(t *testing.T) {
 
 	detection := linuxDetectionResult(system.LinuxDistroArch, "pacman")
 	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "permissions"},
+		[]string{"--agent", "claude-code", "--component", "permissions"},
 		detection,
 	)
 	if err != nil {
@@ -835,7 +439,7 @@ func TestRunInstallLinuxUbuntuWithEngramUsesDirectDownload(t *testing.T) {
 
 	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
 	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
+		[]string{"--agent", "claude-code", "--component", "engram"},
 		detection,
 	)
 	if err != nil {
@@ -878,7 +482,7 @@ func TestRunInstallLinuxArchWithEngramUsesDirectDownload(t *testing.T) {
 
 	detection := linuxDetectionResult(system.LinuxDistroArch, "pacman")
 	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
+		[]string{"--agent", "claude-code", "--component", "engram"},
 		detection,
 	)
 	if err != nil {
@@ -899,7 +503,7 @@ func TestRunInstallLinuxArchWithEngramUsesDirectDownload(t *testing.T) {
 
 func TestRunInstallLinuxRollsBackOnComponentFailure(t *testing.T) {
 	home := t.TempDir()
-	settingsPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	settingsPath := filepath.Join(home, ".claude", "settings.json")
 	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
@@ -932,7 +536,7 @@ func TestRunInstallLinuxRollsBackOnComponentFailure(t *testing.T) {
 	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
 	// Exclude context7 — it has no rollback and taints the settings file.
 	_, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
+		[]string{"--agent", "claude-code", "--component", "engram"},
 		detection,
 	)
 	if err == nil {
@@ -1000,7 +604,7 @@ func TestRunInstallWorkspaceScopeRollback_SurfacesRealError(t *testing.T) {
 
 	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
 	_, err = RunInstall(
-		[]string{"--scope", "workspace", "--agent", "opencode", "--component", "engram"},
+		[]string{"--scope", "workspace", "--agent", "claude-code", "--component", "engram"},
 		detection,
 	)
 	if err == nil {
@@ -1012,52 +616,6 @@ func TestRunInstallWorkspaceScopeRollback_SurfacesRealError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "permission") {
 		t.Fatalf("RunInstall() error = %v, want it to surface the real download failure (os.ErrPermission)", err)
-	}
-}
-
-func TestRunInstallFedoraQwenEngramSkipsUnsupportedSetupAndWritesSettings(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = missingBinaryLookPath
-	recorder := &commandRecorder{}
-	runCommand = recorder.record
-
-	origDownloadFn := engramDownloadFn
-	engramDownloadFn = func(profile system.PlatformProfile) (string, error) {
-		return filepath.Join(home, "bin", "engram"), nil
-	}
-	t.Cleanup(func() { engramDownloadFn = origDownloadFn })
-
-	detection := linuxDetectionResult(system.LinuxDistroFedora, "dnf")
-	result, err := RunInstall(
-		[]string{"--agent", "qwen-code", "--component", "engram"},
-		detection,
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false, report = %#v", result.Verify)
-	}
-
-	settingsPath := filepath.Join(home, ".qwen", "settings.json")
-	if _, err := os.Stat(settingsPath); err != nil {
-		t.Fatalf("expected qwen settings at %q: %v", settingsPath, err)
-	}
-
-	for _, cmd := range recorder.get() {
-		if strings.Contains(cmd, "engram setup qwen-code") {
-			t.Fatalf("unexpected unsupported setup command: %s", cmd)
-		}
 	}
 }
 
@@ -1080,7 +638,7 @@ func TestRunInstallLinuxVerificationReportsReadyOnSuccess(t *testing.T) {
 
 	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
 	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "permissions"},
+		[]string{"--agent", "claude-code", "--component", "permissions"},
 		detection,
 	)
 	if err != nil {
@@ -1112,7 +670,7 @@ func TestRunInstallLinuxArchVerificationReportsReadyOnSuccess(t *testing.T) {
 
 	detection := linuxDetectionResult(system.LinuxDistroArch, "pacman")
 	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "permissions"},
+		[]string{"--agent", "claude-code", "--component", "permissions"},
 		detection,
 	)
 	if err != nil {
@@ -1196,7 +754,7 @@ func TestRunInstallMacOSStillResolvesBrewCommands(t *testing.T) {
 
 	detection := macOSDetectionResult()
 	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
+		[]string{"--agent", "claude-code", "--component", "engram"},
 		detection,
 	)
 	if err != nil {
@@ -1256,7 +814,7 @@ func TestRunInstallMacOSVerificationMatchesPreLinuxBehavior(t *testing.T) {
 
 	detection := macOSDetectionResult()
 	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "permissions"},
+		[]string{"--agent", "claude-code", "--component", "permissions"},
 		detection,
 	)
 	if err != nil {
@@ -1273,7 +831,7 @@ func TestRunInstallMacOSVerificationMatchesPreLinuxBehavior(t *testing.T) {
 
 func TestRunInstallMacOSRollbackStillWorks(t *testing.T) {
 	home := t.TempDir()
-	settingsPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	settingsPath := filepath.Join(home, ".claude", "settings.json")
 	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
@@ -1305,7 +863,7 @@ func TestRunInstallMacOSRollbackStillWorks(t *testing.T) {
 	detection := macOSDetectionResult()
 	// Exclude context7 — it has no rollback and taints the settings file.
 	_, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
+		[]string{"--agent", "claude-code", "--component", "engram"},
 		detection,
 	)
 	if err == nil {
@@ -1349,7 +907,7 @@ func TestRunInstallEngramSkipsInstallWhenAlreadyOnPath(t *testing.T) {
 
 	detection := macOSDetectionResult()
 	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
+		[]string{"--agent", "claude-code", "--component", "engram"},
 		detection,
 	)
 	if err != nil {
@@ -1365,171 +923,6 @@ func TestRunInstallEngramSkipsInstallWhenAlreadyOnPath(t *testing.T) {
 		if strings.Contains(cmd, "brew install engram") || (strings.Contains(cmd, "go install") && strings.Contains(cmd, "engram")) {
 			t.Fatalf("expected engram install to be skipped, but got command: %s", cmd)
 		}
-	}
-}
-
-func TestRunInstallEngramAttemptsOpenCodeSetupWhenBinaryPresent(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = func(name string) (string, error) {
-		return "/usr/local/bin/" + name, nil
-	}
-	recorder := &commandRecorder{}
-	runCommand = recorder.record
-
-	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
-		macOSDetectionResult(),
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false")
-	}
-
-	commands := recorder.get()
-	foundSetup := false
-	for _, cmd := range commands {
-		if strings.Contains(cmd, "engram setup opencode") {
-			foundSetup = true
-			break
-		}
-	}
-	if !foundSetup {
-		t.Fatalf("expected engram setup command, got commands: %v", commands)
-	}
-}
-
-func TestRunInstallEngramFallsBackToInjectWhenSetupFails(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	restoreVerifyVersionCommand := verifyEngramVersionCommand
-	restoreProbeCommand := probeEngramProtocolFlagCommand
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-		verifyEngramVersionCommand = restoreVerifyVersionCommand
-		probeEngramProtocolFlagCommand = restoreProbeCommand
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	const engramPath = "/usr/local/bin/engram"
-	cmdLookPath = func(name string) (string, error) {
-		return "/usr/local/bin/" + name, nil
-	}
-	verifyEngramVersionCommand = func(command string) (string, error) {
-		if command != engramPath {
-			t.Fatalf("verify command = %q, want %q", command, engramPath)
-		}
-		return "engram 1.20.0", nil
-	}
-	probeEngramProtocolFlagCommand = func(_ context.Context, command string) (string, error) {
-		if command != engramPath {
-			t.Fatalf("protocol probe command = %q, want %q", command, engramPath)
-		}
-		return "Usage: engram setup <slug>", nil
-	}
-	setupFailureTriggered := false
-	runCommand = func(name string, args ...string) error {
-		if name == engramPath && len(args) == 2 && args[0] == "setup" && args[1] == "opencode" {
-			setupFailureTriggered = true
-			return errors.New("setup failed")
-		}
-		return nil
-	}
-
-	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
-		macOSDetectionResult(),
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-	if !setupFailureTriggered {
-		t.Fatal("RunInstall() did not execute the controlled setup failure path")
-	}
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false")
-	}
-
-	configPath := filepath.Join(home, ".config", "opencode", "opencode.json")
-	if _, err := os.Stat(configPath); err != nil {
-		t.Fatalf("expected fallback inject to create %q: %v", configPath, err)
-	}
-}
-
-func TestRunInstallEngramSetupStrictFailsWhenSetupFails(t *testing.T) {
-	t.Setenv("GENTLE_AI_ENGRAM_SETUP_STRICT", "1")
-
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	restoreVerifyVersionCommand := verifyEngramVersionCommand
-	restoreProbeCommand := probeEngramProtocolFlagCommand
-	origUserHomeDirFn := backup.UserHomeDirFn
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-		verifyEngramVersionCommand = restoreVerifyVersionCommand
-		probeEngramProtocolFlagCommand = restoreProbeCommand
-		backup.UserHomeDirFn = origUserHomeDirFn
-	})
-	// Override restore path validation to accept test temp dirs.
-	backup.UserHomeDirFn = func() (string, error) { return home, nil }
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	const engramPath = "/usr/local/bin/engram"
-	cmdLookPath = func(name string) (string, error) {
-		return "/usr/local/bin/" + name, nil
-	}
-	verifyEngramVersionCommand = func(command string) (string, error) {
-		if command != engramPath {
-			t.Fatalf("verify command = %q, want %q", command, engramPath)
-		}
-		return "engram 1.20.0", nil
-	}
-	probeEngramProtocolFlagCommand = func(_ context.Context, command string) (string, error) {
-		if command != engramPath {
-			t.Fatalf("protocol probe command = %q, want %q", command, engramPath)
-		}
-		return "Usage: engram setup <slug>", nil
-	}
-	setupFailureTriggered := false
-	runCommand = func(name string, args ...string) error {
-		if name == engramPath && len(args) == 2 && args[0] == "setup" && args[1] == "opencode" {
-			setupFailureTriggered = true
-			return errors.New("setup failed")
-		}
-		return nil
-	}
-
-	_, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
-		macOSDetectionResult(),
-	)
-	if !setupFailureTriggered {
-		t.Fatal("RunInstall() did not execute the controlled strict setup failure path")
-	}
-	if err == nil {
-		t.Fatalf("RunInstall() expected error in strict setup mode")
-	}
-	if !strings.Contains(err.Error(), "engram setup for \"opencode\"") {
-		t.Fatalf("RunInstall() error = %v, want setup error", err)
 	}
 }
 
@@ -1575,233 +968,6 @@ func TestRunInstallEngramDefaultModeAttemptsClaudeSetup(t *testing.T) {
 	}
 }
 
-func TestRunInstallAntigravityInitializesCLISettingsAfterEngramSetup(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = func(name string) (string, error) {
-		return "/usr/local/bin/" + name, nil
-	}
-	runCommand = func(name string, args ...string) error {
-		if name == "engram" && len(args) == 2 && args[0] == "setup" && args[1] == "gemini-cli" {
-			settingsPath := filepath.Join(home, ".gemini", "settings.json")
-			if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-				return err
-			}
-			return os.WriteFile(settingsPath, []byte("{\"theme\":\"dark\"}\n"), 0o644)
-		}
-		return nil
-	}
-
-	// This test targets antigravity settings initialization after engram
-	// setup, not agent install behavior, so simulate Antigravity as already
-	// installed (its Detect looks for ~/.gemini/antigravity) — otherwise
-	// gentle-ai correctly refuses to proceed for an undetected agent.
-	if err := os.MkdirAll(filepath.Join(home, ".gemini", "antigravity"), 0o755); err != nil {
-		t.Fatalf("MkdirAll(.gemini/antigravity): %v", err)
-	}
-
-	result, err := RunInstall(
-		[]string{"--agent", "antigravity", "--component", "engram", "--component", "context7", "--component", "permissions"},
-		macOSDetectionResult(),
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false")
-	}
-
-	settingsPath := filepath.Join(home, ".gemini", "antigravity-cli", "settings.json")
-	got, err := os.ReadFile(settingsPath)
-	if err != nil {
-		t.Fatalf("ReadFile(%q) error = %v", settingsPath, err)
-	}
-	if string(got) != "{}\n" {
-		t.Fatalf("antigravity settings = %q, want initialized empty settings", got)
-	}
-}
-
-func TestRunInstallDeduplicatesSharedEngramSetupSlugs(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = func(name string) (string, error) {
-		return "/usr/local/bin/" + name, nil
-	}
-
-	recorder := &commandRecorder{}
-	runCommand = func(name string, args ...string) error {
-		if err := recorder.record(name, args...); err != nil {
-			return err
-		}
-		if name == "engram" && len(args) == 2 && args[0] == "setup" && args[1] == "gemini-cli" {
-			settingsPath := filepath.Join(home, ".gemini", "settings.json")
-			if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-				return err
-			}
-			return os.WriteFile(settingsPath, []byte("{\"theme\":\"dark\"}\n"), 0o644)
-		}
-		return nil
-	}
-
-	// This test targets shared-slug engram setup dedup, not agent install
-	// behavior, so simulate Antigravity as already installed (its Detect
-	// looks for ~/.gemini/antigravity) — otherwise gentle-ai correctly
-	// refuses to proceed for an undetected agent.
-	if err := os.MkdirAll(filepath.Join(home, ".gemini", "antigravity"), 0o755); err != nil {
-		t.Fatalf("MkdirAll(.gemini/antigravity): %v", err)
-	}
-
-	result, err := RunInstall(
-		[]string{"--agent", "gemini-cli", "--agent", "antigravity", "--component", "engram", "--component", "context7", "--component", "permissions"},
-		macOSDetectionResult(),
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false")
-	}
-
-	var setupCount int
-	for _, cmd := range recorder.get() {
-		if strings.Contains(cmd, "engram setup gemini-cli") {
-			setupCount++
-		}
-	}
-	if setupCount != 1 {
-		t.Fatalf("engram setup gemini-cli count = %d, want 1", setupCount)
-	}
-}
-
-func TestRunInstallGGASkipsInstallWhenAlreadyOnPath(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = func(name string) (string, error) {
-		return "/usr/local/bin/" + name, nil
-	}
-	recorder := &commandRecorder{}
-	runCommand = recorder.record
-
-	detection := macOSDetectionResult()
-	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "gga"},
-		detection,
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false")
-	}
-
-	// No brew/git clone commands for GGA should have been recorded.
-	for _, cmd := range recorder.get() {
-		if strings.Contains(cmd, "gga") || strings.Contains(cmd, "gentleman-guardian-angel") {
-			t.Fatalf("expected gga install to be skipped, but got command: %s", cmd)
-		}
-	}
-
-	prModePath := filepath.Join(home, ".local", "share", "gga", "lib", "pr_mode.sh")
-	content, err := os.ReadFile(prModePath)
-	if err != nil {
-		t.Fatalf("expected gga runtime asset at %q: %v", prModePath, err)
-	}
-	if !strings.Contains(string(content), "detect_base_branch") {
-		t.Fatalf("expected pr_mode.sh to contain detect_base_branch")
-	}
-}
-
-func TestRunInstallGGALinuxIncludesTempCleanupBeforeClone(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = func(name string) (string, error) {
-		if name == "gga" {
-			return "", exec.ErrNotFound
-		}
-		return "/usr/local/bin/" + name, nil
-	}
-	recorder := &commandRecorder{}
-	runCommand = recorder.record
-
-	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "gga"},
-		linuxDetectionResult(system.LinuxDistroUbuntu, "apt"),
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false")
-	}
-
-	commands := recorder.get()
-	cleanupIdx := -1
-	cloneIdx := -1
-	for i, cmd := range commands {
-		if strings.Contains(cmd, "rm -rf /tmp/gentleman-guardian-angel") {
-			cleanupIdx = i
-		}
-		// Match the clone intent (URL + dest) instead of the full literal command,
-		// so the test stays valid when extra flags like --depth/--branch are added.
-		if strings.Contains(cmd, "git") && strings.Contains(cmd, "https://github.com/Gentleman-Programming/gentleman-guardian-angel.git") && strings.Contains(cmd, "/tmp/gentleman-guardian-angel") {
-			cloneIdx = i
-		}
-	}
-
-	for _, cmd := range commands {
-		if strings.Contains(cmd, "gga install") || strings.Contains(cmd, "gga init") {
-			t.Fatalf("expected global gga provisioning only, got repo-level command: %s", cmd)
-		}
-	}
-
-	if cleanupIdx == -1 {
-		t.Fatalf("expected cleanup command before clone, got commands: %v", commands)
-	}
-	if cloneIdx == -1 {
-		t.Fatalf("expected clone command, got commands: %v", commands)
-	}
-	if cleanupIdx >= cloneIdx {
-		t.Fatalf("cleanup should run before clone (cleanup=%d clone=%d)", cleanupIdx, cloneIdx)
-	}
-}
-
 // TestRunInstallEngramLinuxUsesDirectDownloadNoGoRequired verifies that on Linux,
 // engram is now installed via pre-built binary download — Go is NOT required.
 func TestRunInstallEngramLinuxUsesDirectDownloadNoGoRequired(t *testing.T) {
@@ -1832,7 +998,7 @@ func TestRunInstallEngramLinuxUsesDirectDownloadNoGoRequired(t *testing.T) {
 
 	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
 	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
+		[]string{"--agent", "claude-code", "--component", "engram"},
 		detection,
 	)
 	if err != nil {
@@ -1880,7 +1046,7 @@ func TestRunInstallEngramLinuxNeverInstallsGo(t *testing.T) {
 
 	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
 	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
+		[]string{"--agent", "claude-code", "--component", "engram"},
 		detection,
 	)
 	if err != nil {
@@ -1926,7 +1092,7 @@ func TestRunInstallEngramBrewSkipsGoCheck(t *testing.T) {
 
 	detection := macOSDetectionResult()
 	result, err := RunInstall(
-		[]string{"--agent", "opencode", "--component", "engram"},
+		[]string{"--agent", "claude-code", "--component", "engram"},
 		detection,
 	)
 	if err != nil {
@@ -1971,7 +1137,7 @@ func TestRunInstallEngramBrewSkipsGoCheck(t *testing.T) {
 func TestRunInstallDryRunMatchesActualInstall(t *testing.T) {
 	// ── Phase 1: dry-run — resolve the plan ───────────────────────────────────
 	// We do NOT need temp dir or mocks for dry-run; it never touches the FS.
-	installArgs := []string{"--agent", "opencode", "--component", "permissions"}
+	installArgs := []string{"--agent", "claude-code", "--component", "permissions"}
 	dryRunArgs := append([]string{"--dry-run"}, installArgs...)
 	dryResult, err := RunInstall(dryRunArgs, system.DetectionResult{})
 	if err != nil {
@@ -2031,55 +1197,6 @@ func TestRunInstallDryRunMatchesActualInstall(t *testing.T) {
 		t.Errorf("dry-run planned %d file(s) that were NOT created by the real install:", len(missing))
 		for _, p := range missing {
 			t.Errorf("  missing: %s", p)
-		}
-	}
-}
-
-func TestRunInstallDryRunMatchesActualInstallOpenCodeReview(t *testing.T) {
-	installArgs := []string{"--agent", "opencode", "--component", "persona"}
-	dryRunArgs := append([]string{"--dry-run"}, installArgs...)
-	dryResult, err := RunInstall(dryRunArgs, system.DetectionResult{})
-	if err != nil {
-		t.Fatalf("dry-run RunInstall() error = %v", err)
-	}
-	if !dryResult.DryRun {
-		t.Fatalf("expected DryRun=true in result, got false")
-	}
-
-	home := t.TempDir()
-	adapters := resolveAdapters(dryResult.Resolved.Agents)
-	var expectedPaths []string
-	for _, component := range dryResult.Resolved.OrderedComponents {
-		expectedPaths = append(expectedPaths, componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, dryResult.Selection, adapters, component)...)
-	}
-	if len(expectedPaths) == 0 {
-		t.Fatal("dry-run omitted the requested persona files")
-	}
-
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	runCommand = func(string, ...string) error { return nil }
-	cmdLookPath = missingBinaryLookPath
-
-	realResult, err := RunInstall(installArgs, system.DetectionResult{})
-	if err != nil {
-		t.Fatalf("real RunInstall() error = %v", err)
-	}
-	if !realResult.Verify.Ready {
-		t.Fatalf("post-apply verification not ready: %#v", realResult.Verify)
-	}
-
-	for _, path := range expectedPaths {
-		if _, statErr := os.Stat(path); statErr != nil {
-			t.Fatalf("dry-run path %q missing after install: %v", path, statErr)
 		}
 	}
 }
@@ -2339,26 +1456,9 @@ func TestRunInstallCustomPresetExplicitSkillsFlagPopulatesSelection(t *testing.T
 		t.Fatalf("sdd-init skill should NOT be installed (skills has no hard dependency on sdd): err=%v", err)
 	}
 
-	// Total = 2 explicitly requested skills only.
-	skillsDir := filepath.Join(home, ".claude", "skills")
-	entries, err := os.ReadDir(skillsDir)
-	if err != nil {
-		t.Fatalf("ReadDir(%q) error = %v", skillsDir, err)
-	}
-	// Count SKILL.md files across all skill subdirectories.
-	var skillCount int
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		skillMD := filepath.Join(skillsDir, entry.Name(), "SKILL.md")
-		if _, statErr := os.Stat(skillMD); statErr == nil {
-			skillCount++
-		}
-	}
-	if skillCount != 2 {
-		t.Fatalf("expected 2 skill files (go-testing + branch-pr only, no SDD), got %d", skillCount)
-	}
+	// The 2 explicitly requested skills plus the guidance skills the minimal
+	// block points at, and nothing else.
+	assertInstalledSkills(t, home, "go-testing", "branch-pr")
 }
 
 func TestRunInstallCustomPresetSkillsNoFlagInstallsNothing(t *testing.T) {
@@ -2398,23 +1498,8 @@ func TestRunInstallCustomPresetSkillsNoFlagInstallsNothing(t *testing.T) {
 	// selecting only --component skills without --skills (which leaves
 	// selectedSkillIDs() empty for the custom preset) truly installs nothing —
 	// sdd is not auto-resolved and its skills are not written.
-	skillsDir := filepath.Join(home, ".claude", "skills")
-	// Count SKILL.md files (one per skill, excluding _shared and other non-skill dirs).
-	var skillCount int
-	if entries, readErr := os.ReadDir(skillsDir); readErr == nil {
-		for _, entry := range entries {
-			if !entry.IsDir() {
-				continue
-			}
-			skillMD := filepath.Join(skillsDir, entry.Name(), "SKILL.md")
-			if _, statErr := os.Stat(skillMD); statErr == nil {
-				skillCount++
-			}
-		}
-	}
-	if skillCount != 0 {
-		t.Fatalf("expected 0 skill files (skills has no hard dependency on sdd), got %d", skillCount)
-	}
+	// Only the guidance skills are installed.
+	assertInstalledSkills(t, home)
 }
 
 // Ordinary standalone skills must not duplicate files when the selection is repeated.
@@ -2432,18 +1517,25 @@ func TestRunInstallRepeatedOrdinarySkillsNoDuplicateSkillFiles(t *testing.T) {
 			t.Fatalf("install %d: %v, verify = %#v", i, err, result.Verify)
 		}
 	}
-	entries, err := os.ReadDir(filepath.Join(home, ".claude", "skills"))
-	if err != nil {
-		t.Fatal(err)
+	assertInstalledSkills(t, home, "go-testing", "branch-pr")
+}
+
+// assertInstalledSkills requires the installed skills to be exactly the named
+// ones plus the guidance skills every install carries (odd-workflow and
+// rdd-review).
+func assertInstalledSkills(t *testing.T, home string, selected ...string) {
+	t.Helper()
+
+	want := slices.Clone(selected)
+	for _, id := range skills.GuidanceSkills() {
+		want = append(want, string(id))
 	}
-	var count int
-	for _, entry := range entries {
-		if _, err := os.Stat(filepath.Join(home, ".claude", "skills", entry.Name(), "SKILL.md")); err == nil {
-			count++
-		}
+	for i, name := range want {
+		want[i] = name + "/SKILL.md"
 	}
-	if count != 2 {
-		t.Fatalf("expected exactly two standalone skills after repeat install, got %d", count)
+	slices.Sort(want)
+	if got := installedSkillFiles(t, home); !slices.Equal(got, want) {
+		t.Fatalf("installed SKILL.md files = %v, want %v", got, want)
 	}
 }
 
@@ -2497,250 +1589,12 @@ func TestRunInstallCustomPresetExplicitComponentsResolveCorrectly(t *testing.T) 
 			len(result.Resolved.OrderedComponents), result.Resolved.OrderedComponents)
 	}
 
-	// Verify persona, skills, context7, gga are NOT in the plan.
+	// Verify persona, skills, context7 are NOT in the plan.
 	for _, c := range result.Resolved.OrderedComponents {
 		switch c {
-		case model.ComponentPersona, model.ComponentContext7, model.ComponentGGA:
+		case model.ComponentPersona, model.ComponentContext7:
 			t.Fatalf("unexpected component %q in custom preset plan", c)
 		}
-	}
-}
-
-// TestOpenCodePersonaBeforeODDRoutingPreservesAllSections protects issue #121:
-// persona replacement must not erase the independently installed Engram section.
-// Ordinary ODD routing belongs in opencode.json, not AGENTS.md.
-func TestOpenCodePersonaBeforeODDRoutingPreservesAllSections(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	runCommand = func(string, ...string) error { return nil }
-	cmdLookPath = missingBinaryLookPath
-
-	_, err := RunInstall(
-		[]string{
-			"--agent", "opencode",
-			"--component", "persona",
-			"--component", "engram",
-			"--persona", "gentleman",
-		},
-		system.DetectionResult{},
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	agentsMD := filepath.Join(home, ".config", "opencode", "AGENTS.md")
-	content, err := os.ReadFile(agentsMD)
-	if err != nil {
-		t.Fatalf("ReadFile(AGENTS.md) error = %v", err)
-	}
-	text := string(content)
-
-	// Persona content must be present
-	if !strings.Contains(text, "Senior Architect") {
-		t.Error("AGENTS.md missing Gentleman persona content (persona not written)")
-	}
-
-	// OpenCode routing goes into opencode.json, not AGENTS.md. Persona and
-	// Engram must coexist even when persona replaces the AGENTS.md file.
-
-	// Engram protocol section must be present
-	if !strings.Contains(text, "<!-- gentle-ai:engram-protocol -->") {
-		t.Error("AGENTS.md missing engram-protocol open marker (issue #121 regression: persona may have overwritten engram section)")
-	}
-	if !strings.Contains(text, "<!-- /gentle-ai:engram-protocol -->") {
-		t.Error("AGENTS.md missing engram-protocol close marker")
-	}
-
-	// Engram section must not be duplicated
-	marker := "<!-- gentle-ai:engram-protocol -->"
-	if count := strings.Count(text, marker); count != 1 {
-		t.Errorf("AGENTS.md contains %d occurrences of %q, want exactly 1 (no duplicates)", count, marker)
-	}
-
-	// ODD routing lives in the managed OpenCode agent prompt, not AGENTS.md.
-	if strings.Contains(text, "<!-- gentle-ai:agent-routing -->") {
-		t.Error("AGENTS.md should not contain OpenCode routing guidance")
-	}
-
-	// Routing is installed independently of a retired SDD selection.
-	opencodeJSON := filepath.Join(home, ".config", "opencode", "opencode.json")
-	jsonContent, err := os.ReadFile(opencodeJSON)
-	if err != nil {
-		t.Fatalf("ReadFile(opencode.json) error = %v", err)
-	}
-	jsonText := string(jsonContent)
-	if !strings.Contains(jsonText, `"gentle-orchestrator"`) || !strings.Contains(jsonText, "gentle-ai:agent-routing") {
-		t.Error("opencode.json missing managed ordinary ODD routing prompt")
-	}
-	if strings.Contains(jsonText, `"sdd-orchestrator"`) {
-		t.Error("opencode.json should not contain retired sdd-orchestrator alias")
-	}
-}
-func TestRunInstallKimiBootstrapsHub(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-	osUserHomeDir = func() (string, error) { return home, nil }
-	runCommand = func(string, ...string) error { return nil }
-	cmdLookPath = missingBinaryLookPath
-	restoreInstallcmdLookPath := installcmd.OverrideLookPath(func(name string) (string, error) {
-		if name == "uv" {
-			return "/usr/bin/uv", nil
-		}
-		return "", exec.ErrNotFound
-	})
-	t.Cleanup(restoreInstallcmdLookPath)
-
-	// This test targets kimiSystemPromptHubStep bootstrap content, not agent
-	// install behavior, so simulate Kimi as already installed — otherwise
-	// gentle-ai correctly refuses to proceed for an undetected runtime.
-	restoreKimiLookPath := kimi.LookPathOverride
-	kimi.LookPathOverride = func(string) (string, error) { return "/usr/local/bin/kimi", nil }
-	t.Cleanup(func() { kimi.LookPathOverride = restoreKimiLookPath })
-
-	// Install Kimi with minimalist component (e.g., permissions only, NO persona).
-	_, err := RunInstall(
-		[]string{"--agent", "kimi", "--component", "permissions"},
-		system.DetectionResult{},
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	// Verify that KIMI.md was created in the agent's config dir.
-	hubPath := filepath.Join(home, ".kimi", "KIMI.md")
-	if _, err := os.Stat(hubPath); err != nil {
-		t.Fatalf("expected Kimi prompt hub file %q to be bootstrapped: %v", hubPath, err)
-	}
-
-	// Verify content includes sub-modules (basic check).
-	content, err := os.ReadFile(hubPath)
-	if err != nil {
-		t.Fatalf("failed to read bootstrapped hub: %v", err)
-	}
-	if !strings.Contains(string(content), "{% include \"persona.md\" ignore missing %}") {
-		t.Errorf("bootstrapped hub missing modular include: %s", string(content))
-	}
-}
-
-// TestRunInstallKimiCurrentLayoutBootstrapsHubInKimiCode verifies that when
-// the current kimi-code v0.11+ root (~/.kimi-code directory) exists, install
-// bootstraps the prompt hub there instead of the legacy ~/.kimi root
-// (issue #782).
-func TestRunInstallKimiCurrentLayoutBootstrapsHubInKimiCode(t *testing.T) {
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, ".kimi-code"), 0o755); err != nil {
-		t.Fatalf("MkdirAll(.kimi-code): %v", err)
-	}
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-	osUserHomeDir = func() (string, error) { return home, nil }
-	runCommand = func(string, ...string) error { return nil }
-	cmdLookPath = missingBinaryLookPath
-	restoreInstallcmdLookPath := installcmd.OverrideLookPath(func(name string) (string, error) {
-		if name == "uv" {
-			return "/usr/bin/uv", nil
-		}
-		return "", exec.ErrNotFound
-	})
-	t.Cleanup(restoreInstallcmdLookPath)
-
-	// Simulate Kimi as already installed (same rationale as the legacy test).
-	restoreKimiLookPath := kimi.LookPathOverride
-	kimi.LookPathOverride = func(string) (string, error) { return "/usr/local/bin/kimi", nil }
-	t.Cleanup(func() { kimi.LookPathOverride = restoreKimiLookPath })
-
-	_, err := RunInstall(
-		[]string{"--agent", "kimi", "--component", "permissions"},
-		system.DetectionResult{},
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	hubPath := filepath.Join(home, ".kimi-code", "AGENTS.md")
-	if _, err := os.Stat(hubPath); err != nil {
-		t.Fatalf("expected Kimi prompt hub %q in the current layout: %v", hubPath, err)
-	}
-	legacyHub := filepath.Join(home, ".kimi", "KIMI.md")
-	if _, err := os.Stat(legacyHub); err == nil {
-		t.Errorf("legacy hub %q must not be created when the current layout exists", legacyHub)
-	}
-}
-
-func TestRunInstallKimiAlreadyInstalledDoesNotRequireUV(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = missingBinaryLookPath
-	recorder := &commandRecorder{}
-	runCommand = recorder.record
-
-	originalKimiLookPath := kimi.LookPathOverride
-	kimi.LookPathOverride = func(name string) (string, error) {
-		if name == "kimi" {
-			return "/usr/local/bin/kimi", nil
-		}
-		return "", exec.ErrNotFound
-	}
-	t.Cleanup(func() { kimi.LookPathOverride = originalKimiLookPath })
-
-	restoreInstallcmdLookPath := installcmd.OverrideLookPath(func(name string) (string, error) {
-		if name == "uv" {
-			return "", exec.ErrNotFound
-		}
-		return "/usr/bin/" + name, nil
-	})
-	t.Cleanup(restoreInstallcmdLookPath)
-
-	result, err := RunInstall(
-		[]string{"--agent", "kimi", "--component", "permissions"},
-		macOSDetectionResult(),
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false, report = %#v", result.Verify)
-	}
-
-	hubPath := filepath.Join(home, ".kimi", "KIMI.md")
-	if _, err := os.Stat(hubPath); err != nil {
-		t.Fatalf("expected Kimi prompt hub file %q to be bootstrapped: %v", hubPath, err)
-	}
-
-	if got := recorder.get(); len(got) != 0 {
-		t.Fatalf("expected no install commands when Kimi is already installed, got: %v", got)
 	}
 }
 

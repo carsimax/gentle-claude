@@ -6,9 +6,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/statecoord"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/statecoord"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 )
 
 // UpdateCheckTTL is the minimum time between automatic remote update checks.

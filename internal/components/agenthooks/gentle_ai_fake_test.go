@@ -16,7 +16,7 @@ import (
 
 func TestMain(m *testing.M) {
 	name := strings.ToLower(filepath.Base(os.Args[0]))
-	if logPath := os.Getenv("GENTLE_AI_FAKE_LOG"); logPath != "" && (name == "gentle-ai" || name == "gentle-ai.exe") {
+	if logPath := os.Getenv("GENTLE_AI_FAKE_LOG"); logPath != "" && (name == "gentle-claude" || name == "gentle-claude.exe" || name == "gentle-ai" || name == "gentle-ai.exe") {
 		os.Exit(runGentleAIFake(logPath))
 	}
 	os.Exit(m.Run())

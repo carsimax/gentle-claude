@@ -3,8 +3,8 @@ package screens
 import (
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/tui/styles"
 )
 
 func ReviewModeOptions(status reviewtransaction.RDDModeStatus, err error) []string {

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/doctor"
+	"github.com/carsimax/gentle-claude/v5/internal/doctor"
 )
 
 // TestCheckOneTool_GentleAINamesTheInvokedExecutable closes fisidj finding 5
@@ -23,13 +23,13 @@ func TestCheckOneTool_GentleAINamesTheInvokedExecutable(t *testing.T) {
 	origExec := osExecutableDoctor
 	defer func() { lookPathFn = origLook; osExecutableDoctor = origExec }()
 
-	pathCopy := filepath.Join(t.TempDir(), "gentle-ai")
-	invokedCopy := filepath.Join(t.TempDir(), "gentle-ai")
+	pathCopy := filepath.Join(t.TempDir(), ExecutableName)
+	invokedCopy := filepath.Join(t.TempDir(), ExecutableName)
 
 	lookPathFn = func(string) (string, error) { return pathCopy, nil }
 	osExecutableDoctor = func() (string, error) { return invokedCopy, nil }
 
-	got := checkOneTool("gentle-ai", nil)
+	got := checkOneTool(ExecutableName, nil)
 
 	if got.Status != CheckStatusPass {
 		t.Fatalf("expected pass, got %s: %s", got.Status, got.Detail)
@@ -53,13 +53,13 @@ func TestCheckOneTool_GentleAIFlagsWhenInvokedDiffersFromPath(t *testing.T) {
 	defer func() { lookPathFn = origLook; osExecutableDoctor = origExec }()
 
 	dir := t.TempDir()
-	pathCopy := filepath.Join(dir, "system-install", "gentle-ai")
-	invokedCopy := filepath.Join(dir, "rc-build", "gentle-ai")
+	pathCopy := filepath.Join(dir, "system-install", ExecutableName)
+	invokedCopy := filepath.Join(dir, "rc-build", ExecutableName)
 
 	lookPathFn = func(string) (string, error) { return pathCopy, nil }
 	osExecutableDoctor = func() (string, error) { return invokedCopy, nil }
 
-	got := checkOneTool("gentle-ai", nil)
+	got := checkOneTool(ExecutableName, nil)
 
 	if !strings.Contains(got.Detail, "differs") {
 		t.Fatalf("Detail does not flag that the invoked build differs from the PATH copy: %q", got.Detail)
@@ -75,11 +75,11 @@ func TestCheckOneTool_GentleAISameExecutableAsPathIsNotFlagged(t *testing.T) {
 	origExec := osExecutableDoctor
 	defer func() { lookPathFn = origLook; osExecutableDoctor = origExec }()
 
-	same := filepath.Join(t.TempDir(), "gentle-ai")
+	same := filepath.Join(t.TempDir(), ExecutableName)
 	lookPathFn = func(string) (string, error) { return same, nil }
 	osExecutableDoctor = func() (string, error) { return same, nil }
 
-	got := checkOneTool("gentle-ai", nil)
+	got := checkOneTool(ExecutableName, nil)
 
 	if strings.Contains(got.Detail, "differs") {
 		t.Fatalf("Detail spuriously flags a mismatch when invoked == PATH-resolved: %q", got.Detail)
@@ -136,17 +136,17 @@ func TestCheckOneTool_GentleAIDuplicatesStillNameInvokedExecutable(t *testing.T)
 	dir1 := t.TempDir()
 	dir2 := t.TempDir()
 	for _, dir := range []string{dir1, dir2} {
-		p := filepath.Join(dir, "gentle-ai")
+		p := filepath.Join(dir, ExecutableName)
 		if err := os.WriteFile(p, []byte("fake"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	invokedCopy := filepath.Join(t.TempDir(), "gentle-ai")
-	lookPathFn = func(string) (string, error) { return filepath.Join(dir1, "gentle-ai"), nil }
+	invokedCopy := filepath.Join(t.TempDir(), ExecutableName)
+	lookPathFn = func(string) (string, error) { return filepath.Join(dir1, ExecutableName), nil }
 	osExecutableDoctor = func() (string, error) { return invokedCopy, nil }
 
-	got := checkOneTool("gentle-ai", []string{dir1, dir2})
+	got := checkOneTool(ExecutableName, []string{dir1, dir2})
 
 	if got.Status != CheckStatusWarn {
 		t.Fatalf("expected warn for duplicate copies, got %s: %s", got.Status, got.Detail)
@@ -175,11 +175,11 @@ func TestCheckOneTool_GentleAINotFoundNamesInvokedExecutableWithoutComparison(t 
 	origExec := osExecutableDoctor
 	defer func() { lookPathFn = origLook; osExecutableDoctor = origExec }()
 
-	invokedCopy := filepath.Join(t.TempDir(), "gentle-ai")
+	invokedCopy := filepath.Join(t.TempDir(), ExecutableName)
 	lookPathFn = func(string) (string, error) { return "", errors.New("not found") }
 	osExecutableDoctor = func() (string, error) { return invokedCopy, nil }
 
-	got := checkOneTool("gentle-ai", nil)
+	got := checkOneTool(ExecutableName, nil)
 
 	if got.Status != CheckStatusFail {
 		t.Fatalf("expected fail, got %s: %s", got.Status, got.Detail)
@@ -215,16 +215,16 @@ func TestCheckOneTool_GentleAIExecutableUnresolvable(t *testing.T) {
 	dir1 := t.TempDir()
 	dir2 := t.TempDir()
 	for _, dir := range []string{dir1, dir2} {
-		p := filepath.Join(dir, "gentle-ai")
+		p := filepath.Join(dir, ExecutableName)
 		if err := os.WriteFile(p, []byte("fake"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	lookPathFn = func(string) (string, error) { return filepath.Join(dir1, "gentle-ai"), nil }
+	lookPathFn = func(string) (string, error) { return filepath.Join(dir1, ExecutableName), nil }
 	osExecutableDoctor = func() (string, error) { return "", errors.New("cannot resolve") }
 
-	got := checkOneTool("gentle-ai", []string{dir1, dir2})
+	got := checkOneTool(ExecutableName, []string{dir1, dir2})
 
 	if strings.Contains(got.Detail, "invoked executable") {
 		t.Fatalf("Detail fabricated an invoked-executable clause despite resolution failure: %q", got.Detail)

@@ -11,10 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/testenv"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/testenv"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
 )
 
 func TestMain(m *testing.M) {
@@ -25,12 +24,17 @@ func TestMain(m *testing.M) {
 	// environment. Individual tests keep their own explicit t.Setenv("", "")
 	// resets, which still work fine on top of this baseline.
 	testenv.Isolate()
-	// Existing upgrade fixtures explicitly represent V1, never the ambient CLI.
-	opencode.VersionRunnerOverride = func(context.Context, opencode.Command) (opencode.CommandOutput, error) {
-		return opencode.CommandOutput{Stdout: []byte("1.18.30")}, nil
-	}
 	if err := os.Unsetenv("GENTLE_AI_CHANNEL"); err != nil {
 		panic(err)
+	}
+	// Never let a gentle-claude or legacy gentle-ai binary installed on the
+	// machine running the tests change which executable name tests resolve.
+	realLookPath := lookPathFn
+	lookPathFn = func(name string) (string, error) {
+		if name == "gentle-claude" || name == update.LegacyExecutableName {
+			return "/test-bin/" + name, nil
+		}
+		return realLookPath(name)
 	}
 
 	os.Exit(m.Run())
@@ -134,7 +138,7 @@ func TestRunStrategy_GoInstallUpgrade(t *testing.T) {
 func TestRunStrategy_GoInstallUpgradeCrossMajorDerivesSuffixFromVersion(t *testing.T) {
 	var tool update.ToolInfo
 	for _, candidate := range update.Tools {
-		if candidate.Name == "gentle-ai" {
+		if candidate.Name == "gentle-claude" {
 			tool = candidate
 			break
 		}
@@ -151,19 +155,19 @@ func TestRunStrategy_GoInstallUpgradeCrossMajorDerivesSuffixFromVersion(t *testi
 		{
 			name:       "v3 binary targeting v4.0.0 composes /v4",
 			latestVer:  "4.0.0",
-			wantTarget: "github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-ai@v4.0.0",
+			wantTarget: "github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-claude@v4.0.0",
 		},
 		{
 			name:       "v3 binary targeting v2.0.0 composes /v2",
 			latestVer:  "2.0.0",
-			wantTarget: "github.com/gentleman-programming/gentle-ai/v2/cmd/gentle-ai@v2.0.0",
+			wantTarget: "github.com/gentleman-programming/gentle-ai/v2/cmd/gentle-claude@v2.0.0",
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			gobin := t.TempDir()
-			destination := writeFakeBinary(t, gobin, "gentle-ai.exe")
+			destination := writeFakeBinary(t, gobin, "gentle-claude.exe")
 
 			origLookPath := lookPathFn
 			t.Cleanup(func() { lookPathFn = origLookPath })
@@ -218,7 +222,7 @@ func TestRunStrategy_BetaGentleAISelfUpgradeUsesGoInstallMain(t *testing.T) {
 
 	r := update.UpdateResult{
 		Tool: update.ToolInfo{
-			Name:          "gentle-ai",
+			Name:          "gentle-claude",
 			Owner:         "Gentleman-Programming",
 			Repo:          "gentle-ai",
 			InstallMethod: update.InstallBinary,
@@ -238,7 +242,7 @@ func TestRunStrategy_BetaGentleAISelfUpgradeUsesGoInstallMain(t *testing.T) {
 	if gotName != "go" {
 		t.Fatalf("exec name = %q, want %q", gotName, "go")
 	}
-	wantArgs := []string{"install", "github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-ai@972997650b51abcdef0123456789abcdef012345"}
+	wantArgs := []string{"install", "github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-claude@972997650b51abcdef0123456789abcdef012345"}
 	if len(gotArgs) != len(wantArgs) || gotArgs[0] != wantArgs[0] || gotArgs[1] != wantArgs[1] {
 		t.Fatalf("exec args = %v, want %v", gotArgs, wantArgs)
 	}
@@ -258,7 +262,7 @@ func TestBetaInstallRejectsUnverifiedTargetBeforeMutation(t *testing.T) {
 	t.Cleanup(func() { execCommand = origExec })
 	called := false
 	execCommand = func(name string, args ...string) *exec.Cmd { called = true; return mockCmd("true") }
-	tool := update.ToolInfo{Name: "gentle-ai", Owner: "Gentleman-Programming", Repo: "gentle-ai", InstallMethod: update.InstallBinary}
+	tool := update.ToolInfo{Name: "gentle-claude", Owner: "Gentleman-Programming", Repo: "gentle-ai", InstallMethod: update.InstallBinary}
 	cases := []struct{ name, sha, module, version string }{
 		{name: "no metadata", version: "main@972997650b51"},
 		{name: "wrong module", sha: "972997650b51abcdef0123456789abcdef012345", module: "github.com/other/gentle-ai/v4", version: "main@972997650b51"},
@@ -406,11 +410,11 @@ func TestEffectiveMethodGentleAIOnWindowsUsesFailClosedBinaryPolicy(t *testing.T
 	}{
 		{
 			name: "binary remains policy boundary",
-			tool: update.ToolInfo{Name: "gentle-ai", InstallMethod: update.InstallBinary},
+			tool: update.ToolInfo{Name: "gentle-claude", InstallMethod: update.InstallBinary},
 		},
 		{
 			name: "legacy script declaration is disabled",
-			tool: update.ToolInfo{Name: "gentle-ai", InstallMethod: update.InstallScript},
+			tool: update.ToolInfo{Name: "gentle-claude", InstallMethod: update.InstallScript},
 		},
 	}
 
@@ -432,7 +436,7 @@ func TestEffectiveMethodGentleAIOnWindowsUsesFailClosedBinaryPolicy(t *testing.T
 	// against the Go checksum database, since goInstallUpgrade does not touch
 	// cmd.Env — is the only automatic upgrade path Windows has.
 	t.Run("Go availability upgrades through a pinned go install", func(t *testing.T) {
-		tool := update.ToolInfo{Name: "gentle-ai", InstallMethod: update.InstallBinary, GoImportPath: "github.com/Gentleman-Programming/gentle-ai/v3/cmd/gentle-ai"}
+		tool := update.ToolInfo{Name: "gentle-claude", InstallMethod: update.InstallBinary, GoImportPath: "github.com/Gentleman-Programming/gentle-ai/v3/cmd/gentle-claude"}
 		profile := system.PlatformProfile{OS: "windows", PackageManager: "winget", GoAvailable: true}
 		method := effectiveMethod(tool, profile)
 		if method != update.InstallGoInstall {
@@ -458,8 +462,8 @@ func TestEffectiveMethod_NonGentleAIToolsOnWindowsUseBinary(t *testing.T) {
 			want: update.InstallBinary,
 		},
 		{
-			name: "gga uses script",
-			tool: update.ToolInfo{Name: "gga", InstallMethod: update.InstallScript},
+			name: "script tool uses script",
+			tool: update.ToolInfo{Name: "script-tool", InstallMethod: update.InstallScript},
 			want: update.InstallScript,
 		},
 		{
@@ -502,21 +506,21 @@ func TestEffectiveMethod(t *testing.T) {
 		},
 		{
 			name:          "brew-owned package overrides binary",
-			tool:          update.ToolInfo{Name: "gga", InstallMethod: update.InstallBinary},
+			tool:          update.ToolInfo{Name: "script-tool", InstallMethod: update.InstallBinary},
 			profile:       system.PlatformProfile{PackageManager: "brew"},
 			brewInstalled: true,
 			want:          update.InstallBrew,
 		},
 		{
 			name:          "brew-owned package overrides script",
-			tool:          update.ToolInfo{Name: "gga", InstallMethod: update.InstallScript},
+			tool:          update.ToolInfo{Name: "script-tool", InstallMethod: update.InstallScript},
 			profile:       system.PlatformProfile{PackageManager: "brew"},
 			brewInstalled: true,
 			want:          update.InstallBrew,
 		},
 		{
 			name:    "brew profile without package ownership respects declared method",
-			tool:    update.ToolInfo{Name: "gentle-ai", InstallMethod: update.InstallBinary},
+			tool:    update.ToolInfo{Name: "gentle-claude", InstallMethod: update.InstallBinary},
 			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
 			want:    update.InstallBinary,
 		},
@@ -534,13 +538,13 @@ func TestEffectiveMethod(t *testing.T) {
 		},
 		{
 			name:    "apt profile respects declared method (binary)",
-			tool:    update.ToolInfo{Name: "gga", InstallMethod: update.InstallBinary},
+			tool:    update.ToolInfo{Name: "script-tool", InstallMethod: update.InstallBinary},
 			profile: system.PlatformProfile{PackageManager: "apt"},
 			want:    update.InstallBinary,
 		},
 		{
 			name:    "apt profile respects declared method (script)",
-			tool:    update.ToolInfo{Name: "gga", InstallMethod: update.InstallScript},
+			tool:    update.ToolInfo{Name: "script-tool", InstallMethod: update.InstallScript},
 			profile: system.PlatformProfile{PackageManager: "apt"},
 			want:    update.InstallScript,
 		},
@@ -647,7 +651,7 @@ func TestBrewUpgrade_RunsUpdateBeforeUpgrade(t *testing.T) {
 		return mockCmd("echo", "ok")
 	}
 
-	err := brewUpgrade(context.Background(), update.UpdateResult{Tool: update.ToolInfo{Name: "gentle-ai"}}, update.HomebrewFormula)
+	err := brewUpgrade(context.Background(), update.UpdateResult{Tool: update.ToolInfo{Name: "gentle-claude"}}, update.HomebrewFormula)
 	if err != nil {
 		t.Fatalf("brewUpgrade: unexpected error: %v", err)
 	}
@@ -688,7 +692,7 @@ func TestBrewUpgrade_UpdateFailureIsNonFatal(t *testing.T) {
 		return mockCmd("echo", "Upgraded gentle-ai")
 	}
 
-	err := brewUpgrade(context.Background(), update.UpdateResult{Tool: update.ToolInfo{Name: "gentle-ai"}}, update.HomebrewFormula)
+	err := brewUpgrade(context.Background(), update.UpdateResult{Tool: update.ToolInfo{Name: "gentle-claude"}}, update.HomebrewFormula)
 	// brew update failed but brew upgrade succeeded → overall success.
 	if err != nil {
 		t.Errorf("expected success when brew update fails but brew upgrade succeeds, got: %v", err)
@@ -774,12 +778,12 @@ func TestBrewUpgrade_FormulaToolUsesFormulaTrust(t *testing.T) {
 		return mockCmd("echo", "ok")
 	}
 
-	if err := brewUpgrade(context.Background(), update.UpdateResult{Tool: update.ToolInfo{Name: "gentle-ai"}}, update.HomebrewFormula); err != nil {
+	if err := brewUpgrade(context.Background(), update.UpdateResult{Tool: update.ToolInfo{Name: "gentle-claude"}}, update.HomebrewFormula); err != nil {
 		t.Fatalf("brewUpgrade: unexpected error: %v", err)
 	}
 
-	if len(trustArgs) != 2 || trustArgs[0] != "--formula" || trustArgs[1] != "gentleman-programming/tap/gentle-ai" {
-		t.Fatalf("brew trust args = %v, want [--formula gentleman-programming/tap/gentle-ai]", trustArgs)
+	if len(trustArgs) != 2 || trustArgs[0] != "--formula" || trustArgs[1] != "gentleman-programming/tap/gentle-claude" {
+		t.Fatalf("brew trust args = %v, want [--formula gentleman-programming/tap/gentle-claude]", trustArgs)
 	}
 }
 
@@ -907,7 +911,7 @@ func TestRunStrategy_ScriptUpgradeSuccess(t *testing.T) {
 
 	r := update.UpdateResult{
 		Tool: update.ToolInfo{
-			Name:          "gga",
+			Name:          "script-tool",
 			Owner:         "Gentleman-Programming",
 			Repo:          "gentleman-guardian-angel",
 			InstallMethod: update.InstallScript,
@@ -948,7 +952,7 @@ func TestRunStrategy_ScriptUpgradeDownloadFailure(t *testing.T) {
 
 	r := update.UpdateResult{
 		Tool: update.ToolInfo{
-			Name:          "gga",
+			Name:          "script-tool",
 			Owner:         "Gentleman-Programming",
 			Repo:          "gentleman-guardian-angel",
 			InstallMethod: update.InstallScript,
@@ -977,7 +981,7 @@ func TestRunStrategy_ScriptUpgradeWindowsManualFallback(t *testing.T) {
 
 	r := update.UpdateResult{
 		Tool: update.ToolInfo{
-			Name:          "gga",
+			Name:          "script-tool",
 			Owner:         "Gentleman-Programming",
 			Repo:          "gentleman-guardian-angel",
 			InstallMethod: update.InstallScript,
@@ -998,191 +1002,9 @@ func TestRunStrategy_ScriptUpgradeWindowsManualFallback(t *testing.T) {
 
 // --- TestGGAScriptUpgradeUsesGitClone ---
 
-// TestGGAScriptUpgradeUsesGitClone verifies that ggaScriptUpgrade:
-// 1. First calls `git clone --depth=1 --branch v<version> <repo-url> <tmpDir>`
-// 2. Then calls `bash <path-to-install.sh>`
-// — not `bash -c <script-content>` like the generic scriptUpgrade.
-// The clone is pinned to the target release tag so that install.sh matches the
-// version being upgraded to, not whatever is on main at upgrade time.
-func TestGGAScriptUpgradeUsesGitClone(t *testing.T) {
-	origExecCommand := execCommand
-	origDetectOS := detectOS
-	t.Cleanup(func() {
-		execCommand = origExecCommand
-		detectOS = origDetectOS
-	})
-	detectOS = func() string { return "linux" }
-
-	type call struct {
-		name string
-		args []string
-	}
-	var calls []call
-
-	execCommand = func(name string, args ...string) *exec.Cmd {
-		calls = append(calls, call{name: name, args: args})
-		return mockCmd("echo", "ok")
-	}
-
-	r := update.UpdateResult{
-		Tool: update.ToolInfo{
-			Name:          "gga",
-			Owner:         "Gentleman-Programming",
-			Repo:          "gentleman-guardian-angel",
-			InstallMethod: update.InstallScript,
-		},
-		LatestVersion: "2.8.0",
-	}
-
-	err := ggaScriptUpgrade(context.Background(), r)
-	if err != nil {
-		t.Fatalf("ggaScriptUpgrade: unexpected error: %v", err)
-	}
-
-	// Must have at least 4 exec calls (git init, git fetch, git checkout, bash install.sh).
-	if len(calls) < 4 {
-		t.Fatalf("expected at least 4 exec calls (git init + fetch + checkout + bash install.sh), got %d: %v", len(calls), calls)
-	}
-
-	// First call: git init
-	if calls[0].name != "git" || len(calls[0].args) == 0 || calls[0].args[0] != "init" {
-		t.Errorf("first exec call = %v, want git init", calls[0])
-	}
-
-	// Second call: git -C <dir> fetch --depth=1 <repoURL> refs/tags/v2.8.0:refs/tags/v2.8.0
-	fetchArgs := calls[1].args
-	foundRepoURL := false
-	foundTagRef := false
-	for _, a := range fetchArgs {
-		if containsAny(a, "gentleman-guardian-angel") {
-			foundRepoURL = true
-		}
-		if a == "refs/tags/v2.8.0:refs/tags/v2.8.0" {
-			foundTagRef = true
-		}
-	}
-	if !foundRepoURL {
-		t.Errorf("git fetch args %v should include the repo URL (gentleman-guardian-angel)", fetchArgs)
-	}
-	if !foundTagRef {
-		t.Errorf("git fetch args %v should include refs/tags/v2.8.0:refs/tags/v2.8.0 to pin to the release tag", fetchArgs)
-	}
-
-	// Third call: git -C <dir> checkout -f refs/tags/v2.8.0
-	checkoutArgs := calls[2].args
-	foundCheckoutTag := false
-	for _, a := range checkoutArgs {
-		if a == "refs/tags/v2.8.0" {
-			foundCheckoutTag = true
-		}
-	}
-	if !foundCheckoutTag {
-		t.Errorf("git checkout args %v should include refs/tags/v2.8.0", checkoutArgs)
-	}
-
-	// Fourth call must be `bash <path-to-install.sh>` (not bash -c <content>).
-	if calls[3].name != "bash" {
-		t.Errorf("fourth exec call name = %q, want %q", calls[3].name, "bash")
-	}
-	if len(calls[3].args) == 0 {
-		t.Fatalf("fourth exec call has no args")
-	}
-	installScriptArg := calls[3].args[0]
-	if !containsAny(installScriptArg, "install.sh") {
-		t.Errorf("bash arg = %q, want path containing install.sh", installScriptArg)
-	}
-	// Must NOT be bash -c (inline script content) — must be a file path.
-	if installScriptArg == "-c" {
-		t.Errorf("bash was called with -c (inline script), expected a file path to install.sh")
-	}
-}
-
 // --- TestGGAScriptUpgradeWindowsManualFallback ---
 
-// TestGGAScriptUpgradeWindowsManualFallback verifies that on Windows,
-// ggaScriptUpgrade returns a ManualFallbackError without calling exec.
-func TestGGAScriptUpgradeWindowsManualFallback(t *testing.T) {
-	origExecCommand := execCommand
-	t.Cleanup(func() { execCommand = origExecCommand })
-
-	execCalled := false
-	execCommand = func(name string, args ...string) *exec.Cmd {
-		execCalled = true
-		return mockCmd("echo", "should not run")
-	}
-
-	r := update.UpdateResult{
-		Tool: update.ToolInfo{
-			Name:          "gga",
-			Owner:         "Gentleman-Programming",
-			Repo:          "gentleman-guardian-angel",
-			InstallMethod: update.InstallScript,
-		},
-		LatestVersion: "2.8.0",
-	}
-
-	err := ggaScriptUpgradeForOS(context.Background(), r, "windows")
-	if err == nil {
-		t.Errorf("expected ManualFallbackError for Windows, got nil")
-	}
-	var mfe *ManualFallbackError
-	if !errors.As(err, &mfe) {
-		t.Errorf("expected *ManualFallbackError, got %T: %v", err, err)
-	}
-	if execCalled {
-		t.Errorf("exec should NOT be called on Windows for ggaScriptUpgrade")
-	}
-}
-
 // --- TestRunStrategy_GGAUsesGitClone ---
-
-// TestRunStrategy_GGAUsesGitClone verifies that when runStrategy is called with
-// a GGA tool (InstallScript), it routes to ggaScriptUpgrade (git clone approach)
-// rather than the generic scriptUpgrade (bash -c <content>).
-func TestRunStrategy_GGAUsesGitClone(t *testing.T) {
-	origExecCommand := execCommand
-	origDetectOS := detectOS
-	t.Cleanup(func() {
-		execCommand = origExecCommand
-		detectOS = origDetectOS
-	})
-	detectOS = func() string { return "linux" }
-
-	type call struct {
-		name string
-		args []string
-	}
-	var calls []call
-
-	execCommand = func(name string, args ...string) *exec.Cmd {
-		calls = append(calls, call{name: name, args: args})
-		return mockCmd("echo", "ok")
-	}
-
-	r := update.UpdateResult{
-		Tool: update.ToolInfo{
-			Name:          "gga",
-			Owner:         "Gentleman-Programming",
-			Repo:          "gentleman-guardian-angel",
-			InstallMethod: update.InstallScript,
-		},
-		LatestVersion: "2.8.0",
-	}
-	profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
-
-	_, err := runStrategy(context.Background(), r, profile)
-	if err != nil {
-		t.Fatalf("runStrategy GGA: unexpected error: %v", err)
-	}
-
-	// Must have used git init + fetch (not bash -c).
-	if len(calls) < 4 {
-		t.Fatalf("expected at least 4 calls (git init + fetch + checkout + bash), got %d: %v", len(calls), calls)
-	}
-	if calls[0].name != "git" || (len(calls[0].args) > 0 && calls[0].args[0] != "init") {
-		t.Errorf("expected first call to be `git init`, got: %q %v", calls[0].name, calls[0].args)
-	}
-}
 
 // --- TestInstallScriptURL ---
 
@@ -1377,7 +1199,7 @@ func TestRunStrategy_ScriptUpgradeExecFailure(t *testing.T) {
 
 	r := update.UpdateResult{
 		Tool: update.ToolInfo{
-			Name:          "gga",
+			Name:          "script-tool",
 			Owner:         "Gentleman-Programming",
 			Repo:          "gentleman-guardian-angel",
 			InstallMethod: update.InstallScript,

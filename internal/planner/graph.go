@@ -1,6 +1,6 @@
 package planner
 
-import "github.com/gentleman-programming/gentle-ai/v5/internal/model"
+import "github.com/carsimax/gentle-claude/v5/internal/model"
 
 type Graph struct {
 	dependencies map[model.ComponentID][]model.ComponentID
@@ -41,14 +41,12 @@ func MVPGraph() Graph {
 		// go-testing, judgment-day) install fine without it. The SDD-authored
 		// skills (sdd-*) are written by the SDD component itself — see
 		// internal/components/skills.IsSDDSkill and internal/components/sdd.
-		model.ComponentSkills:             nil,
-		model.ComponentContext7:           nil,
-		model.ComponentPersona:            nil,
-		model.ComponentPermission:         nil,
-		model.ComponentGGA:                nil,
-		model.ComponentTheme:              nil,
-		model.ComponentClaudeTheme:        nil,
-		model.ComponentOpenCodeGentleLogo: nil,
+		model.ComponentSkills:      nil,
+		model.ComponentContext7:    nil,
+		model.ComponentPersona:     nil,
+		model.ComponentPermission:  nil,
+		model.ComponentTheme:       nil,
+		model.ComponentClaudeTheme: nil,
 	})
 }
 
@@ -56,9 +54,8 @@ func MVPGraph() Graph {
 // the second when BOTH are present in the resolved plan. These are NOT hard
 // dependencies — selecting one does not force-install the other.
 //
-// This exists because StrategyFileReplace agents (OpenCode, Cursor, Gemini,
-// Codex) have Persona write the base file and SDD/Engram append to it. If
-// SDD ran before Persona, Persona would overwrite the SDD sections.
+// This exists because Persona writes the base file and SDD/Engram append to
+// it. If SDD ran before Persona, Persona would overwrite the SDD sections.
 //
 // INVARIANT: the `first` element in every pair must have nil deps in MVPGraph.
 // See applySoftOrdering() safety contract in order.go.

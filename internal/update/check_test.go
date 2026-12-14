@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 )
 
 func TestUpdateCatalogOmitsExternalOpenCodePlugins(t *testing.T) {
@@ -33,6 +33,15 @@ func TestMain(m *testing.M) {
 	// Every HTTP call in this package is local to a test transport. Never
 	// inspect an ambient gh login or forward ambient credentials to fixtures.
 	ghLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	// Never let a gentle-claude or legacy gentle-ai binary installed on the
+	// machine running the tests change which executable name tests resolve.
+	realLookPath := lookPath
+	lookPath = func(name string) (string, error) {
+		if name == "gentle-claude" || name == LegacyExecutableName {
+			return "/test-bin/" + name, nil
+		}
+		return realLookPath(name)
+	}
 	if err := os.Setenv("GITHUB_TOKEN", "local-test-token"); err != nil {
 		panic(err)
 	}
@@ -55,13 +64,13 @@ func TestDetectInstalledVersion(t *testing.T) {
 	}{
 		{
 			name:         "gentle-ai uses build var",
-			tool:         ToolInfo{Name: "gentle-ai", DetectCmd: nil},
+			tool:         ToolInfo{Name: "gentle-claude", DetectCmd: nil},
 			currentBuild: "1.5.0",
 			wantVersion:  "1.5.0",
 		},
 		{
 			name:         "gentle-ai dev build",
-			tool:         ToolInfo{Name: "gentle-ai", DetectCmd: nil},
+			tool:         ToolInfo{Name: "gentle-claude", DetectCmd: nil},
 			currentBuild: "dev",
 			wantVersion:  "dev",
 		},
@@ -276,7 +285,7 @@ func TestBetaTargetBindsModuleAndFullCommit(t *testing.T) {
 	httpClient = server.Client()
 	httpClient.Transport = &testTransport{server: server, forwardRaw: true}
 	result := checkSingleTool(context.Background(), Tools[0], "3.0.0-0.20260614151827-6eff4a1ba110", system.PlatformProfile{})
-	want := "go install github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-ai@" + sha
+	want := "go install github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-claude@" + sha
 	if result.Status != UpdateAvailable || result.UpdateHint != want || result.BetaCommit != sha || result.BetaModulePath != "github.com/gentleman-programming/gentle-ai/v4" {
 		t.Fatalf("beta result = %+v; want %s", result, want)
 	}
@@ -443,18 +452,18 @@ func TestCheckFilteredGentleAIResolvesOnlyPlainBetaReleaseTags(t *testing.T) {
 			httpClient = server.Client()
 			httpClient.Transport = &testTransport{server: server}
 
-			results := CheckFiltered(context.Background(), tc.version, profile, []string{"gentle-ai"})
+			results := CheckFiltered(context.Background(), tc.version, profile, []string{"gentle-claude"})
 			if len(results) != 1 {
 				t.Fatalf("check returned %d results, want one", len(results))
 			}
-			assertResult(t, results[0], "gentle-ai", tc.wantStatus, tc.version, tc.wantLatest)
+			assertResult(t, results[0], "gentle-claude", tc.wantStatus, tc.version, tc.wantLatest)
 			if got := tagRequests.Load(); got > 1 || (got == 1) != tc.wantTag {
 				t.Errorf("tag requests = %d, want tag request = %v", got, tc.wantTag)
 			}
 			if wantMain := tc.channel == "beta" && !tc.brew; (mainRequests.Load() == 1) != wantMain || (releaseRequests.Load() == 1) == wantMain {
 				t.Errorf("main requests = %d, release requests = %d; want only one request, main = %v", mainRequests.Load(), releaseRequests.Load(), wantMain)
 			}
-			if tc.brew && results[0].UpdateHint != "brew upgrade --formula gentle-ai" {
+			if tc.brew && results[0].UpdateHint != "brew upgrade --formula gentle-claude" {
 				t.Errorf("Homebrew hint = %q", results[0].UpdateHint)
 			}
 		})
@@ -655,7 +664,7 @@ func TestCheckSingleToolBrewOwnedGentleAIAdvertisesStableChannel(t *testing.T) {
 	if result.Status != UpdateAvailable {
 		t.Fatalf("status = %q, want %q", result.Status, UpdateAvailable)
 	}
-	if result.UpdateHint != "brew upgrade --formula gentle-ai" {
+	if result.UpdateHint != "brew upgrade --formula gentle-claude" {
 		t.Fatalf("UpdateHint = %q, want the brew instruction that delivers the advertised target", result.UpdateHint)
 	}
 }
@@ -702,7 +711,7 @@ func TestCheckSingleToolGentleAIBetaHintNamesAdvertisedTarget(t *testing.T) {
 	if result.UpdateHint != derived {
 		t.Fatalf("UpdateHint = %q, want the instruction derived from the advertised target: %q", result.UpdateHint, derived)
 	}
-	if result.UpdateHint != "go install github.com/gentleman-programming/gentle-ai/v3/cmd/gentle-ai@972997650b51abcdef0123456789abcdef012345" {
+	if result.UpdateHint != "go install github.com/gentleman-programming/gentle-ai/v3/cmd/gentle-claude@972997650b51abcdef0123456789abcdef012345" {
 		t.Fatalf("UpdateHint = %q, want the pinned go install command", result.UpdateHint)
 	}
 }
@@ -999,8 +1008,8 @@ func TestFetchLatestRelease_GithubToken(t *testing.T) {
 		t.Fatalf("Authorization = %q, want %q", gotAuth, "Bearer test-token-123")
 	}
 
-	if gotUserAgent != "gentle-ai-update-check" {
-		t.Fatalf("User-Agent = %q, want %q", gotUserAgent, "gentle-ai-update-check")
+	if gotUserAgent != "gentle-claude-update-check" {
+		t.Fatalf("User-Agent = %q, want %q", gotUserAgent, "gentle-claude-update-check")
 	}
 }
 
@@ -1078,13 +1087,11 @@ func TestCheckAll(t *testing.T) {
 	httpClient = server.Client()
 	httpClient.Transport = &testTransport{server: server}
 
-	// Mock: engram is installed at v0.3.2, gga is not installed.
+	// Mock: engram is installed at v0.3.2.
 	lookPath = func(name string) (string, error) {
 		switch name {
 		case "engram":
 			return "/usr/local/bin/engram", nil
-		case "gga":
-			return "", fmt.Errorf("not found")
 		default:
 			return "", fmt.Errorf("not found")
 		}
@@ -1101,18 +1108,15 @@ func TestCheckAll(t *testing.T) {
 	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
 	results := CheckAll(context.Background(), "1.5.0", profile)
 
-	if len(results) != 3 {
-		t.Fatalf("len(results) = %d, want 3", len(results))
+	if len(results) != 2 {
+		t.Fatalf("len(results) = %d, want 2", len(results))
 	}
 
 	// gentle-ai: 1.5.0 local == 1.5.0 remote → UpToDate
-	assertResult(t, results[0], "gentle-ai", UpToDate, "1.5.0", "1.5.0")
+	assertResult(t, results[0], "gentle-claude", UpToDate, "1.5.0", "1.5.0")
 
 	// engram: 0.3.2 local < 0.4.0 remote → UpdateAvailable
 	assertResult(t, results[1], "engram", UpdateAvailable, "0.3.2", "0.4.0")
-
-	// gga: not installed
-	assertResult(t, results[2], "gga", NotInstalled, "", "2.0.0")
 }
 
 func TestCheckSingleTool_EngramUsesBinaryReleaseChannel(t *testing.T) {
@@ -1208,9 +1212,6 @@ func TestCheckAll_NetworkError(t *testing.T) {
 	if results[1].Status != CheckFailed {
 		t.Fatalf("engram status = %q, want %q", results[1].Status, CheckFailed)
 	}
-	if results[2].Status != CheckFailed {
-		t.Fatalf("gga status = %q, want %q", results[2].Status, CheckFailed)
-	}
 }
 
 func TestCheckFiltered_FetchErrorPreservesCheckFailedForMissingTool(t *testing.T) {
@@ -1262,11 +1263,11 @@ func TestCheckFilteredWindowsGentleAIRequiresExactStableSourceTag(t *testing.T) 
 	}{
 		{
 			name: "before v5 publication", tag: "v4.6.0", wantLatest: "4.6.0",
-			wantCommand: "go install github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-ai@v4.6.0",
+			wantCommand: "go install github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-claude@v4.6.0",
 		},
 		{
 			name: "after v5 publication", tag: "v5.0.0", wantLatest: "5.0.0",
-			wantCommand: "go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@v5.0.0",
+			wantCommand: "go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-claude@v5.0.0",
 		},
 		{name: "missing tag"},
 		{name: "prerelease is not a stable tag", tag: "v5.0.0-rc.1"},
@@ -1295,21 +1296,21 @@ func TestCheckFilteredWindowsGentleAIRequiresExactStableSourceTag(t *testing.T) 
 
 			profile := system.PlatformProfile{OS: "windows", PackageManager: "winget"}
 			const installed = "4.5.0"
-			results := CheckFiltered(context.Background(), installed, profile, []string{"gentle-ai"})
+			results := CheckFiltered(context.Background(), installed, profile, []string{"gentle-claude"})
 			if len(results) != 1 {
 				t.Fatalf("CheckFiltered returned %d results, want one", len(results))
 			}
 			result := results[0]
 			rendered := RenderCLI(results)
 			if tc.wantCommand != "" {
-				assertResult(t, result, "gentle-ai", UpdateAvailable, installed, tc.wantLatest)
+				assertResult(t, result, "gentle-claude", UpdateAvailable, installed, tc.wantLatest)
 				wantHint := WindowsDistributionHoldMessage + " Install/update from source with Go 1.25.10+: " + tc.wantCommand
 				if result.Err != nil || result.UpdateHint != wantHint || !strings.Contains(rendered, wantHint) || strings.Contains(rendered, "@latest") {
 					t.Fatalf("stable target %q: hint=%q error=%v output=%q; want %q", tc.tag, result.UpdateHint, result.Err, rendered, wantHint)
 				}
 				return
 			}
-			assertResult(t, result, "gentle-ai", CheckFailed, installed, "")
+			assertResult(t, result, "gentle-claude", CheckFailed, installed, "")
 			if result.Err == nil || !strings.Contains(rendered, "check failed") || strings.Contains(result.UpdateHint+rendered, "go install") {
 				t.Fatalf("invalid stable target %q must not suggest a source install: hint=%q error=%v output=%q", tc.tag, result.UpdateHint, result.Err, rendered)
 			}
@@ -1335,26 +1336,26 @@ func TestUpdateHint(t *testing.T) {
 	}{
 		{
 			name:          "gentle-ai macOS brew-owned",
-			tool:          ToolInfo{Name: "gentle-ai"},
+			tool:          ToolInfo{Name: "gentle-claude"},
 			profile:       system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
 			brewInstalled: true,
-			want:          "brew upgrade gentle-ai",
+			want:          "brew upgrade gentle-claude",
 		},
 		{
 			name:    "gentle-ai macOS non-brew",
-			tool:    ToolInfo{Name: "gentle-ai"},
+			tool:    ToolInfo{Name: "gentle-claude"},
 			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
-			want:    "gentle-ai upgrade (downloads pre-built binary)",
+			want:    "gentle-claude upgrade (downloads pre-built binary)",
 		},
 		{
 			name:    "gentle-ai linux",
-			tool:    ToolInfo{Name: "gentle-ai"},
+			tool:    ToolInfo{Name: "gentle-claude"},
 			profile: system.PlatformProfile{OS: "linux", PackageManager: "apt"},
 			want:    "curl -fsSL https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/scripts/install.sh | bash",
 		},
 		{
 			name:    "gentle-ai windows",
-			tool:    ToolInfo{Name: "gentle-ai"},
+			tool:    ToolInfo{Name: "gentle-claude"},
 			profile: system.PlatformProfile{OS: "windows", PackageManager: "winget"},
 			want:    "Windows binary distribution and Scoop are temporarily unavailable until publicly trusted Authenticode signing is enforced. Source installation requires an exact stable release tag; rerun the update check.",
 		},
@@ -1369,38 +1370,19 @@ func TestUpdateHint(t *testing.T) {
 			name:    "engram macOS non-brew",
 			tool:    ToolInfo{Name: "engram"},
 			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
-			want:    "gentle-ai upgrade (downloads pre-built binary)",
+			want:    "gentle-claude upgrade (downloads pre-built binary)",
 		},
 		{
 			name:    "engram linux",
 			tool:    ToolInfo{Name: "engram"},
 			profile: system.PlatformProfile{OS: "linux", PackageManager: "apt"},
-			want:    "gentle-ai upgrade (downloads pre-built binary)",
+			want:    "gentle-claude upgrade (downloads pre-built binary)",
 		},
 		{
 			name:    "engram windows",
 			tool:    ToolInfo{Name: "engram"},
 			profile: system.PlatformProfile{OS: "windows", PackageManager: "winget"},
-			want:    "gentle-ai upgrade (downloads pre-built binary)",
-		},
-		{
-			name:          "gga macOS brew-owned",
-			tool:          ToolInfo{Name: "gga"},
-			profile:       system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
-			brewInstalled: true,
-			want:          "brew upgrade gga",
-		},
-		{
-			name:    "gga macOS non-brew",
-			tool:    ToolInfo{Name: "gga"},
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
-			want:    "See https://github.com/Gentleman-Programming/gentleman-guardian-angel",
-		},
-		{
-			name:    "gga linux",
-			tool:    ToolInfo{Name: "gga"},
-			profile: system.PlatformProfile{OS: "linux", PackageManager: "apt"},
-			want:    "See https://github.com/Gentleman-Programming/gentleman-guardian-angel",
+			want:    "gentle-claude upgrade (downloads pre-built binary)",
 		},
 		{
 			name:    "unknown tool",
@@ -1412,6 +1394,9 @@ func TestUpdateHint(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			originalLookPath := lookPath
+			lookPath = func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
+			t.Cleanup(func() { lookPath = originalLookPath })
 			homebrewPackageInstalled = func(toolName string) bool {
 				return toolName == tc.tool.Name && tc.brewInstalled
 			}
@@ -1585,17 +1570,16 @@ func TestParseVersionFromOutput(t *testing.T) {
 
 // TestRegistryContents verifies the registry has all expected tools.
 func TestRegistryContents(t *testing.T) {
-	if len(Tools) != 3 {
-		t.Fatalf("len(Tools) = %d, want 3", len(Tools))
+	if len(Tools) != 2 {
+		t.Fatalf("len(Tools) = %d, want 2", len(Tools))
 	}
 
 	expected := map[string]struct {
 		owner string
 		repo  string
 	}{
-		"gentle-ai": {owner: "Gentleman-Programming", repo: "gentle-ai"},
-		"engram":    {owner: "Gentleman-Programming", repo: "engram"},
-		"gga":       {owner: "Gentleman-Programming", repo: "gentleman-guardian-angel"},
+		"gentle-claude": {owner: "Gentleman-Programming", repo: "gentle-ai"},
+		"engram":        {owner: "Gentleman-Programming", repo: "engram"},
 	}
 
 	for _, tool := range Tools {
@@ -1616,15 +1600,12 @@ func TestRegistryContents(t *testing.T) {
 		t.Fatalf("gentle-ai DetectCmd should be nil")
 	}
 
-	// engram and gga must have non-nil DetectCmd.
+	// engram must have non-nil DetectCmd.
 	if Tools[1].DetectCmd == nil {
 		t.Fatalf("engram DetectCmd should not be nil")
 	}
 	if Tools[1].ReleaseTagPattern != `^v[0-9]+\.[0-9]+\.[0-9]+$` {
 		t.Fatalf("engram ReleaseTagPattern = %q, want binary v* channel pattern", Tools[1].ReleaseTagPattern)
-	}
-	if Tools[2].DetectCmd == nil {
-		t.Fatalf("gga DetectCmd should not be nil")
 	}
 }
 
@@ -1827,8 +1808,8 @@ func TestCheckFiltered_DevBuildSemanticsForGentleAI(t *testing.T) {
 	}
 
 	r := results[0]
-	if r.Tool.Name != "gentle-ai" {
-		t.Fatalf("tool = %q, want gentle-ai", r.Tool.Name)
+	if r.Tool.Name != "gentle-claude" {
+		t.Fatalf("tool = %q, want gentle-claude", r.Tool.Name)
 	}
 
 	// Dev build should be reported as DevBuild status, not VersionUnknown or UpdateAvailable.
@@ -1963,7 +1944,7 @@ func TestNoUpdatesPath(t *testing.T) {
 		return nil, fmt.Errorf("unexpected PowerShell execution")
 	}
 
-	// engram is at v0.3.2 (same as remote), gga is not installed
+	// engram is at v0.3.2 (same as remote)
 	lookPath = func(name string) (string, error) {
 		if name == "engram" {
 			return "/usr/local/bin/engram", nil
@@ -1976,24 +1957,19 @@ func TestNoUpdatesPath(t *testing.T) {
 		}
 		return mockCmd("false")
 	}
-	// Only engram and gga for this test (skip gentle-ai to avoid dev-build behavior)
-	Tools = []ToolInfo{Tools[1], Tools[2]}
+	// Only engram for this test (skip gentle-ai to avoid dev-build behavior)
+	Tools = []ToolInfo{Tools[1]}
 
 	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
 
 	results := CheckFiltered(context.Background(), "1.0.0", profile, nil)
-	if len(results) != 2 {
-		t.Fatalf("len = %d, want 2", len(results))
+	if len(results) != 1 {
+		t.Fatalf("len = %d, want 1", len(results))
 	}
 
 	// engram: up to date
 	if results[0].Status != UpToDate {
 		t.Fatalf("engram status = %q, want UpToDate", results[0].Status)
-	}
-
-	// gga: not installed
-	if results[1].Status != NotInstalled {
-		t.Fatalf("gga status = %q, want NotInstalled", results[1].Status)
 	}
 }
 

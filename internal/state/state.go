@@ -11,29 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 const stateDir = ".gentle-ai"
 const stateFile = "state.json"
-
-// ModelAssignmentState is the JSON-serialisable form of a provider+model pair
-// used by OpenCode-style model assignments. It mirrors model.ModelAssignment
-// but lives in the state package to avoid an import cycle.
-// Effort is the reasoning effort level ("" | "low" | "medium" | "high");
-// omitempty ensures backward-compatibility with existing state files.
-type ModelAssignmentState struct {
-	ProviderID string `json:"provider_id"`
-	ModelID    string `json:"model_id"`
-	Effort     string `json:"effort,omitempty"`
-}
-
-// CodexOrchestratorAssignmentState is the persisted main-session assignment.
-type CodexOrchestratorAssignmentState struct {
-	Model  string `json:"model"`
-	Effort string `json:"effort"`
-}
 
 // ClaudePhaseAssignmentState is the JSON-serialisable form of a Claude
 // subagent model+effort assignment. Empty Effort means Claude Code default.
@@ -68,45 +51,6 @@ type InstallState struct {
 	// ClaudePhaseAssignments maps SDD phase names to Claude model+effort assignments.
 	// It supersedes ClaudeModelAssignments while preserving backward compatibility.
 	ClaudePhaseAssignments map[string]ClaudePhaseAssignmentState `json:"claude_phase_assignments,omitempty"`
-
-	// KiroModelAssignments maps SDD phase names to a Kiro-native model alias.
-	// Values like "opus", "sonnet", and "haiku" remain valid for state files
-	// written before Kiro had its own picker options.
-	KiroModelAssignments map[string]string `json:"kiro_model_assignments,omitempty"`
-
-	// AntigravityModelAssignments maps Antigravity native agent roles to an agy
-	// model tier (inherit|flash_lite|flash|pro). Absent = every role inherits.
-	AntigravityModelAssignments map[string]string `json:"antigravity_model_assignments,omitempty"`
-
-	// CodexModelAssignments maps SDD phase names to a Codex reasoning_effort value
-	// (low|medium|high|xhigh). Persisted so that `gentle-ai sync` preserves the
-	// user's per-phase effort preset instead of falling back to Recommended.
-	CodexModelAssignments map[string]string `json:"codexModelAssignments,omitempty"`
-
-	// CodexOrchestratorAssignment is optional so legacy state preserves the user's top-level Codex configuration.
-	CodexOrchestratorAssignment *CodexOrchestratorAssignmentState `json:"codexOrchestratorAssignment,omitempty"`
-
-	// CodexServiceTier is the top-level config.toml service_tier Gentle AI wrote
-	// (for example "priority" for Fast). Empty means Gentle AI manages none, so
-	// a user-set service_tier is never touched.
-	CodexServiceTier string `json:"codexServiceTier,omitempty"`
-
-	// CodexCarrilModelAssignments maps the three carril profile names
-	// (sdd-strong|sdd-mid|sdd-cheap) to OpenAI subscription model IDs
-	// (e.g. "gpt-5.6-sol", "gpt-5.6-luna"). Persisted so that `gentle-ai sync`
-	// regenerates profile files with the user's chosen model per tier.
-	// Absent/empty = resolve to DefaultCarrilModels at runtime (backward-compat).
-	CodexCarrilModelAssignments map[string]string `json:"codexCarrilModelAssignments,omitempty"`
-
-	// CodexPhaseModelAssignments maps each of the 13 SDD phase names to the
-	// model id the user assigned in the Custom per-phase picker (e.g. "gpt-5.6-sol").
-	// When non-nil, overrides the carril-level model selection for that phase.
-	// Absent/nil = not using custom per-phase assignments (preset/carril behavior
-	// unchanged for backward-compatibility).
-	CodexPhaseModelAssignments map[string]string `json:"codexPhaseModelAssignments,omitempty"`
-
-	// ModelAssignments maps sub-agent names to provider/model pairs (OpenCode).
-	ModelAssignments map[string]ModelAssignmentState `json:"model_assignments,omitempty"`
 
 	// Persona records the persona the user installed ("gentleman", "neutral",
 	// "custom"). Persisted so that `gentle-ai sync` regenerates the same persona
@@ -148,27 +92,6 @@ type InstallState struct {
 	// recorded is authority, not a cosmetic audit field. Nil for state files
 	// written before the switch existed.
 	RDDModeRecordedAt *time.Time `json:"rdd_mode_recorded_at,omitempty"`
-
-	BackgroundIntent model.OpenCodeBackgroundIntent `json:"opencode_background_subagents,omitempty"`
-
-	// PiBackgroundIntent is the managed Pi background-subagent choice. It is
-	// persisted separately from the OpenCode field because each key is part of
-	// an independent state contract.
-	PiBackgroundIntent model.PiBackgroundIntent `json:"pi_background_subagents,omitempty"`
-
-	// PiBackgroundDefaultOnApplied is a state flag, not a policy value: the
-	// one-time default-on switch no longer applies to this state, because
-	// PiBackgroundIntent was saved after Pi background subagents became on by
-	// default, so a saved off is a real choice. Unset, a saved off comes from
-	// the old opt-in default and is switched on once. Older versions ignore
-	// the unknown key when decoding.
-	PiBackgroundDefaultOnApplied bool `json:"pi_background_default_on_applied,omitempty"`
-
-	// ClaudeOrchestratorMode is the persisted Claude Code orchestrator workflow
-	// mode. Only the non-default full-delegation value is stored: organic is
-	// the empty value, so state files written before the mode existed (or with
-	// it off) serialize identically.
-	ClaudeOrchestratorMode model.ClaudeOrchestratorMode `json:"claude_orchestrator_mode,omitempty"`
 
 	// ClaudePermissionMode is the persisted Claude Code permission mode. Only
 	// the non-default yolo and chuck-norris values are stored: super-yolo is
@@ -278,12 +201,21 @@ func (s InstallState) RestoreSelection(selection *model.Selection) {
 	selection.Preset, selection.SDDMode, selection.StrictTDD = s.Preset, "", false
 }
 
-// activeComponents preserves the persisted legacy value for decoding and
-// historical restore while keeping it out of current install/sync selections.
+// retiredComponentIDs are components whose installers were removed. Earlier
+// releases persisted them in state.json, so they stay decodable but are kept out
+// of current selections: sync and install must not fail on a legacy selection.
+var retiredComponentIDs = map[model.ComponentID]struct{}{
+	model.ComponentSDD:     {},
+	"gga":                  {},
+	"opencode-gentle-logo": {},
+}
+
+// activeComponents preserves the persisted legacy values for decoding and
+// historical restore while keeping them out of current install/sync selections.
 func activeComponents(components []model.ComponentID) []model.ComponentID {
 	var active []model.ComponentID
 	for _, component := range components {
-		if component != model.ComponentSDD {
+		if _, retired := retiredComponentIDs[component]; !retired {
 			active = append(active, component)
 		}
 	}
@@ -317,64 +249,28 @@ func MergeAgents(existing InstallState, newAgents []string) InstallState {
 	}
 
 	return InstallState{
-		InstalledAgents:             merged,
-		InstalledBinaryVersion:      existing.InstalledBinaryVersion,
-		ManagedAssetDigest:          existing.ManagedAssetDigest,
-		SelectionConfigured:         existing.SelectionConfigured,
-		Components:                  existing.Components,
-		Skills:                      existing.Skills,
-		Preset:                      existing.Preset,
-		SDDMode:                     existing.SDDMode,
-		StrictTDD:                   false,
-		CommunityTools:              existing.CommunityTools,
-		CommunityToolsConfigured:    existing.CommunityToolsConfigured,
-		ModelAssignments:            existing.ModelAssignments,
-		ClaudeModelAssignments:      existing.ClaudeModelAssignments,
-		ClaudePhaseAssignments:      existing.ClaudePhaseAssignments,
-		KiroModelAssignments:        existing.KiroModelAssignments,
-		AntigravityModelAssignments: existing.AntigravityModelAssignments,
-		CodexModelAssignments:       existing.CodexModelAssignments,
-		CodexOrchestratorAssignment: existing.CodexOrchestratorAssignment,
-		CodexServiceTier:            existing.CodexServiceTier,
-		CodexCarrilModelAssignments: existing.CodexCarrilModelAssignments,
-		CodexPhaseModelAssignments:  existing.CodexPhaseModelAssignments,
-		Persona:                     existing.Persona,
-		PersonaPresent:              existing.PersonaPresent,
-		LastUpdateCheck:             existing.LastUpdateCheck,
-		PendingSync:                 existing.PendingSync,
-		RDDMode:                     existing.RDDMode,
-		RDDModeRecordedAt:           existing.RDDModeRecordedAt,
+		InstalledAgents:          merged,
+		InstalledBinaryVersion:   existing.InstalledBinaryVersion,
+		ManagedAssetDigest:       existing.ManagedAssetDigest,
+		SelectionConfigured:      existing.SelectionConfigured,
+		Components:               existing.Components,
+		Skills:                   existing.Skills,
+		Preset:                   existing.Preset,
+		SDDMode:                  existing.SDDMode,
+		StrictTDD:                false,
+		CommunityTools:           existing.CommunityTools,
+		CommunityToolsConfigured: existing.CommunityToolsConfigured,
+		ClaudeModelAssignments:   existing.ClaudeModelAssignments,
+		ClaudePhaseAssignments:   existing.ClaudePhaseAssignments,
+		Persona:                  existing.Persona,
+		PersonaPresent:           existing.PersonaPresent,
+		LastUpdateCheck:          existing.LastUpdateCheck,
+		PendingSync:              existing.PendingSync,
+		RDDMode:                  existing.RDDMode,
+		RDDModeRecordedAt:        existing.RDDModeRecordedAt,
 
-		BackgroundIntent:             existing.BackgroundIntent,
-		PiBackgroundIntent:           existing.PiBackgroundIntent,
-		PiBackgroundDefaultOnApplied: existing.PiBackgroundDefaultOnApplied,
-		ClaudeOrchestratorMode:       existing.ClaudeOrchestratorMode,
-		ClaudePermissionMode:         existing.ClaudePermissionMode,
-		LastSyncedAt:                 existing.LastSyncedAt,
-	}
-}
-
-// RecordPiBackground saves a newly resolved Pi background choice. Every such
-// choice is made under the on-by-default policy, so it also sets the
-// PiBackgroundDefaultOnApplied state flag that keeps a saved off from being
-// switched on again. Empty is a no-op.
-func (s *InstallState) RecordPiBackground(intent model.PiBackgroundIntent) {
-	if intent == "" {
-		return
-	}
-	s.PiBackgroundIntent = intent
-	s.PiBackgroundDefaultOnApplied = true
-}
-
-// RecordClaudeOrchestratorMode stores a resolved Claude orchestrator mode.
-// Organic is the default and is stored as empty; an empty mode (not chosen)
-// leaves the current value untouched.
-func (s *InstallState) RecordClaudeOrchestratorMode(mode model.ClaudeOrchestratorMode) {
-	switch mode {
-	case model.ClaudeOrchestratorFullDelegation:
-		s.ClaudeOrchestratorMode = mode
-	case model.ClaudeOrchestratorOrganic:
-		s.ClaudeOrchestratorMode = ""
+		ClaudePermissionMode: existing.ClaudePermissionMode,
+		LastSyncedAt:         existing.LastSyncedAt,
 	}
 }
 

@@ -1,30 +1,18 @@
 package model
 
 type Selection struct {
-	Agents                           []AgentID
-	Components                       []ComponentID
-	Skills                           []SkillID
-	Persona                          PersonaID
-	Preset                           PresetID
-	SDDMode                          SDDModeID
-	StrictTDD                        bool
-	CodexMultiAgent                  bool                             // deprecated: Codex now always writes features.multi_agent = true; retained for state/back-compat
-	ModelAssignments                 map[string]ModelAssignment       // key = sub-agent name (e.g., "sdd-init")
-	ClaudeModelAssignments           map[string]ClaudeModelAlias      // key = phase name; value = fable|opus|sonnet|haiku
-	ClaudePhaseAssignments           map[string]ClaudePhaseAssignment // key = phase name; value = Claude model+effort
-	KiroModelAssignments             map[string]KiroModelAlias        // key = phase name; value = Kiro-native model alias
-	AntigravityModelAssignments      map[string]AntigravityModelTier  // key = native agent role; value = agy model tier
-	CodexModelAssignments            map[string]CodexEffort           // key = phase name; value = low|medium|high|xhigh|max|ultra
-	CodexOrchestratorAssignment      *CodexOrchestratorAssignment     // non-nil = apply curated top-level Codex model/effort
-	ClearCodexOrchestratorAssignment bool                             // true = clear persisted curated assignment while preserving config.toml
-	CodexServiceTier                 string                           // global config.toml service_tier ("" = standard); written only when it differs from CodexManagedServiceTier
-	CodexManagedServiceTier          string                           // service_tier Gentle AI previously wrote (from state); retired on standard only while config still holds it
-	CodexCarrilModelAssignments      map[string]string                // key = carril profile (sdd-strong|sdd-mid|sdd-cheap); value = model id
-	CodexPhaseModelAssignments       map[string]string                // key = phase name; value = model id (Custom per-phase picker only)
-	CommunityTools                   []CommunityToolID                // optional cross-agent community tools/plugins
-	ClaudeOrchestratorMode           ClaudeOrchestratorMode           // "" = not chosen (keep persisted); organic|full-delegation
-	ClaudePermissionMode             ClaudePermissionMode             // "" = not chosen (keep persisted); yolo|super-yolo|chuck-norris
-	PermissionClaudeOnly             bool                             // permissions component was added only for an explicit permission mode: apply it to Claude Code alone
+	Agents                 []AgentID
+	Components             []ComponentID
+	Skills                 []SkillID
+	Persona                PersonaID
+	Preset                 PresetID
+	SDDMode                SDDModeID
+	StrictTDD              bool
+	ClaudeModelAssignments map[string]ClaudeModelAlias      // key = phase name; value = fable|opus|sonnet|haiku
+	ClaudePhaseAssignments map[string]ClaudePhaseAssignment // key = phase name; value = Claude model+effort
+	CommunityTools         []CommunityToolID                // optional cross-agent community tools/plugins
+	ClaudePermissionMode   ClaudePermissionMode             // "" = not chosen (keep persisted); yolo|super-yolo|chuck-norris
+	PermissionClaudeOnly   bool                             // permissions component was added only for an explicit permission mode: apply it to Claude Code alone
 }
 
 func (s Selection) HasCommunityTool(tool CommunityToolID) bool {
@@ -67,24 +55,6 @@ func (s *Selection) EnsureComponent(component ComponentID) {
 	s.Components = append(s.Components, component)
 }
 
-// CarriesSDDWork reports whether the caller explicitly asked for OpenCode
-// per-agent model assignment work: a model assignment override (including a
-// non-nil empty map, which means "reset to defaults" and still requires a
-// write).
-//
-// This is the shared rule used by both the CLI (RestorePersistedSelection)
-// and the TUI (applyOverrides) sync entry points: a persisted component
-// selection that omits "sdd" must not silently swallow that explicit
-// request. See https://github.com/Gentleman-Programming/gentle-ai/issues/3430 —
-// both entry points restore Components from state.json, dropping ComponentSDD
-// whenever the persisted selection predates that component being chosen; the
-// componentSyncStep that writes model assignments into
-// ~/.config/opencode/opencode.json then never runs, yet the sync still
-// reports success.
-func CarriesSDDWork(modelAssignments map[string]ModelAssignment) bool {
-	return modelAssignments != nil
-}
-
 // SyncOverrides holds optional overrides applied to the sync selection.
 // Used when the TUI "Configure Models" flow needs to persist model assignments
 // without re-running the full install pipeline.
@@ -95,20 +65,10 @@ type SyncOverrides struct {
 	// TargetAgents forces TUI sync to run the adapter(s) affected by the
 	// override, even when persisted install state omits them. This is used by
 	// model/profile configurators, where the user picked a concrete target agent.
-	TargetAgents                     []AgentID
-	ModelAssignments                 map[string]ModelAssignment       // nil = no override; empty map = reset to defaults
-	ClaudeModelAssignments           map[string]ClaudeModelAlias      // nil = no override; empty map = reset to defaults
-	ClaudePhaseAssignments           map[string]ClaudePhaseAssignment // nil = no override; empty map = reset to defaults
-	KiroModelAssignments             map[string]KiroModelAlias        // nil = no override; empty map = reset to defaults
-	AntigravityModelAssignments      map[string]AntigravityModelTier  // nil = no override; empty map = reset to defaults
-	CodexModelAssignments            map[string]CodexEffort           // nil = no override; empty map = reset to defaults
-	CodexOrchestratorAssignment      *CodexOrchestratorAssignment     // non-nil = apply curated top-level Codex model/effort
-	ClearCodexOrchestratorAssignment bool                             // true = clear persisted curated assignment while preserving config.toml
-	CodexServiceTier                 *string                          // nil = no override; "" = standard; otherwise the selected service tier
-	CodexCarrilModelAssignments      map[string]string                // nil = no override; empty map = reset to defaults
-	CodexPhaseModelAssignments       map[string]string                // nil = no override (partial sync); non-nil empty = clear (preset selected); non-nil non-empty = custom per-phase assignments
-	SDDMode                          SDDModeID                        // "" = no override; when non-empty, overrides the sync's default SDD mode
-	StrictTDD                        *bool                            // nil = no override; non-nil = override strict TDD mode
-	ClaudeOrchestratorMode           ClaudeOrchestratorMode           // "" = no override (keep persisted); organic|full-delegation = explicit choice
-	ClaudePermissionMode             ClaudePermissionMode             // "" = no override (keep persisted); yolo|super-yolo|chuck-norris = explicit choice
+	TargetAgents           []AgentID
+	ClaudeModelAssignments map[string]ClaudeModelAlias      // nil = no override; empty map = reset to defaults
+	ClaudePhaseAssignments map[string]ClaudePhaseAssignment // nil = no override; empty map = reset to defaults
+	SDDMode                SDDModeID                        // "" = no override; when non-empty, overrides the sync's default SDD mode
+	StrictTDD              *bool                            // nil = no override; non-nil = override strict TDD mode
+	ClaudePermissionMode   ClaudePermissionMode             // "" = no override (keep persisted); yolo|super-yolo|chuck-norris = explicit choice
 }

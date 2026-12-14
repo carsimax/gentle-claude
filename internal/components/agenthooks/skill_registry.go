@@ -7,10 +7,9 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 type Result struct {
@@ -18,55 +17,34 @@ type Result struct {
 	Files   []string
 }
 
+// claudeLegacySkillRegistryCommand is the POSIX command earlier releases
+// installed under the gentle-ai name. claudeLegacyWindowsSkillRegistryCommand
+// is its Windows form.
 const claudeLegacySkillRegistryCommand = `gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "${CLAUDE_PROJECT_DIR:-$PWD}" || true`
+
+const claudeLegacyWindowsSkillRegistryCommand = `powershell -NoProfile -Command 'if (Test-Path env:CLAUDE_PROJECT_DIR) { $dir = $env:CLAUDE_PROJECT_DIR } else { $dir = $PWD }; gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "$dir"; exit 0'`
+
+const claudePosixSkillRegistryCommand = `gentle-claude skill-registry refresh --quiet --no-gitignore --cwd "${CLAUDE_PROJECT_DIR:-$PWD}" || true`
 
 func claudeSkillRegistryCommand(platform string) string {
 	if platform == "windows" {
-		return `powershell -NoProfile -Command 'if (Test-Path env:CLAUDE_PROJECT_DIR) { $dir = $env:CLAUDE_PROJECT_DIR } else { $dir = $PWD }; gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "$dir"; exit 0'`
+		return `powershell -NoProfile -Command 'if (Test-Path env:CLAUDE_PROJECT_DIR) { $dir = $env:CLAUDE_PROJECT_DIR } else { $dir = $PWD }; gentle-claude skill-registry refresh --quiet --no-gitignore --cwd "$dir"; exit 0'`
 	}
-	return claudeLegacySkillRegistryCommand
+	return claudePosixSkillRegistryCommand
 }
 
-// pruneClaudeLegacySkillRegistryHooks removes only the retired POSIX command
-// under UserPromptSubmit, preserving unrelated hooks and their outer entries.
-func pruneClaudeLegacySkillRegistryHooks(entries []any) ([]any, bool) {
-	var keptEntries []any
-	changed := false
-	for _, entry := range entries {
-		item, ok := entry.(map[string]any)
-		if !ok {
-			keptEntries = append(keptEntries, entry)
-			continue
-		}
-		hooks, ok := item["hooks"].([]any)
-		if !ok {
-			keptEntries = append(keptEntries, entry)
-			continue
-		}
-		var keptHooks []any
-		for _, hook := range hooks {
-			h, ok := hook.(map[string]any)
-			if ok && h["command"] == claudeLegacySkillRegistryCommand {
-				changed = true
-				continue
-			}
-			keptHooks = append(keptHooks, hook)
-		}
-		if len(keptHooks) == len(hooks) {
-			keptEntries = append(keptEntries, entry)
-			continue
-		}
-		if len(keptHooks) == 0 {
-			continue
-		}
-		copyItem := make(map[string]any, len(item))
-		for k, v := range item {
-			copyItem[k] = v
-		}
-		copyItem["hooks"] = keptHooks
-		keptEntries = append(keptEntries, copyItem)
+// claudeStaleSkillRegistryCommands lists the commands a sync must drop before
+// installing the current one: the gentle-ai forms of earlier releases on every
+// platform, and on Windows also the POSIX form, which never ran there.
+func claudeStaleSkillRegistryCommands(platform string) map[string]bool {
+	stale := map[string]bool{
+		claudeLegacySkillRegistryCommand:        true,
+		claudeLegacyWindowsSkillRegistryCommand: true,
 	}
-	return keptEntries, changed
+	if platform == "windows" {
+		stale[claudePosixSkillRegistryCommand] = true
+	}
+	return stale
 }
 
 // InstallSkillRegistry installs startup refresh hooks without selecting SDD.
@@ -77,13 +55,6 @@ func InstallSkillRegistry(homeDir string, adapter agents.Adapter) (Result, error
 func installSkillRegistry(homeDir string, adapter agents.Adapter, platform string) (Result, error) {
 	var path, event, command string
 	switch adapter.Agent() {
-	case model.AgentCodex:
-		if err := system.ValidateCodexHome(homeDir); err != nil {
-			return Result{}, err
-		}
-		path = filepath.Join(adapter.GlobalConfigDir(homeDir), "hooks.json")
-		event = "SessionStart"
-		command = `gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "$PWD" || true`
 	case model.AgentClaudeCode:
 		path = adapter.SettingsPath(homeDir)
 		event = "UserPromptSubmit"
@@ -123,8 +94,8 @@ func installSkillRegistry(homeDir string, adapter agents.Adapter, platform strin
 		return Result{}, fmt.Errorf("hook settings %q has unsupported hooks.%s shape: want array", path, event)
 	}
 	pruned := false
-	if adapter.Agent() == model.AgentClaudeCode && platform == "windows" {
-		entries, pruned = pruneClaudeLegacySkillRegistryHooks(entries)
+	if adapter.Agent() == model.AgentClaudeCode {
+		entries, pruned = pruneClaudeHookCommands(entries, claudeStaleSkillRegistryCommands(platform))
 		if pruned {
 			if len(entries) == 0 {
 				delete(hooks, event)
@@ -140,11 +111,6 @@ func installSkillRegistry(homeDir string, adapter agents.Adapter, platform strin
 	} else {
 		hook := map[string]any{"type": "command", "command": command}
 		entry := map[string]any{"matcher": "", "hooks": []any{hook}}
-		if adapter.Agent() == model.AgentCodex {
-			entry["matcher"] = "startup|resume|clear|compact"
-			hook["timeout"] = 30
-			hook["statusMessage"] = "Refreshing skill registry"
-		}
 		hooks[event] = append(entries, entry)
 	}
 	out, err := encodeHookSettings(data, root, hooks)

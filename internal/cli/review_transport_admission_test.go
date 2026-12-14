@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/capabilitymanifest"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/agents/capabilitymanifest"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // This file is Wave 4 S4 (design.md decision 5, task 5.1-5.6): transport
@@ -49,7 +49,7 @@ func TestAuthorizeReviewTransportCapabilityMatrix(t *testing.T) {
 			return manifest, nil
 		}
 		defer func() { reviewTransportCapabilityForAgent = previous }()
-		if err := authorizeReviewTransportCapability(string(model.AgentPi)); err == nil {
+		if err := authorizeReviewTransportCapability(string(model.AgentClaudeCode)); err == nil {
 			t.Fatal("authorizeReviewTransportCapability(pi) with a dormant transport claim = nil, want an absent-claim refusal")
 		}
 	})
@@ -75,8 +75,8 @@ func TestAuthorizeReviewTransportCapabilityMatrix(t *testing.T) {
 			return manifest, nil
 		}
 		defer func() { reviewTransportCapabilityForAgent = previous }()
-		if err := authorizeReviewTransportCapability(string(model.AgentCodex)); err == nil {
-			t.Fatal("authorizeReviewTransportCapability(codex) with a self-inconsistent injected manifest = nil, want a refusal")
+		if err := authorizeReviewTransportCapability("kilocode"); err == nil {
+			t.Fatal("authorizeReviewTransportCapability(kilocode) with a self-inconsistent injected manifest = nil, want a refusal")
 		}
 	})
 }
@@ -111,7 +111,6 @@ func TestUnsupportedReviewTransportCapabilityStopsBeforeAnyAuthority(t *testing.
 }
 
 func TestReviewTransportAdmissionRefusalNamesWorkingExits(t *testing.T) {
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo := initReviewCLIRepo(t)
 	writeReviewStartCandidate(t, repo, "candidate.go", "package candidate\n", 0o644)
 
@@ -126,8 +125,8 @@ func TestReviewTransportAdmissionRefusalNamesWorkingExits(t *testing.T) {
 	if failure.Code != reviewTransportCapabilityUnsupportedCode {
 		t.Fatalf("unrecognised-runtime refusal code = %q, want %q", failure.Code, reviewTransportCapabilityUnsupportedCode)
 	}
-	const exit = "gentle-ai review mode disable --scope clone --cwd <repo>"
-	if !strings.Contains(failure.Cause, exit) || !strings.Contains(failure.Cause, string(model.AgentClaudeCode)) || !strings.Contains(failure.Cause, string(model.AgentOpenCode)) || !strings.Contains(failure.Cause, string(model.AgentPi)) {
+	const exit = "gentle-claude review mode disable --scope clone --cwd <repo>"
+	if !strings.Contains(failure.Cause, exit) || !strings.Contains(failure.Cause, string(model.AgentClaudeCode)) {
 		t.Fatalf("transport refusal does not name actionable exits: %s", failure.Cause)
 	}
 }

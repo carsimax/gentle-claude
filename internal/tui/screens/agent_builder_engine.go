@@ -3,8 +3,8 @@ package screens
 import (
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/tui/styles"
 )
 
 // ABEngineOptions returns display names for the available generation engines.
@@ -29,7 +29,7 @@ func RenderABEngine(availableEngines []model.AgentID, cursor int) string {
 	if len(availableEngines) == 0 {
 		b.WriteString(styles.WarningStyle.Render("No supported AI agent binaries found on PATH."))
 		b.WriteString("\n")
-		b.WriteString(styles.SubtextStyle.Render("Install claude, opencode, gemini, or codex and try again."))
+		b.WriteString(styles.SubtextStyle.Render("Install claude and try again."))
 		b.WriteString("\n\n")
 		b.WriteString(renderOptions([]string{"Back"}, cursor))
 	} else {

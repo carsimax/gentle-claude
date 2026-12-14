@@ -13,16 +13,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencoderuntimeplugins"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/backup"
+	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
 )
 
 // --- helpers ---
@@ -56,7 +53,7 @@ func makeResult(name string, status update.UpdateStatus, oldVer, newVer string, 
 // UpdateAvailable or DevBuild status (i.e. only UpToDate and NotInstalled tools).
 func TestExecute_NoopWhenNothingIsExecutable(t *testing.T) {
 	results := []update.UpdateResult{
-		makeResult("gentle-ai", update.UpToDate, "1.0.0", "1.0.0", update.InstallBinary),
+		makeResult("gentle-claude", update.UpToDate, "1.0.0", "1.0.0", update.InstallBinary),
 		makeResult("engram", update.NotInstalled, "", "0.4.0", update.InstallGoInstall),
 		// gga: CheckFailed — should also be omitted from results.
 		makeResult("gga", update.CheckFailed, "", "", update.InstallScript),
@@ -93,7 +90,7 @@ func TestExecute_DevBuildOnlyNoBackupCreated(t *testing.T) {
 	}
 
 	results := []update.UpdateResult{
-		makeResult("gentle-ai", update.DevBuild, "dev", "1.0.0", update.InstallBinary),
+		makeResult("gentle-claude", update.DevBuild, "dev", "1.0.0", update.InstallBinary),
 	}
 
 	report := Execute(context.Background(), results, linuxProfile(), t.TempDir(), false)
@@ -320,7 +317,7 @@ func TestExecute_DevBuildIsSkipped(t *testing.T) {
 	}
 
 	results := []update.UpdateResult{
-		makeResult("gentle-ai", update.DevBuild, "dev", "1.0.0", update.InstallBinary),
+		makeResult("gentle-claude", update.DevBuild, "dev", "1.0.0", update.InstallBinary),
 		makeResult("engram", update.UpdateAvailable, "0.3.0", "0.4.0", update.InstallGoInstall),
 	}
 	results[1].Tool.GoImportPath = "github.com/Gentleman-Programming/engram/cmd/engram"
@@ -330,7 +327,7 @@ func TestExecute_DevBuildIsSkipped(t *testing.T) {
 	// gentle-ai (DevBuild) MUST appear as UpgradeSkipped with a ManualHint.
 	var devResult *ToolUpgradeResult
 	for i := range report.Results {
-		if report.Results[i].ToolName == "gentle-ai" {
+		if report.Results[i].ToolName == "gentle-claude" {
 			r := report.Results[i]
 			devResult = &r
 		}
@@ -416,7 +413,7 @@ func TestExecute_DevBuildSurfacedAsSkipped(t *testing.T) {
 	}
 
 	results := []update.UpdateResult{
-		makeResult("gentle-ai", update.DevBuild, "dev", "1.0.0", update.InstallBinary),
+		makeResult("gentle-claude", update.DevBuild, "dev", "1.0.0", update.InstallBinary),
 		makeResult("engram", update.UpdateAvailable, "0.3.0", "0.4.0", update.InstallGoInstall),
 	}
 	results[1].Tool.GoImportPath = "github.com/Gentleman-Programming/engram/cmd/engram"
@@ -426,7 +423,7 @@ func TestExecute_DevBuildSurfacedAsSkipped(t *testing.T) {
 	// gentle-ai (DevBuild) MUST appear in results as UpgradeSkipped.
 	var devResult *ToolUpgradeResult
 	for i := range report.Results {
-		if report.Results[i].ToolName == "gentle-ai" {
+		if report.Results[i].ToolName == "gentle-claude" {
 			r := report.Results[i]
 			devResult = &r
 		}
@@ -470,9 +467,7 @@ func TestExecute_ConfigNotMutatedDuringUpgrade(t *testing.T) {
 
 	// Create realistic config files with known contents.
 	configFiles := map[string]string{
-		".claude/CLAUDE.md":            "# Claude config\nThis is my config.\n",
-		".config/opencode/config.json": `{"theme":"kanagawa"}`,
-		".gemini/GEMINI.md":            "# Gemini config\nMy rules.\n",
+		".claude/CLAUDE.md": "# Claude config\nThis is my config.\n",
 	}
 
 	for relPath, content := range configFiles {
@@ -546,17 +541,10 @@ func TestConfigPathsForBackup_CoversManagedAgentPaths(t *testing.T) {
 	homeDir := t.TempDir()
 
 	managedFiles := map[string]string{
-		".claude.json":                                `{"oauthAccount":{"emailAddress":"user@example.com"},"mcpServers":{"engram":{"command":"engram"}}}`,
-		".claude/CLAUDE.md":                           "# Claude",
-		".claude/themes/gentleman.json":               `{"name":"gentleman"}`,
-		".claude/themes/gentleman-cute.json":          `{"name":"Gentleman Cute"}`,
-		".config/opencode/AGENTS.md":                  "# OpenCode",
-		".config/opencode/themes/gentleman.json":      `{"theme":{}}`,
-		".config/opencode/themes/gentleman-cute.json": `{"theme":{}}`,
-		".config/opencode/opencode.json":              `{"model":"claude"}`,
-		".gemini/GEMINI.md":                           "# Gemini",
-		".cursor/rules/gentle-ai.mdc":                 "# Cursor rules",
-		".kimi/agent-routing.md":                      "# Kimi orchestrator and routing",
+		".claude.json":                       `{"oauthAccount":{"emailAddress":"user@example.com"},"mcpServers":{"engram":{"command":"engram"}}}`,
+		".claude/CLAUDE.md":                  "# Claude",
+		".claude/themes/gentleman.json":      `{"name":"gentleman"}`,
+		".claude/themes/gentleman-cute.json": `{"name":"Gentleman Cute"}`,
 	}
 	unmanagedFile := filepath.Join(homeDir, ".claude", "conversation-transcript.md")
 
@@ -808,85 +796,12 @@ func TestExecute_SuccessfulSnapshotHasNoWarning(t *testing.T) {
 
 // --- Phase 3: Adapter-driven configPathsForBackup ---
 
-// TestConfigPathsForBackup_CoversRegistryAgentsNotInOldList verifies that
-// configPathsForBackup covers managed paths for agents from the full registry,
-// not just the previous hardcoded 4-agent list (claude, opencode, gemini,
-// cursor). codex (~/.codex) was NOT in the old hardcoded list.
-func TestConfigPathsForBackup_CoversRegistryAgentsNotInOldList(t *testing.T) {
-	homeDir := t.TempDir()
-
-	// Create a file under codex config dir — not in old hardcoded list.
-	// Use uppercase AGENTS.md to match the codex CLI convention (fix for #299).
-	codexFile := filepath.Join(homeDir, ".codex", "AGENTS.md")
-	if err := os.MkdirAll(filepath.Dir(codexFile), 0o755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-	if err := os.WriteFile(codexFile, []byte("# Codex config"), 0o644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	paths := configPathsForBackup(homeDir)
-
-	pathSet := make(map[string]struct{}, len(paths))
-	for _, p := range paths {
-		pathSet[p] = struct{}{}
-	}
-
-	if _, ok := pathSet[codexFile]; !ok {
-		t.Errorf("configPathsForBackup() missing codex managed file %q — must cover registry agents, not just old hardcoded 4; got paths: %v", codexFile, paths)
-	}
-}
-
-// TestConfigPathsForBackup_GGAExtrasAreIncluded verifies that GGA-specific
-// paths (config file, runtime lib dir) are included in the backup paths even
-// though GGA is not an agent in the adapter registry. These are approved
-// non-agent extras that must be preserved outside the canonical managed set.
-func TestConfigPathsForBackup_GGAExtrasAreIncluded(t *testing.T) {
-	homeDir := t.TempDir()
-
-	if runtime.GOOS == "windows" {
-		t.Setenv("APPDATA", filepath.Join(homeDir, "AppData", "Roaming"))
-	}
-
-	// Create GGA config file at the platform-appropriate path
-	ggaConfigFile := gga.ConfigPath(homeDir)
-	if err := os.MkdirAll(filepath.Dir(ggaConfigFile), 0o755); err != nil {
-		t.Fatalf("MkdirAll gga config: %v", err)
-	}
-	if err := os.WriteFile(ggaConfigFile, []byte("gga-config"), 0o644); err != nil {
-		t.Fatalf("WriteFile gga config: %v", err)
-	}
-
-	// Create GGA runtime lib file at the platform-appropriate path
-	ggaLibFile := gga.RuntimePRModePath(homeDir)
-	if err := os.MkdirAll(filepath.Dir(ggaLibFile), 0o755); err != nil {
-		t.Fatalf("MkdirAll gga lib: %v", err)
-	}
-	if err := os.WriteFile(ggaLibFile, []byte("#!/bin/sh"), 0o755); err != nil {
-		t.Fatalf("WriteFile gga lib: %v", err)
-	}
-
-	paths := configPathsForBackup(homeDir)
-
-	pathSet := make(map[string]struct{}, len(paths))
-	for _, p := range paths {
-		pathSet[p] = struct{}{}
-	}
-
-	if _, ok := pathSet[ggaConfigFile]; !ok {
-		t.Errorf("configPathsForBackup() missing GGA config file %q — GGA extras must remain in backup; got paths: %v", ggaConfigFile, paths)
-	}
-	if _, ok := pathSet[ggaLibFile]; !ok {
-		t.Errorf("configPathsForBackup() missing GGA lib file %q — GGA extras must remain in backup; got paths: %v", ggaLibFile, paths)
-	}
-}
-
 // --- TestEnumerateFilesInDir_ExcludesSubdirs ---
 
 // TestEnumerateFilesInDir_ExcludesSubdirs verifies that enumerateFilesInDir skips
 // directories whose base name appears in the excludeDirNames set at ANY depth.
-// This is critical for agents like Gemini where heavy runtime dirs
-// (browser_recordings/) are nested 2+ levels deep (e.g. ~/.gemini/antigravity/browser_recordings/).
+// This is critical for agents where heavy runtime dirs
+// (plans/) are nested 2+ levels deep (e.g. ~/.claude/tools/plans/).
 func TestEnumerateFilesInDir_ExcludesSubdirs(t *testing.T) {
 	root := t.TempDir()
 
@@ -914,9 +829,9 @@ func TestEnumerateFilesInDir_ExcludesSubdirs(t *testing.T) {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	// Excluded subdir at depth 2 — simulates ~/.gemini/antigravity/browser_recordings/.
+	// Excluded subdir at depth 2 — simulates ~/.claude/tools/plans/.
 	// Must also be skipped.
-	nestedExcludedFile := filepath.Join(root, "antigravity", "browser_recordings", "video.dat")
+	nestedExcludedFile := filepath.Join(root, "tools", "plans", "video.dat")
 	if err := os.MkdirAll(filepath.Dir(nestedExcludedFile), 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
@@ -924,15 +839,15 @@ func TestEnumerateFilesInDir_ExcludesSubdirs(t *testing.T) {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	// Config file NEXT TO excluded dir inside antigravity — must be included.
-	nestedConfigFile := filepath.Join(root, "antigravity", "config.toml")
+	// Config file NEXT TO excluded dir inside tools — must be included.
+	nestedConfigFile := filepath.Join(root, "tools", "config.toml")
 	if err := os.WriteFile(nestedConfigFile, []byte(`[settings]`), 0o644); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
 	excludes := map[string]bool{
-		"projects":           true,
-		"browser_recordings": true,
+		"projects": true,
+		"plans":    true,
 	}
 
 	files, err := enumerateFilesInDir(root, excludes)
@@ -1055,46 +970,6 @@ func TestEnumerateFilesInDir_NilExcludesWalksEverything(t *testing.T) {
 	}
 }
 
-// TestConfigPathsForBackup_ExcludesPiSessionRuntimeFile verifies that upgrade
-// backups preserve managed Pi config without capturing session data.
-func TestConfigPathsForBackup_ExcludesPiSessionRuntimeFile(t *testing.T) {
-	t.Setenv("PI_CODING_AGENT_DIR", "")
-	homeDir := t.TempDir()
-
-	managedPiSettings := filepath.Join(homeDir, ".pi", "agent", "settings.json")
-	managedPiMCP := filepath.Join(homeDir, ".pi", "agent", "mcp.json")
-	runtimeSession := filepath.Join(homeDir, ".pi", "agent", "sessions", "session.jsonl")
-	for _, path := range []string{managedPiSettings, managedPiMCP, runtimeSession} {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatalf("MkdirAll %s: %v", path, err)
-		}
-		if err := os.WriteFile(path, []byte("data"), 0o644); err != nil {
-			t.Fatalf("WriteFile %s: %v", path, err)
-		}
-	}
-
-	if err := state.Write(homeDir, state.InstallState{
-		InstalledAgents: []string{string(model.AgentPi)},
-	}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-
-	paths := configPathsForBackup(homeDir)
-	pathSet := make(map[string]struct{}, len(paths))
-	for _, p := range paths {
-		pathSet[p] = struct{}{}
-	}
-
-	for _, managed := range []string{managedPiSettings, managedPiMCP} {
-		if _, ok := pathSet[managed]; !ok {
-			t.Errorf("configPathsForBackup missing Pi managed file %q", managed)
-		}
-	}
-	if _, ok := pathSet[runtimeSession]; ok {
-		t.Errorf("configPathsForBackup included Pi session runtime file %q", runtimeSession)
-	}
-}
-
 func TestConfigPathsForBackup_ExcludesRuntimeDirs(t *testing.T) {
 	homeDir := t.TempDir()
 
@@ -1109,28 +984,6 @@ func TestConfigPathsForBackup_ExcludesRuntimeDirs(t *testing.T) {
 
 	claudeExcludes := []string{"projects", "sessions", "plugins", "cache", "backups"}
 
-	// --- Gemini: config file (keep) + runtime dirs (exclude) ---
-	geminiConfig := filepath.Join(homeDir, ".gemini", "GEMINI.md")
-	if err := os.MkdirAll(filepath.Dir(geminiConfig), 0o755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-	if err := os.WriteFile(geminiConfig, []byte("# Gemini"), 0o644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	geminiExcludes := []string{"browser_recordings", "brain", "conversations"}
-
-	// --- OpenCode: managed config file (keep) + node_modules (exclude) ---
-	openCodeConfig := filepath.Join(homeDir, ".config", "opencode", "opencode.json")
-	if err := os.MkdirAll(filepath.Dir(openCodeConfig), 0o755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-	if err := os.WriteFile(openCodeConfig, []byte(`{"model":"free"}`), 0o644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	openCodeExcludes := []string{"node_modules"}
-
 	// Create excluded dirs with files for all agents.
 	type agentExclude struct {
 		base     string
@@ -1138,8 +991,6 @@ func TestConfigPathsForBackup_ExcludesRuntimeDirs(t *testing.T) {
 	}
 	agents := []agentExclude{
 		{filepath.Join(homeDir, ".claude"), claudeExcludes},
-		{filepath.Join(homeDir, ".gemini"), geminiExcludes},
-		{filepath.Join(homeDir, ".config", "opencode"), openCodeExcludes},
 	}
 
 	var excludedFiles []string
@@ -1156,16 +1007,6 @@ func TestConfigPathsForBackup_ExcludesRuntimeDirs(t *testing.T) {
 		}
 	}
 
-	// Gemini Antigravity temp dir is nested under antigravity/ and must also be excluded.
-	geminiAntigravityTmpFile := filepath.Join(homeDir, ".gemini", "antigravity", "tmp", "artifact.json")
-	if err := os.MkdirAll(filepath.Dir(geminiAntigravityTmpFile), 0o755); err != nil {
-		t.Fatalf("MkdirAll gemini antigravity tmp: %v", err)
-	}
-	if err := os.WriteFile(geminiAntigravityTmpFile, []byte("temp runtime data"), 0o644); err != nil {
-		t.Fatalf("WriteFile gemini antigravity tmp: %v", err)
-	}
-	excludedFiles = append(excludedFiles, geminiAntigravityTmpFile)
-
 	paths := configPathsForBackup(homeDir)
 	pathSet := make(map[string]struct{}, len(paths))
 	for _, p := range paths {
@@ -1173,7 +1014,7 @@ func TestConfigPathsForBackup_ExcludesRuntimeDirs(t *testing.T) {
 	}
 
 	// Config files must be present.
-	for _, cfg := range []string{claudeConfig, geminiConfig, openCodeConfig} {
+	for _, cfg := range []string{claudeConfig} {
 		if _, ok := pathSet[cfg]; !ok {
 			t.Errorf("configPathsForBackup missing config file %q", cfg)
 		}
@@ -1192,7 +1033,7 @@ func TestConfigPathsForBackup_ExcludesRuntimeDirs(t *testing.T) {
 // not just directly under the walked root. For example, mcp/cache/data.json is
 // excluded because "cache" matches the exclude list even at depth 2. This is the
 // accepted tradeoff — we skip all dirs named "cache" regardless of nesting to
-// ensure heavy runtime dirs like ~/.gemini/antigravity/browser_recordings/ are
+// ensure heavy runtime dirs like ~/.claude/tools/plans/ are
 // always excluded without requiring path-specific rules.
 func TestEnumerateFilesInDir_ExcludesNestedSameNameDir(t *testing.T) {
 	root := t.TempDir()
@@ -1328,15 +1169,15 @@ func TestEnumerateFilesInDir_CaseInsensitiveExclude(t *testing.T) {
 // lists a subset of agents, configPathsForBackup backs up only those agents'
 // config paths — NOT all detected config dirs.
 //
-// Scenario: state.json has 1 agent (claude-code); filesystem also has gemini-cli.
-// Backup must include claude-code paths but NOT gemini-cli paths.
+// Scenario: state.json has 1 agent (claude-code); filesystem also has a foreign dir.
+// Backup must include claude-code paths but NOT the foreign paths.
 func TestConfigPathsForBackup_StateWinsOverFilesystem(t *testing.T) {
 	homeDir := t.TempDir()
 
 	// Create both agent config dirs on disk (simulates filesystem detection).
 	claudeDir := filepath.Join(homeDir, ".claude")
-	geminiDir := filepath.Join(homeDir, ".gemini")
-	for _, dir := range []string{claudeDir, geminiDir} {
+	otherDir := filepath.Join(homeDir, ".other-agent")
+	for _, dir := range []string{claudeDir, otherDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("mkdir %s: %v", dir, err)
 		}
@@ -1346,10 +1187,10 @@ func TestConfigPathsForBackup_StateWinsOverFilesystem(t *testing.T) {
 	if err := os.WriteFile(claudeSettings, []byte(`{}`), 0o644); err != nil {
 		t.Fatalf("write %s: %v", claudeSettings, err)
 	}
-	// Write a gemini config file that should NOT be backed up (not in state).
-	geminiSettings := filepath.Join(geminiDir, "settings.json")
-	if err := os.WriteFile(geminiSettings, []byte(`{}`), 0o644); err != nil {
-		t.Fatalf("write %s: %v", geminiSettings, err)
+	// Write a foreign config file that should NOT be backed up (not in state).
+	otherSettings := filepath.Join(otherDir, "settings.json")
+	if err := os.WriteFile(otherSettings, []byte(`{}`), 0o644); err != nil {
+		t.Fatalf("write %s: %v", otherSettings, err)
 	}
 
 	// Write state.json with only claude-code — this is the user's explicit selection.
@@ -1365,9 +1206,9 @@ func TestConfigPathsForBackup_StateWinsOverFilesystem(t *testing.T) {
 		pathSet[p] = struct{}{}
 	}
 
-	// Gemini settings must NOT appear in backup — not in state.json.
-	if _, ok := pathSet[geminiSettings]; ok {
-		t.Errorf("configPathsForBackup included gemini-cli settings %q which is not in state.json; state.json should be the source of truth", geminiSettings)
+	// Foreign settings must NOT appear in backup — not in state.json.
+	if _, ok := pathSet[otherSettings]; ok {
+		t.Errorf("configPathsForBackup included settings %q which is not in state.json; state.json should be the source of truth", otherSettings)
 	}
 }
 
@@ -1481,96 +1322,6 @@ func mockCmd(name string, args ...string) *exec.Cmd {
 	return exec.Command(name, args...)
 }
 
-// TestManagedAgentBackupPathsOpenCodePluginsFollowXDGConfigHome pins #3219 for
-// the pre-upgrade snapshot: the managed OpenCode plugins live wherever the
-// adapter resolves the config directory, so the backup must snapshot them
-// there, and it must cover the current managed plugin set.
-func TestManagedAgentBackupPathsOpenCodePluginsFollowXDGConfigHome(t *testing.T) {
-	homeDir := t.TempDir()
-	xdg := filepath.Join(homeDir, ".xdg")
-	t.Setenv("HOME", homeDir)
-	t.Setenv("USERPROFILE", homeDir)
-	t.Setenv("XDG_CONFIG_HOME", xdg)
-
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	adapter, ok := reg.Get(model.AgentOpenCode)
-	if !ok {
-		t.Fatal("opencode adapter not found in registry")
-	}
-
-	paths := managedAgentBackupPaths(homeDir, adapter, log.Writer())
-	pathSet := make(map[string]struct{}, len(paths))
-	for _, p := range paths {
-		pathSet[p] = struct{}{}
-		if strings.HasPrefix(p, filepath.Join(homeDir, ".config", "opencode", "plugins")) {
-			t.Fatalf("backup path %q ignores XDG_CONFIG_HOME", p)
-		}
-	}
-	for _, name := range opencoderuntimeplugins.OpenCodePluginLifecycleNames(model.AgentOpenCode) {
-		want := filepath.Join(xdg, "opencode", "plugins", name)
-		if _, ok := pathSet[want]; !ok {
-			t.Fatalf("backup paths miss managed plugin %q; got %v", want, paths)
-		}
-	}
-}
-
-// The pre-upgrade snapshot covers exactly the plugin paths the managed plugin
-// install can write or retire, for every plugin-receiving agent.
-func TestManagedAgentBackupPathsKilocodePluginLifecycle(t *testing.T) {
-	homeDir := t.TempDir()
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	adapter, ok := reg.Get(model.AgentKilocode)
-	if !ok {
-		t.Fatal("kilocode adapter not found in registry")
-	}
-	paths := managedAgentBackupPaths(homeDir, adapter, log.Writer())
-	for _, want := range opencoderuntimeplugins.PluginPaths(homeDir, adapter) {
-		if !slices.Contains(paths, want) {
-			t.Errorf("backup paths miss Kilocode plugin %q", want)
-		}
-	}
-	if len(opencoderuntimeplugins.PluginPaths(homeDir, adapter)) == 0 {
-		t.Fatal("no Kilocode plugin paths")
-	}
-}
-
-// TestManagedAgentBackupPathsOpenCodeDefaultAgentOwnershipFollowsConfigDir
-// pins that the snapshot targets the default-agent ownership record beside the
-// effective OpenCode settings path, which honors an absolute
-// OPENCODE_CONFIG_DIR, because that is where the routing step writes it.
-func TestManagedAgentBackupPathsOpenCodeDefaultAgentOwnershipFollowsConfigDir(t *testing.T) {
-	homeDir := t.TempDir()
-	configDir := t.TempDir()
-	t.Setenv("HOME", homeDir)
-	t.Setenv("USERPROFILE", homeDir)
-	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("OPENCODE_CONFIG_DIR", configDir)
-
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	adapter, ok := reg.Get(model.AgentOpenCode)
-	if !ok {
-		t.Fatal("opencode adapter not found in registry")
-	}
-
-	want := filepath.Join(configDir, ".gentle-ai-default-agent.json")
-	paths := managedAgentBackupPaths(homeDir, adapter, log.Writer())
-	for _, p := range paths {
-		if p == want {
-			return
-		}
-	}
-	t.Fatalf("backup paths miss default-agent ownership record %q; got %v", want, paths)
-}
-
 // The upgrade snapshot declares the same retired SDD agent inventory the
 // upgraded binary's sync removes (#5157, #5253).
 func TestManagedAgentBackupPathsIncludeRetiredSDDAgents(t *testing.T) {
@@ -1579,7 +1330,7 @@ func TestManagedAgentBackupPathsIncludeRetiredSDDAgents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentCursor, model.AgentKimi} {
+	for _, agent := range []model.AgentID{model.AgentClaudeCode} {
 		adapter, ok := reg.Get(agent)
 		if !ok {
 			t.Fatalf("default registry does not contain %s", agent)
@@ -1589,37 +1340,6 @@ func TestManagedAgentBackupPathsIncludeRetiredSDDAgents(t *testing.T) {
 		paths := managedAgentBackupPaths(homeDir, adapter, &bytes.Buffer{})
 		if !slices.Contains(paths, want) {
 			t.Errorf("%s upgrade snapshot omits %s", agent, want)
-		}
-	}
-}
-
-// The upgraded binary's sync retires the OpenCode family's SDD settings
-// entries and shared prompts (#5157, #5182), so the snapshot holds them.
-func TestManagedAgentBackupPathsIncludeRetiredOpenCodeSDDSettings(t *testing.T) {
-	homeDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", "")
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	prompt := filepath.Join(homeDir, ".config", "opencode", "prompts", "sdd", "sdd-apply.md")
-	writeRetiredFixture(t, prompt)
-	for agent, want := range map[model.AgentID][]string{
-		model.AgentOpenCode: {
-			filepath.Join(homeDir, ".config", "opencode", "opencode.json"),
-			prompt,
-		},
-		model.AgentKilocode: {filepath.Join(homeDir, ".config", "kilo", "opencode.json")},
-	} {
-		adapter, ok := reg.Get(agent)
-		if !ok {
-			t.Fatalf("default registry does not contain %s", agent)
-		}
-		paths := managedAgentBackupPaths(homeDir, adapter, &bytes.Buffer{})
-		for _, path := range want {
-			if !slices.Contains(paths, path) {
-				t.Errorf("%s upgrade snapshot omits %s", agent, path)
-			}
 		}
 	}
 }
@@ -1653,8 +1373,6 @@ func TestManagedAgentBackupPathsIncludeRetiredSDDSkillsAndCommands(t *testing.T)
 			filepath.Join(homeDir, ".claude", "commands", "gentle-sdd-apply.md"),
 			filepath.Join(homeDir, ".claude", "commands", "sdd-apply.md"),
 		},
-		model.AgentCodex:    {filepath.Join(homeDir, ".codex", "skills", "sdd-verify", "references", "report-format.md")},
-		model.AgentQwenCode: {filepath.Join(homeDir, ".qwen", "commands", "sdd-init.md")},
 	} {
 		adapter, ok := reg.Get(agent)
 		if !ok {
@@ -1711,124 +1429,6 @@ func TestManagedAgentBackupPathsOmitAbsentRetiredSDDPaths(t *testing.T) {
 	}
 }
 
-// The upgraded binary's sync retires Codex's SDD profiles and the SDD block
-// of its lowercase agents.md, and Kimi's SDD module and its legacy include
-// (#5157), so the snapshot holds every one of them that exists.
-func TestManagedAgentBackupPathsIncludeRetiredCodexAndKimiSDDFiles(t *testing.T) {
-	homeDir := t.TempDir()
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for agent, want := range map[model.AgentID][]string{
-		model.AgentCodex: {
-			filepath.Join(homeDir, ".codex", "sdd-strong.config.toml"),
-			filepath.Join(homeDir, ".codex", "agents.md"),
-		},
-		// The current kimi-code root does not hide the legacy files.
-		model.AgentKimi: {
-			filepath.Join(homeDir, ".kimi", "sdd-orchestrator.md"),
-			filepath.Join(homeDir, ".kimi", "KIMI.md"),
-		},
-	} {
-		for _, path := range want {
-			writeRetiredFixture(t, path)
-		}
-		if err := os.MkdirAll(filepath.Join(homeDir, ".kimi-code"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		adapter, ok := reg.Get(agent)
-		if !ok {
-			t.Fatalf("default registry does not contain %s", agent)
-		}
-		paths := managedAgentBackupPaths(homeDir, adapter, &bytes.Buffer{})
-		for _, path := range want {
-			if !slices.Contains(paths, path) {
-				t.Errorf("%s upgrade snapshot omits %s", agent, path)
-			}
-		}
-	}
-}
-
-// Absent retired files never enter the upgrade snapshot: a restore would
-// delete a file the user created there later. Prompts behind a symlinked
-// directory are not declared either; retirement never enters it.
-func TestManagedAgentBackupPathsOmitAbsentRetiredRuntimeFiles(t *testing.T) {
-	homeDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", "")
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	absent := map[model.AgentID][]string{
-		model.AgentOpenCode: {filepath.Join(homeDir, ".config", "opencode", "prompts", "sdd", "sdd-apply.md")},
-		model.AgentCodex: {
-			filepath.Join(homeDir, ".codex", "sdd-strong.config.toml"),
-			filepath.Join(homeDir, ".codex", "agents.md"),
-		},
-		model.AgentKimi: {filepath.Join(homeDir, ".kimi", "sdd-orchestrator.md")},
-	}
-	for agent, paths := range absent {
-		adapter, ok := reg.Get(agent)
-		if !ok {
-			t.Fatalf("default registry does not contain %s", agent)
-		}
-		got := managedAgentBackupPaths(homeDir, adapter, &bytes.Buffer{})
-		for _, path := range paths {
-			if slices.Contains(got, path) {
-				t.Errorf("%s snapshot records absent retired path %s", agent, path)
-			}
-		}
-	}
-
-	dotfiles := filepath.Join(homeDir, "dotfiles")
-	writeRetiredFixture(t, filepath.Join(dotfiles, "sdd-apply.md"))
-	prompts := filepath.Join(homeDir, ".config", "opencode", "prompts", "sdd")
-	if err := os.MkdirAll(filepath.Dir(prompts), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(dotfiles, prompts); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
-	}
-	adapter, _ := reg.Get(model.AgentOpenCode)
-	if got := managedAgentBackupPaths(homeDir, adapter, &bytes.Buffer{}); slices.Contains(got, filepath.Join(prompts, "sdd-apply.md")) {
-		t.Error("snapshot declares a prompt through a symlinked prompts directory")
-	}
-}
-
-// Retirement never enters a symlinked ~/.codex or ~/.kimi, so the snapshot
-// never declares a prompt behind one.
-func TestManagedAgentBackupPathsOmitPromptsBehindSymlinkedRuntimeDirs(t *testing.T) {
-	homeDir := t.TempDir()
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dotfiles := t.TempDir()
-	writeRetiredFixture(t, filepath.Join(dotfiles, "codex", "agents.md"))
-	writeRetiredFixture(t, filepath.Join(dotfiles, "kimi", "KIMI.md"))
-	for name, target := range map[string]string{".codex": "codex", ".kimi": "kimi"} {
-		if err := os.Symlink(filepath.Join(dotfiles, target), filepath.Join(homeDir, name)); err != nil {
-			t.Skipf("symlinks unavailable: %v", err)
-		}
-	}
-	if err := os.MkdirAll(filepath.Join(homeDir, ".kimi-code"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for agent, path := range map[model.AgentID]string{
-		model.AgentCodex: filepath.Join(homeDir, ".codex", "agents.md"),
-		model.AgentKimi:  filepath.Join(homeDir, ".kimi", "KIMI.md"),
-	} {
-		adapter, ok := reg.Get(agent)
-		if !ok {
-			t.Fatalf("default registry does not contain %s", agent)
-		}
-		if slices.Contains(managedAgentBackupPaths(homeDir, adapter, &bytes.Buffer{}), path) {
-			t.Errorf("%s snapshot declares %s behind a symlinked directory", agent, path)
-		}
-	}
-}
-
 // TestClaudePilotSnapshotRestoreRemovesModulePilot pins the #5256 S27 contract:
 // an upgrade snapshot taken before the Claude module pilot existed records its
 // nine known paths as absent, so manually restoring it after a later pilot
@@ -1844,9 +1444,8 @@ func TestClaudePilotSnapshotRestoreRemovesModulePilot(t *testing.T) {
 	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentClaudeCode)}}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
-	options := agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewExecutionContractFor}
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
-		t.Fatalf("install monolithic core: %v", err)
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{}); err != nil {
+		t.Fatalf("install core: %v", err)
 	}
 	corePath := filepath.Join(home, ".claude", "CLAUDE.md")
 	original, err := os.ReadFile(corePath)
@@ -1866,31 +1465,24 @@ func TestClaudePilotSnapshotRestoreRemovesModulePilot(t *testing.T) {
 		t.Fatalf("snapshot: %v", err)
 	}
 
-	options.ClaudeGlobalModules = true
-	installed, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options)
-	if err != nil {
-		t.Fatalf("install pilot: %v", err)
-	}
-	known, err := agentguidance.RoutingPathsWithOptions(home, model.AgentClaudeCode, options)
+	known, err := agentguidance.RoutingPathsWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{ClaudeGlobalModules: true})
 	if err != nil || len(known) != 9 || known[0] != corePath {
 		t.Fatalf("pilot paths = %v, %v; want the core and eight module paths", known, err)
 	}
 	moduleDir := filepath.Dir(known[1])
-	written := make(map[string]bool, len(installed.Files))
-	for _, path := range installed.Files {
-		written[path] = true
+	// An old pilot install after the snapshot: a core, one module and the ledger.
+	userModified, userCreated := known[1], known[2]
+	if err := os.MkdirAll(moduleDir, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	var userModified, userCreated string
-	for _, path := range known[1 : len(known)-1] {
-		switch {
-		case written[path] && userModified == "":
-			userModified = path
-		case !written[path] && userCreated == "":
-			userCreated = path
+	for path, body := range map[string]string{
+		corePath:            "pilot core\n",
+		userModified:        "module\n",
+		known[len(known)-1]: "{}\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if userModified == "" || userCreated == "" || !written[known[len(known)-1]] {
-		t.Fatalf("pilot wrote %v; want a module, an unused known module name and the ledger", installed.Files)
 	}
 	unknown := filepath.Join(moduleDir, "notes.md")
 	for path, body := range map[string]string{userModified: "user edit\n", userCreated: "user module\n", unknown: "user notes\n"} {
@@ -1904,7 +1496,7 @@ func TestClaudePilotSnapshotRestoreRemovesModulePilot(t *testing.T) {
 	}
 
 	if got, err := os.ReadFile(corePath); err != nil || !bytes.Equal(got, original) {
-		t.Fatalf("restored core differs from the monolithic snapshot (err %v)", err)
+		t.Fatalf("restored core differs from the snapshot (err %v)", err)
 	}
 	for _, path := range known[1:] {
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {

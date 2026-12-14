@@ -1,8 +1,8 @@
 package planner
 
 import (
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/catalog"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 func BuildReviewPayload(selection model.Selection, resolved ResolvedPlan) ReviewPayload {

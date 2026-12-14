@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
 )
 
 func TestNewRejectsEmptyRoots(t *testing.T) {
@@ -358,4 +358,9 @@ func TestHashMatchesSha256(t *testing.T) {
 func sha256Hex(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])
+}
+
+// Write is a test-only shorthand for WriteWithMode with no explicit mode.
+func (j *Journal) Write(path string, data []byte) (OwnedFile, error) {
+	return j.WriteWithMode(path, data, 0)
 }

@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/app"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/cli"
+	"github.com/carsimax/gentle-claude/v5/internal/app"
+	"github.com/carsimax/gentle-claude/v5/internal/assets"
+	"github.com/carsimax/gentle-claude/v5/internal/cli"
 )
 
 // This corpus exists because of #2506: the product states runnable commands
@@ -46,7 +46,7 @@ type documentedInvocation struct {
 
 // --- extraction -----------------------------------------------------------
 
-var inlineInvocationRegexp = regexp.MustCompile("`(gentle-ai [^`\n]+)`")
+var inlineInvocationRegexp = regexp.MustCompile("`(gentle-(?:claude|ai) [^`\n]+)`")
 
 func extractInvocations(source, content string) []documentedInvocation {
 	var out []documentedInvocation
@@ -65,7 +65,7 @@ func extractInvocations(source, content string) []documentedInvocation {
 				index++
 				command = strings.TrimSuffix(command, "\\") + " " + strings.TrimSpace(lines[index])
 			}
-			if strings.HasPrefix(command, "gentle-ai ") {
+			if strings.HasPrefix(command, "gentle-ai ") || strings.HasPrefix(command, "gentle-claude ") {
 				out = append(out, documentedInvocation{source: at, command: command})
 			}
 			continue
@@ -225,7 +225,7 @@ func classifyWords(words []string, safeVerbs map[string]bool, repo string) ([]st
 			// A placeholder is only substitutable where a value belongs: in a
 			// --flag word or as the value of the bare flag before it. In a
 			// verb or positional slot the command's own identity is
-			// templated ("gentle-ai review <verb>"), a reference to a family
+			// templated ("gentle-claude review <verb>"), a reference to a family
 			// of commands rather than a runnable claim.
 			bareFlagBefore := index > 0 && strings.HasPrefix(words[index-1], "--") && !strings.Contains(words[index-1], "=")
 			if !strings.HasPrefix(word, "--") && !bareFlagBefore {
@@ -407,7 +407,7 @@ func TestDocumentedInvocationsRunAsDocumented(t *testing.T) {
 	}
 	// Retired terms across all living docs are guarded by
 	// TestLivingDocsDoNotAdvertiseRetiredTerms.
-	for _, name := range []string{"README.md", "docs/intended-usage.md", "docs/agents.md", "docs/pi.md"} {
+	for _, name := range []string{"README.md", "docs/intended-usage.md", "docs/agents.md"} {
 		content, err := os.ReadFile(filepath.Join("..", "..", name))
 		if err != nil {
 			t.Fatal(err)

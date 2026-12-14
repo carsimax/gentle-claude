@@ -5,11 +5,11 @@ reported blocker never converts authorized work into a question for the human:
 the agent continues the runnable in-scope work and reports what is actually
 outstanding.
 
-This page describes the rule the ODD Close of every runtime states. Close only
-when no runnable authorized step remains, then report the outcome. Each capable
-orchestrator states the continue rule under Authorized work continuity; its
-Native Checking Contract points at the Close instead of
-restating it, because the close is installed beside it. It is shipped
+This page describes the rule the ODD Close states. Close only
+when no runnable authorized step remains, then report the outcome. The
+`odd-workflow` skill states the continue rule under Authorized work continuity;
+its Native Checking Contract points at the Close instead of
+restating it, because the close is in the same skill. It is shipped
 policy text, not a claim about model behavior; the rule is not enforced by a
 runtime watchdog.
 
@@ -73,12 +73,9 @@ abandoning runnable work or presenting an unverified outcome as final.
 
 | Surface | Carrier |
 |---------|---------|
-| ODD close, Pi | `internal/components/agentguidance/routing.go` (rendered as the provider contract bundle's `routing/pi.md`) |
-| ODD close, every other runtime | The shared close gate in the same file, rendered into each runtime's routing block |
-| Authorized work continuity (first sentence of the rule) | `internal/assets/skills/_shared/odd-orchestrator-sections.md`, `Orchestrator Identity and Role` |
-| Native Checking Contract pointer to the close, runtimes with receipt-driven development | The inline section of each `internal/assets/<runtime>/orchestrator.md` |
-| Native Checking Contract pointer to the close, every other runtime | `internal/assets/skills/_shared/odd-orchestrator-sections.md`, `Native Checking Contract (ODD only)` |
-| Installed orchestrator carriers, compact variants | Generated from the same sources; never hand-edited copies |
+| ODD close, authorized work continuity, Native Checking Contract pointer | `internal/assets/skills/odd-workflow/SKILL.md` and its `references/odd-reference.md`, loaded on demand |
+| Review lifecycle and its entry rule | `internal/assets/skills/rdd-review/SKILL.md` and `internal/assets/skills/_shared/review-execution-contract.md` |
+| Always-loaded pointer to both skills | `internal/assets/claude/minimal-guidance.md`, the minimal `orchestrator` block of `CLAUDE.md` |
 
 ## Boundaries
 

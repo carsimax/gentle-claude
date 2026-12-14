@@ -1,3 +1,4 @@
+// Package telemetryruntime owns native runtime event adapters.
 package telemetryruntime
 
 import (
@@ -10,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
+	"github.com/carsimax/gentle-claude/v5/internal/telemetry"
 )
 
 // SendClaude handles one Claude Code hook in memory and sends at most once.
@@ -110,4 +111,12 @@ func readClaudeFile(home, source string, limit int, tail bool) ([]byte, bool, er
 func withinClaudeHome(home, candidate string) bool {
 	rel, err := filepath.Rel(home, candidate)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
+func allowed(home string, getenv func(string) string) bool {
+	if !telemetry.Decide(getenv, telemetry.State{Enabled: true}).Enabled {
+		return false
+	}
+	state, err := telemetry.LoadPolicyState(home)
+	return err == nil && state.NoticeShown && telemetry.Decide(getenv, state).Enabled
 }

@@ -109,3 +109,14 @@ func TestValidateRuntimeStoreMode(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveNpmPackages(t *testing.T) {
+	if got := resolveNpmPackages(nil); len(got) != 0 {
+		t.Fatalf("resolveNpmPackages(nil) = %v, want no default npm package", got)
+	}
+	want := repeatableFlag{"example-package"}
+	got := resolveNpmPackages(want)
+	if len(got) != 1 || got[0] != "example-package" {
+		t.Fatalf("resolveNpmPackages(%v) = %v, want the explicit packages unchanged", want, got)
+	}
+}

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // cannedSKILL is a valid SKILL.md response that the MockEngine returns.
@@ -84,7 +84,7 @@ func TestIntegration_FullAgentBuilderFlow(t *testing.T) {
 
 	adapters := []AdapterInfo{
 		{AgentID: model.AgentClaudeCode, SkillsDir: dir1},
-		{AgentID: model.AgentOpenCode, SkillsDir: dir2},
+		{AgentID: model.AgentID("opencode"), SkillsDir: dir2},
 	}
 
 	results, err := Install(agent, adapters, "")
@@ -125,7 +125,7 @@ func TestIntegration_FullAgentBuilderFlow(t *testing.T) {
 		Description:      agent.Description,
 		CreatedAt:        time.Now().UTC(),
 		GenerationEngine: model.AgentClaudeCode,
-		InstalledAgents:  []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode},
+		InstalledAgents:  []model.AgentID{model.AgentClaudeCode, model.AgentID("opencode")},
 	})
 
 	if err := SaveRegistry(regPath, reg); err != nil {

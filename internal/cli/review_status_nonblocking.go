@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // reviewStatusNonBlockingFindings reads the non-blocking findings STATUS
@@ -26,7 +26,7 @@ func reviewStatusNonBlockingFindings(ctx context.Context, root string, native re
 		return nil, fmt.Errorf("read review lineage for non-blocking findings: %w", err)
 	}
 	if record.Revision != native.Revision {
-		return nil, fmt.Errorf("review lineage %s changed while STATUS read it; rerun the same gentle-ai review status command with unchanged arguments", native.LineageID)
+		return nil, fmt.Errorf("review lineage %s changed while STATUS read it; rerun the same gentle-claude review status command with unchanged arguments", native.LineageID)
 	}
 	return reviewtransaction.NonBlockingFindingSetFor(record.State), nil
 }

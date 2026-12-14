@@ -10,12 +10,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kiro"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/trae"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/vscode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/windsurf"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
 )
 
 // UserHomeDirFn is the function used to resolve the user's home directory.
@@ -129,28 +124,34 @@ func WithConfigRoots(roots []string, homeDir string, targets []string) []string 
 }
 
 // productConfigDirs returns the product-owned directories Windows backup
-// targets resolve to outside the profile: %APPDATA%\gga (globalBackupTargets
-// records it in every uninstall manifest) and the kiro, Windsurf, VS Code and
-// Trae User folders, each from the GOOS-injectable resolver its adapter writes
-// through. VS Code and Trae honor %APPDATA% only for the real user home, so for
-// any other home their folder resolves inside it and WithConfigRoots skips it.
-// Elsewhere every target lives under the home root, so there are none and the
-// restore roots stay exactly the caller's.
+// targets resolve to outside the profile: the retired %APPDATA%\gga, which
+// earlier uninstall manifests record. Elsewhere every target lives under the
+// home root, so there are none and the restore roots stay exactly the caller's.
 func productConfigDirs(homeDir string) []string {
 	if ConfigRootsGOOS != "windows" {
 		return nil
 	}
 	dirs := []string{
-		gga.ConfigDir(homeDir, ConfigRootsGOOS),
-		kiro.UserDir(homeDir, ConfigRootsGOOS),
-		windsurf.UserDir(homeDir, ConfigRootsGOOS),
-		vscode.UserDir(homeDir, ConfigRootsGOOS),
-		trae.UserDir(homeDir, ConfigRootsGOOS),
+		legacyGGAConfigDir(homeDir, ConfigRootsGOOS),
 	}
 	for i, dir := range dirs {
 		dirs[i] = filepath.Clean(dir)
 	}
 	return dirs
+}
+
+// legacyGGAConfigDir resolves the retired GGA config directory. GGA is no longer
+// installed, but manifests written by earlier versions record targets under it,
+// so restoring them must keep admitting this directory as a product root.
+func legacyGGAConfigDir(homeDir string, goos string) string {
+	if goos == "windows" {
+		appData := os.Getenv("APPDATA")
+		if appData == "" {
+			appData = filepath.Join(homeDir, "AppData", "Roaming")
+		}
+		return filepath.Join(appData, "gga")
+	}
+	return filepath.Join(homeDir, ".config", "gga")
 }
 
 // canonicalPath resolves symlinks and, on Windows, 8.3 short names in the

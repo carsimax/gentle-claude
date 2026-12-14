@@ -1,9 +1,7 @@
 package model
 
 import (
-	"fmt"
 	"maps"
-	"strings"
 )
 
 // ClaudeModelAlias represents one of the Claude model tiers used for
@@ -125,21 +123,6 @@ func ResolveClaudeAssignment(legacy map[string]ClaudeModelAlias, phases map[stri
 		return value
 	}
 	return merged["default"]
-}
-
-// RenderClaudeODDAssignments provides native Agent arguments for ODD workers.
-func RenderClaudeODDAssignments(legacy map[string]ClaudeModelAlias, phases map[string]ClaudePhaseAssignment) string {
-	var b strings.Builder
-	b.WriteString("| ODD worker class | Model | Effort |\n|---|---|---|\n")
-	for _, role := range []string{"odd-explorer", "odd-worker", "odd-verify"} {
-		assignment := ResolveClaudeAssignment(legacy, phases, role)
-		effort := string(assignment.Effort)
-		if assignment.Effort == ClaudeEffortDefault {
-			effort = "default"
-		}
-		fmt.Fprintf(&b, "| `%s` | `%s` | `%s` |\n", role, assignment.Model, effort)
-	}
-	return b.String()
 }
 
 // ClaudePhaseAssignmentsFromLegacy converts the historical model-only map into

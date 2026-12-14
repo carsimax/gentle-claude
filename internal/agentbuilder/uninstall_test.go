@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agentbuilder"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agentbuilder"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 func TestValidateAgentName(t *testing.T) {
@@ -51,7 +51,7 @@ func TestUninstall_Success(t *testing.T) {
 
 	adapters := []agentbuilder.AdapterInfo{
 		{AgentID: model.AgentClaudeCode, SkillsDir: claudeSkills},
-		{AgentID: model.AgentOpenCode, SkillsDir: opencodeSkills},
+		{AgentID: model.AgentID("opencode"), SkillsDir: opencodeSkills},
 	}
 
 	// Install 2 agents on disk

@@ -187,7 +187,7 @@ printf '%s\n' "$*" >>"$GH_CALL_LOG"
 tag=${RELEASE_VERIFICATION_TAG:-$GITHUB_REF_NAME}
 if [[ "$1" == api && "$2" == "repos/$GITHUB_REPOSITORY/releases/tags/$tag" ]]; then
   cat <<JSON
-{"tag_name":"$tag","draft":false,"prerelease":false,"assets":[{"name":"gentle-ai_1.2.3_darwin_amd64.tar.gz"},{"name":"gentle-ai_1.2.3_darwin_arm64.tar.gz"},{"name":"gentle-ai_1.2.3_linux_amd64.tar.gz"},{"name":"gentle-ai_1.2.3_linux_arm64.tar.gz"},{"name":"gentle-ai-review-provider-contract-1.7.0.tar.gz"},{"name":"gentle-ai-release-provenance-v1.tar.gz"},{"name":"checksums.txt"},{"name":"checksums.txt.minisig"}]}
+{"tag_name":"$tag","draft":false,"prerelease":false,"assets":[{"name":"gentle-claude_1.2.3_darwin_amd64.tar.gz"},{"name":"gentle-claude_1.2.3_darwin_arm64.tar.gz"},{"name":"gentle-claude_1.2.3_linux_amd64.tar.gz"},{"name":"gentle-claude_1.2.3_linux_arm64.tar.gz"},{"name":"gentle-claude-review-provider-contract-1.7.0.tar.gz"},{"name":"gentle-claude-release-provenance-v1.tar.gz"},{"name":"checksums.txt"},{"name":"checksums.txt.minisig"}]}
 JSON
   exit 0
 fi
@@ -203,11 +203,11 @@ if [[ "$1" == release && "$2" == download && "$3" == "$tag" ]]; then
   [[ -n "$directory" ]]
   mkdir -p "$directory"
   for platform in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64; do
-    printf 'archive %s\n' "$platform" >"$directory/gentle-ai_1.2.3_${platform}.tar.gz"
+    printf 'archive %s\n' "$platform" >"$directory/gentle-claude_1.2.3_${platform}.tar.gz"
   done
-  printf 'provider contract\n' >"$directory/gentle-ai-review-provider-contract-1.7.0.tar.gz"
-  printf 'release provenance\n' >"$directory/gentle-ai-release-provenance-v1.tar.gz"
-  (cd "$directory" && sha256sum gentle-ai_1.2.3_*.tar.gz gentle-ai-review-provider-contract-1.7.0.tar.gz gentle-ai-release-provenance-v1.tar.gz >checksums.txt)
+  printf 'provider contract\n' >"$directory/gentle-claude-review-provider-contract-1.7.0.tar.gz"
+  printf 'release provenance\n' >"$directory/gentle-claude-release-provenance-v1.tar.gz"
+  (cd "$directory" && sha256sum gentle-claude_1.2.3_*.tar.gz gentle-claude-review-provider-contract-1.7.0.tar.gz gentle-claude-release-provenance-v1.tar.gz >checksums.txt)
   printf 'test signature\n' >"$directory/checksums.txt.minisig"
   exit 0
 fi
@@ -354,11 +354,11 @@ func TestGoReleaserSignsBoundManifestAndInjectsTrustAnchors(t *testing.T) {
 		`- "${artifact}"`,
 		`- "${signature}"`,
 		`repo=Gentleman-Programming/gentle-ai;tag={{ .Tag }}`,
-		`github.com/gentleman-programming/gentle-ai/v5/internal/update/upgrade.releaseMinisignPublicKeys={{ .Env.MINISIGN_PUBLIC_KEYS_CANONICAL }}`,
+		`github.com/carsimax/gentle-claude/v5/internal/update/upgrade.releaseMinisignPublicKeys={{ .Env.MINISIGN_PUBLIC_KEYS_CANONICAL }}`,
 		"-trimpath",
 		"go run ./internal/releaseprovenancecmd --out .goreleaser-provenance/manifest.json --config .goreleaser.yaml --goreleaser-version v2.15.2",
 		"id: release-provenance",
-		"gentle-ai-release-provenance-v1",
+		"gentle-claude-release-provenance-v1",
 		"src: .goreleaser-provenance/manifest.json",
 		"mode: 0644",
 		"mtime: \"1970-01-01T00:00:00Z\"",
@@ -462,8 +462,8 @@ func TestReleaseSecurityScriptsAreSyntacticallyValidAndFailClosed(t *testing.T) 
 				`canonicalize-release-public-keys.sh`,
 				`MINISIGN_PUBLIC_KEYS`,
 				`sha256sum --check --strict`,
-				`gentle-ai_${version}_linux_amd64.tar.gz`,
-				`gentle-ai-release-provenance-v1.tar.gz`,
+				`gentle-claude_${version}_linux_amd64.tar.gz`,
+				`gentle-claude-release-provenance-v1.tar.gz`,
 				`checksums.txt.minisig`,
 			},
 		},
@@ -632,16 +632,16 @@ cat "$FAKE_GH_RESPONSE"
 func TestCanonicalReleasePublicKeysControlRealLinkerBuild(t *testing.T) {
 	repoRoot := filepath.Clean(filepath.Join("..", ".."))
 	publicKey := strings.TrimSpace(readRepositoryFile(t, "internal", "update", "upgrade", "testdata", "minisign-test.pub"))
-	const linkerTarget = "github.com/gentleman-programming/gentle-ai/v5/internal/update/upgrade.releaseMinisignPublicKeys"
+	const linkerTarget = "github.com/carsimax/gentle-claude/v5/internal/update/upgrade.releaseMinisignPublicKeys"
 	const injectedOverride = "AUDIT_OVERRIDE"
 
 	build := func(t *testing.T, raw string) (string, []byte, error) {
 		t.Helper()
-		outPath := filepath.Join(t.TempDir(), "gentle-ai")
+		outPath := filepath.Join(t.TempDir(), "gentle-claude")
 		cmd := exec.Command("bash", "-c", `
 set -euo pipefail
 canonical=$(./scripts/canonicalize-release-public-keys.sh)
-go build -trimpath -o "$OUT" -ldflags "-X $LINKER_TARGET=$canonical" ./cmd/gentle-ai
+go build -trimpath -o "$OUT" -ldflags "-X $LINKER_TARGET=$canonical" ./cmd/gentle-claude
 `)
 		cmd.Dir = repoRoot
 		cmd.Env = append(os.Environ(),

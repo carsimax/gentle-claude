@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/carsimax/gentle-claude/v5/internal/agentbuilder"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/tui"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agentbuilder"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui"
 )
 
 func TestCustomAgents_NavigationAndSelection(t *testing.T) {

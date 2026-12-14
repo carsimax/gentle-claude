@@ -5,10 +5,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mutationjournal"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
+	"github.com/carsimax/gentle-claude/v5/internal/components/mutationjournal"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // ReviewExecutionContractPath returns where the full review execution contract
@@ -55,27 +55,6 @@ func InstallReviewExecutionContract(home string, adapter agents.Adapter) (Instal
 		return InstallResult{}, fmt.Errorf("write review execution contract: %w", errorsJoinRestore(err, journal))
 	}
 	return InstallResult{Changed: true, Files: []string{path}}, nil
-}
-
-// RemoveReviewExecutionContract deletes the installed contract file and reports
-// whether one was removed. It leaves every other file in the directory alone.
-func RemoveReviewExecutionContract(home string, adapter agents.Adapter) (bool, error) {
-	path := ReviewExecutionContractPath(home, adapter)
-	if path == "" {
-		return false, nil
-	}
-	if _, exists, err := managedContractFile(path); err != nil || !exists {
-		return false, err
-	}
-	journal := mutationjournal.New(adapter.SkillsDir(home))
-	if err := journal.Validate(path); err != nil {
-		return false, err
-	}
-	removed, err := journal.Remove(path)
-	if err != nil {
-		return false, fmt.Errorf("remove review execution contract: %w", err)
-	}
-	return removed, nil
 }
 
 func managedContractFile(path string) ([]byte, bool, error) {

@@ -1,6 +1,6 @@
 version: 2
 
-project_name: gentle-ai
+project_name: gentle-claude
 
 before:
   hooks:
@@ -10,7 +10,28 @@ before:
     - go run ./internal/releaseprovenancecmd --out .goreleaser-provenance/manifest.json --config .goreleaser.yaml --goreleaser-version v2.15.2
 
 builds:
-  - main: ./cmd/gentle-ai
+  - id: gentle-claude
+    main: ./cmd/gentle-claude
+    binary: gentle-claude
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - >-
+        -s -w
+        -X main.version={{ .Version }}
+        -X github.com/carsimax/gentle-claude/v5/internal/update/upgrade.releaseMinisignPublicKeys={{ .Env.MINISIGN_PUBLIC_KEYS_CANONICAL }}
+  # Deprecated compatibility alias: the same program under its pre-rename name,
+  # shipped in the same archives so a release install provides both binaries.
+  - id: gentle-ai
+    main: ./cmd/gentle-ai
     binary: gentle-ai
     env:
       - CGO_ENABLED=0
@@ -26,7 +47,7 @@ builds:
       - >-
         -s -w
         -X main.version={{ .Version }}
-        -X github.com/gentleman-programming/gentle-ai/v5/internal/update/upgrade.releaseMinisignPublicKeys={{ .Env.MINISIGN_PUBLIC_KEYS_CANONICAL }}
+        -X github.com/carsimax/gentle-claude/v5/internal/update/upgrade.releaseMinisignPublicKeys={{ .Env.MINISIGN_PUBLIC_KEYS_CANONICAL }}
 
 archives:
   - formats:
@@ -45,7 +66,7 @@ archives:
     meta: true
     formats:
       - tar.gz
-    name_template: "gentle-ai-review-provider-contract-{{ .Env.PROVIDER_CONTRACT_SEMVER }}"
+    name_template: "gentle-claude-review-provider-contract-{{ .Env.PROVIDER_CONTRACT_SEMVER }}"
     files:
       - src: .goreleaser-provider-contract/README.md
         strip_parent: true
@@ -85,7 +106,7 @@ archives:
     meta: true
     formats:
       - tar.gz
-    name_template: "gentle-ai-release-provenance-v1"
+    name_template: "gentle-claude-release-provenance-v1"
     files:
       - src: .goreleaser-provenance/manifest.json
         strip_parent: true
@@ -113,7 +134,7 @@ signs:
       - "-x"
       - "${signature}"
       - "-c"
-      - "signature from gentle-ai release"
+      - "signature from gentle-claude release"
       - "-t"
       - "repo=Gentleman-Programming/gentle-ai;tag={{ .Tag }}"
     output: true
@@ -132,8 +153,8 @@ brews:
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     directory: Formula
-    name: gentle-ai
+    name: gentle-claude
     homepage: "https://github.com/Gentleman-Programming/gentle-ai"
-    description: "Gentle-AI — Ecosystem, Frameworks, Workflows for AI coding agents."
+    description: "Gentle-Claude — Ecosystem, Frameworks, Workflows for Claude Code."
     license: "MIT"
-    commit_msg_template: "chore: update gentle-ai formula to {{ .Tag }}"
+    commit_msg_template: "chore: update gentle-claude formula to {{ .Tag }}"

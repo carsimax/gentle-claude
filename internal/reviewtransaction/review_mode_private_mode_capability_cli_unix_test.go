@@ -1,6 +1,6 @@
 //go:build !windows
 
-// This file drives the `gentle-ai review mode` CLI surface for the #5112
+// This file drives the `gentle-claude review mode` CLI surface for the #5112
 // filesystem-capability class from the same external package as
 // review_mode_disable_guidance_cli_unix_test.go: the primitives that reproduce
 // a mount ignoring the mode it is handed are unexported by design, so a test
@@ -17,8 +17,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/cli"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/cli"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // precreateWorldAccessibleSwitchRoot reproduces the field report's trigger:

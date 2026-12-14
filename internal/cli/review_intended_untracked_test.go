@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // reviewCapabilitySHA256Pattern is the exact wire shape a digest must match
@@ -72,7 +72,7 @@ func intendedUntrackedSelectArgs(digest string, paths ...string) []string {
 func executePrintedReview(t *testing.T, repo, command string) []byte {
 	t.Helper()
 	words, err := SplitPrintedCommandWords(command)
-	if err != nil || len(words) < 3 || words[0] != "gentle-ai" || words[1] != "review" || words[2] != "start" {
+	if err != nil || len(words) < 3 || words[0] != ExecutableName || words[1] != "review" || words[2] != "start" {
 		t.Fatalf("printed START = %q: %v", command, err)
 	}
 	t.Chdir(repo)
@@ -119,7 +119,7 @@ func TestNegotiatedStatusUnbornUntrackedRequiresSelectionBeforeSnapshot(t *testi
 	var output bytes.Buffer
 	if err := RunReview([]string{
 		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2,
-		"--agent", "opencode", "--next-transition",
+		"--agent", "claude-code", "--next-transition",
 	}, &output); err != nil {
 		t.Fatalf("unborn negotiated STATUS: %v\n%s", err, output.String())
 	}
@@ -137,7 +137,6 @@ func TestNegotiatedStatusUnbornUntrackedRequiresSelectionBeforeSnapshot(t *testi
 
 func TestIntendedUntrackedSelectionSubmissionNamesMissingFields(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	binary := buildReviewProbeBinary(t)
 	repo := initReviewCLIRepo(t)
 	const path = "docs/chosen, file.md"
@@ -156,7 +155,7 @@ func TestIntendedUntrackedSelectionSubmissionNamesMissingFields(t *testing.T) {
 		}
 	})
 
-	preflight := []string{"status", "--contract=" + ReviewIntegrationContractV2, "--next-transition=true", "--agent=pi"}
+	preflight := []string{"status", "--contract=" + ReviewIntegrationContractV2, "--next-transition=true", "--agent=claude-code"}
 	before, stderr, exit := invokeReviewProbe(t, binary, repo, preflight...)
 	if exit != 0 || stderr != "" {
 		t.Fatalf("review %q: exit=%d stderr=%q\n%s", preflight, exit, stderr, before)
@@ -195,7 +194,7 @@ func TestIntendedUntrackedSelectionSubmissionNamesMissingFields(t *testing.T) {
 	}
 
 	const requiredFields = "--intended-untracked-selection requires non-empty JSON fields: "
-	const schemaHint = "; see 'gentle-ai review schema intended-untracked-selection'"
+	const schemaHint = "; see 'gentle-claude review schema intended-untracked-selection'"
 	for _, tc := range []struct {
 		name, scope, inventory, field string
 	}{
@@ -259,7 +258,6 @@ func TestIntendedUntrackedSelectionSubmissionNamesMissingFields(t *testing.T) {
 }
 
 func TestIntendedUntrackedSelectionSubmissionExecutesSelectedStatusThenPrintedStart(t *testing.T) {
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	reviewEnabledHome(t)
 	repo := initReviewCLIRepo(t)
 	writeUndeclaredWorkspaceFile(t, repo, "docs/chosen, file.md", "# Chosen\n", 0o644)
@@ -269,7 +267,7 @@ func TestIntendedUntrackedSelectionSubmissionExecutesSelectedStatusThenPrintedSt
 	writeUndeclaredWorkspaceFile(t, repo, ".gitignore", "ignored.txt\n", 0o644)
 	writeReviewStartCandidate(t, repo, "docs/tracked.md", "# Tracked\n", 0o644)
 
-	status := intendedUntrackedStatus(t, repo, "--agent", "pi")
+	status := intendedUntrackedStatus(t, repo, "--agent", "claude-code")
 	if status.NextTransition == nil || status.NextTransition.Kind != reviewNextTransitionCollect || status.NextTransition.Collect == nil || len(status.NextTransition.Collect.Inputs) != 1 {
 		t.Fatalf("selection transition = %#v", status.NextTransition)
 	}
@@ -281,7 +279,7 @@ func TestIntendedUntrackedSelectionSubmissionExecutesSelectedStatusThenPrintedSt
 		t.Fatal("initial intended-untracked selection lacks its provider-owned selected-STATUS submission")
 	}
 	submission := input.Submission
-	if submission.OperationToken != "status" || submission.Value == nil || submission.Value.Schema != reviewIntendedUntrackedSelectionSchema || submission.Value.SubstitutionLocation != 4 || submission.ArgumentTokens[2] != "--agent=pi" {
+	if submission.OperationToken != "status" || submission.Value == nil || submission.Value.Schema != reviewIntendedUntrackedSelectionSchema || submission.Value.SubstitutionLocation != 4 || submission.ArgumentTokens[2] != "--agent=claude-code" {
 		t.Fatalf("selection submission = %#v", submission)
 	}
 	arguments, err := reviewTransitionArgumentMap(input.Arguments)
@@ -319,7 +317,6 @@ func TestIntendedUntrackedSelectionSubmissionKeepsBaseRefTarget(t *testing.T) {
 		{name: "workspace overlay", scope: "--workspace-overlay", token: "--workspace-overlay=true"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 			reviewEnabledHome(t)
 			repo := initReviewCLIRepo(t)
 			baseRef := strings.TrimSpace(runReviewCLIGit(t, repo, "rev-parse", "HEAD"))
@@ -327,7 +324,7 @@ func TestIntendedUntrackedSelectionSubmissionKeepsBaseRefTarget(t *testing.T) {
 			runReviewCLIGit(t, repo, "commit", "-qm", "add committed doc")
 			writeUndeclaredWorkspaceFile(t, repo, "docs/chosen.md", "# Chosen\n", 0o644)
 
-			target := []string{"--agent", "pi", "--base-ref", baseRef, tt.scope}
+			target := []string{"--agent", "claude-code", "--base-ref", baseRef, tt.scope}
 			status := intendedUntrackedStatus(t, repo, target...)
 			digest, inventory := intendedUntrackedSelection(t, status)
 			if !reflect.DeepEqual(inventory, []string{"docs/chosen.md"}) {
@@ -373,7 +370,6 @@ func TestIntendedUntrackedSelectionSubmissionKeepsBaseRefTarget(t *testing.T) {
 func TestIntendedUntrackedSelectionSubmissionRejectsForeignSelector(t *testing.T) {
 	// The descriptor names the pi runtime, which is eligible only through the
 	// host relay contract; pin it so the test does not depend on the caller's env.
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	schema := compileWholeNativeStatusSchema(t, "status-v9.schema.json#/$defs/intended_untracked_submission")
 	tree := strings.Repeat("a", 40)
 	for _, tt := range []struct {
@@ -401,7 +397,7 @@ func TestIntendedUntrackedSelectionSubmissionRejectsForeignSelector(t *testing.T
 		{name: "no selector"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			tokens := append([]string{"--contract=" + ReviewIntegrationContractV2, "--next-transition=true", "--agent=pi"}, tt.selector...)
+			tokens := append([]string{"--contract=" + ReviewIntegrationContractV2, "--next-transition=true", "--agent=claude-code"}, tt.selector...)
 			tokens = append(tokens, "--intended-untracked-selection="+reviewSubmissionValuePlaceholder)
 			submission := ReviewTransitionSubmission{OperationToken: "status", ArgumentTokens: tokens, Value: &ReviewTransitionSubmissionValue{Slot: "intended_untracked_selection", Domain: "schema_bound_json", Schema: reviewIntendedUntrackedSelectionSchema, SubstitutionLocation: len(tokens) - 1}}
 			if err := submission.Validate(); (err == nil) != tt.valid {
@@ -579,7 +575,7 @@ func TestConsentFollowUpPrintedPathFlagsRoundTripWindowsNativePaths(t *testing.T
 				t.Fatalf("split printed consent follow-up: %v", err)
 			}
 			want := []string{
-				"gentle-ai", "review", "start",
+				ExecutableName, "review", "start",
 				"--contract", ReviewIntegrationContractV2,
 				"--cwd", test.cwd,
 				"--target", "sha256:target",
@@ -599,7 +595,7 @@ func TestConsentFollowUpPrintedPathFlagsRoundTripWindowsNativePaths(t *testing.T
 	}
 }
 
-// Issue #2895: intended-untracked refusals named `gentle-ai review status
+// Issue #2895: intended-untracked refusals named `gentle-claude review status
 // --next-transition`, which the parser refuses without a negotiated contract
 // and runtime identity. The named continuation is extracted and executed.
 func TestIntendedUntrackedRefusalsNameARunnableStatusInvocation(t *testing.T) {
@@ -615,7 +611,7 @@ func TestIntendedUntrackedRefusalsNameARunnableStatusInvocation(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "--contract "+ReviewIntegrationContractV2) {
 			t.Fatalf("%s START = %v, want a refusal naming the negotiated STATUS form", name, err)
 		}
-		start := strings.Index(err.Error(), "`gentle-ai review status")
+		start := strings.Index(err.Error(), "`gentle-claude review status")
 		rest := err.Error()[start+1:]
 		tokens := strings.Fields(rest[:strings.IndexByte(rest, '`')])[2:]
 		for index, token := range tokens {
@@ -623,7 +619,7 @@ func TestIntendedUntrackedRefusalsNameARunnableStatusInvocation(t *testing.T) {
 		}
 		var output bytes.Buffer
 		if runErr := RunReview(tokens, &output); runErr != nil {
-			t.Fatalf("%s refusal named `gentle-ai review %s`, which the parser refuses: %v\n%s", name, strings.Join(tokens, " "), runErr, output.String())
+			t.Fatalf("%s refusal named `gentle-claude review %s`, which the parser refuses: %v\n%s", name, strings.Join(tokens, " "), runErr, output.String())
 		}
 		// Issue #4040: naming a command that only PARSES is not enough — the
 		// recovery route must publish a digest the same refusal's required
@@ -773,13 +769,12 @@ func TestIntendedUntrackedSelectionPublishedSchemaMatchesDecoderRepresentation(t
 		}
 	})
 	t.Run("object representation is refused at preflight", func(t *testing.T) {
-		t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 		reviewEnabledHome(t)
 		repo := initReviewCLIRepo(t)
 		writeUndeclaredWorkspaceFile(t, repo, "docs/chosen.md", "# Chosen\n", 0o644)
 		writeReviewStartCandidate(t, repo, "docs/tracked.md", "# Tracked\n", 0o644)
 
-		status := intendedUntrackedStatus(t, repo, "--agent", "opencode")
+		status := intendedUntrackedStatus(t, repo, "--agent", "claude-code")
 		submission := status.NextTransition.Collect.Inputs[0].Submission
 		if submission == nil || submission.Value == nil || submission.Value.Schema != reviewIntendedUntrackedSelectionSchema {
 			t.Fatalf("selection submission = %#v", submission)

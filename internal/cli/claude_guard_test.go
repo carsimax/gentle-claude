@@ -51,7 +51,7 @@ func TestYoloModeInstallsAndRemovesGuardHookKeepingRetainedHooks(t *testing.T) {
 	if strings.Count(settings, guard) != 1 || !strings.Contains(settings, `"matcher": "Bash"`) {
 		t.Fatalf("yolo install must add one guard hook:\n%s", settings)
 	}
-	retained := []string{"gentle-ai review stop-hook --agent claude-code", "gentle-ai telemetry runtime claude --json"}
+	retained := []string{"gentle-claude review stop-hook --agent claude-code", "gentle-claude telemetry runtime claude --json"}
 	for _, want := range retained {
 		if !strings.Contains(settings, want) {
 			t.Fatalf("retained hook %q missing:\n%s", want, settings)

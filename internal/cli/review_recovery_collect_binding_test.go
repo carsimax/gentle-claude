@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // recoveryCollectBindingFixture is the #3099/#2910 shape: an escalated
@@ -118,7 +118,7 @@ func TestRecoveryCollectBindingRefusalNamesARunnableRecover(t *testing.T) {
 	}
 	message := err.Error()
 	_, continuation, named := strings.Cut(message, "re-run: ")
-	if !named || !strings.HasPrefix(continuation, "gentle-ai review recover ") || !strings.Contains(message, "key=value") {
+	if !named || !strings.HasPrefix(continuation, "gentle-claude review recover ") || !strings.Contains(message, "key=value") {
 		t.Fatalf("refusal names no runnable recover: %s", message)
 	}
 	if strings.Contains(message, repo) {

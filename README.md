@@ -3,16 +3,16 @@
 
 <div align="center">
 
-<img width="100%" alt="Gentle-AI neon rose banner: the rose blooms in, the GENTLE-AI wordmark is written on, and the tagline Ecosystem, Framework, Workflows appears" src="docs/assets/brand/gentle-ai-banner.gif" />
+<img width="100%" alt="Gentle Claude neon rose banner: the rose blooms in, the GENTLE-AI wordmark is written on, and the tagline Ecosystem, Framework, Workflows appears" src="docs/assets/brand/gentle-ai-banner.gif" />
 
-<h1>Gentle-AI™</h1>
+<h1>Gentle Claude™</h1>
 
 <p><strong>The deterministic engineering environment for the AI agent you already use.</strong></p>
 
 <p>
 <a href="https://github.com/Gentleman-Programming/gentle-ai/releases"><img src="https://img.shields.io/github/v/release/Gentleman-Programming/gentle-ai?style=for-the-badge&labelColor=1A1218&color=F095C8" alt="Release"></a>
 <a href="https://github.com/Gentleman-Programming/gentle-ai/stargazers"><img src="https://img.shields.io/github/stars/Gentleman-Programming/gentle-ai?style=for-the-badge&labelColor=1A1218&color=F095C8" alt="Stars"></a>
-<img src="https://img.shields.io/badge/agents-18-F095C8?style=for-the-badge&labelColor=1A1218" alt="18 agents">
+<img src="https://img.shields.io/badge/agents-1-F095C8?style=for-the-badge&labelColor=1A1218" alt="1 agents">
 <img src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-D7A0B8?style=for-the-badge&labelColor=1A1218" alt="Platform">
 <a href="LICENSE"><img src="https://img.shields.io/badge/MIT-D7A0B8?style=for-the-badge&labelColor=1A1218" alt="License: MIT"></a>
 </p>
@@ -35,7 +35,7 @@
 <p>
 Your agent writes code, then forgets everything. It has no opinion about your project,
 and no way to prove what it did beyond asking you to read every line.
-<strong>Gentle-AI gives it memory, a workflow, and evidence.</strong>
+<strong>Gentle Claude gives it memory, a workflow, and evidence.</strong>
 </p>
 
 <p>
@@ -58,21 +58,7 @@ https://github.com/user-attachments/assets/6d2bc422-a4dd-4ecf-a04b-fcd3bea7fea9
 
 <br/>
 
-<!--
-  HERO SLOT — the only animation on this page. Features is all still: four
-  diagrams for the concepts, two captures as proof the thing runs. Motion is
-  spent once, here, right after the pitch lands.
-
-  Uncomment when docs/assets/features/hero-pi.gif exists. It is a real-time capture
-  of the complete Pi startup: banner, extensions, skills and startup output, never
-  trimmed. A stripped startup does not look like the real thing.
-
-<img width="100%" src="docs/assets/features/hero-pi.gif" alt="Gentle-AI starting up inside Pi" />
-
-<br/>
--->
-
-<sub><strong>If Gentle-AI made your agent worth trusting, a star helps other people find it.</strong></sub>
+<sub><strong>If Gentle Claude made your agent worth trusting, a star helps other people find it.</strong></sub>
 
 <!--
   sealed_token is a GitHub fine-grained token encrypted against Star History's
@@ -92,27 +78,11 @@ https://github.com/user-attachments/assets/6d2bc422-a4dd-4ecf-a04b-fcd3bea7fea9
 
 <br/>
 
-<sub><strong>WORKS WITH THE AGENT YOU ALREADY HAVE</strong></sub>
+<sub><strong>BUILT FOR CLAUDE CODE</strong></sub>
 
-<strong><a href="docs/agents.md#pi">Pi</a></strong> ·
-<strong><a href="docs/agents.md#opencode">OpenCode</a></strong> ·
-<strong><a href="docs/agents.md#claude-code">Claude Code</a></strong> ·
-<strong><a href="docs/agents.md#codex">Codex</a></strong> ·
-<strong><a href="docs/agents.md#cursor">Cursor</a></strong> ·
-<strong><a href="docs/agents.md#vs-code-copilot">VS Code Copilot</a></strong> ·
-<strong><a href="docs/agents.md#gemini-cli">Gemini CLI</a></strong> ·
-<strong><a href="docs/agents.md#kilo-code">Kilo Code</a></strong><br/>
-<strong><a href="docs/agents.md#kimi-code">Kimi Code</a></strong> ·
-<strong><a href="docs/agents.md#kiro-ide">Kiro IDE</a></strong> ·
-<strong><a href="docs/agents.md#qwen-code">Qwen Code</a></strong> ·
-<strong><a href="docs/agents.md#hermes">Hermes</a></strong> ·
-<strong><a href="docs/agents.md#antigravity">Antigravity</a></strong> ·
-<strong><a href="docs/agents.md#windsurf">Windsurf</a></strong> ·
-<strong><a href="docs/agents.md#openclaw">OpenClaw</a></strong> ·
-<strong><a href="docs/agents.md#trae">Trae</a></strong> ·
-<strong><a href="docs/agents.md#conductor">Conductor</a></strong>
+<strong><a href="docs/agents.md#claude-code">Claude Code</a></strong>
 
-<sub>17 integrations · native configuration · <a href="docs/agents.md">compare capabilities →</a></sub>
+<sub>1 integration · native configuration · <a href="docs/agents.md">details →</a></sub>
 
 </div>
 
@@ -122,7 +92,7 @@ https://github.com/user-attachments/assets/6d2bc422-a4dd-4ecf-a04b-fcd3bea7fea9
 
 <div align="center">
 
-<a href="https://github.com/sponsors/Gentleman-Programming"><img width="100%" src="docs/assets/brand/sponsor-banner.svg" alt="Free forever, independent by choice. No investors, no paywalls: Gentle AI, Engram and Gentle Shell are funded by the people who use them. Sponsor on GitHub, monthly or one-time."></a>
+<a href="https://github.com/sponsors/Gentleman-Programming"><img width="100%" src="docs/assets/brand/sponsor-banner.svg" alt="Free forever, independent by choice. No investors, no paywalls: Gentle Claude, Engram and Gentle Shell are funded by the people who use them. Sponsor on GitHub, monthly or one-time."></a>
 
 <p>
 We deliberately don't depend on investors: no outside agenda deciding the roadmap and no features locked behind paywalls.<br/>
@@ -184,21 +154,6 @@ https://github.com/user-attachments/assets/ccd96c9e-e0fd-4504-ad94-0302398f13a9
 
 ---
 
-### Measured — What proportional routing changed
-
-The routing rules above came from benchmarks, not intuition. These are Gentle Shell runs on a local benchmark with hidden acceptance suites; each cell is a single run (n=1), and cost is API-equivalent.
-
-| Scenario | Before | After |
-| :--- | :--- | :--- |
-| 3-line bug in one function | 335 s · 56 turns · $0.339 | **77 s · 10 turns · $0.105** — inline, no subagents |
-| Bug rooted in shared logic | 479 s · $0.361 | **276 s · $0.207** — one explorer |
-| Data migration (high risk) | 559 s · $0.403 · needed a feedback round | 539 s · $0.555 · **accepted on the first round** — one independent verifier |
-| 73-line spec, 26 hidden checks | Paraphrased handoffs: 13 failing, still 23/26 after two feedback rounds | Spec passed by reference ([gentle-shell#1718](https://github.com/Gentleman-Programming/gentle-shell/pull/1718)) |
-
-Against the same model in Codex CLI, with blind review of every solution, Gentle Shell was accepted on the first round in every cell and ranked higher on the medium (3 of 3 runs) and large tasks; it was close on the small one. The large task still took about three times longer (17.5–17.9 min vs 6.1 min) — that gap is open work. Sources: [gentle-shell#1723](https://github.com/Gentleman-Programming/gentle-shell/pull/1723), [#1794](https://github.com/Gentleman-Programming/gentle-shell/pull/1794), [#1713](https://github.com/Gentleman-Programming/gentle-shell/issues/1713).
-
----
-
 ### Test-first by default — Prove each requested rule
 
 ODD applies test-first development by default when a relevant runnable test and a clear expected outcome exist: capture a failing behavior test before implementation, make it pass, then refactor while tests stay green. Each requested rule gets one RED test, each touched existing command or option gets one test proving its previous behavior still holds, and nothing else is padded in. Without a meaningful runnable test, the agent explains the exception and runs applicable functional checks anyway.
@@ -211,7 +166,7 @@ ODD applies test-first development by default when a relevant runnable test and 
 
 <img width="100%" src="docs/assets/diagrams/rdd-review.svg" alt="How RDD checks a finished change. The exact change is frozen to a lineage, revision and target, then a read-only risk assessment picks the depth: passive gets a structural readback with zero reviewer lenses, medium gets one focused lens, high gets the canonical 4R — Risk, Resilience, Readability and Reliability. At most one bounded correction is allowed, and one exact acknowledgement closes the transaction. Delivery stays human-owned." />
 
-Receipt-Driven Development (RDD) is on by default and opt-out: run `gentle-ai review mode disable` to turn it off. Explicit global or clone-local OFF choices remain OFF. Its point is that a review cannot drift: the candidate is frozen before anything reads it, so the evidence belongs to the exact version you are about to rely on — not to whatever the worktree looked like a moment later. The depth comes from that frozen candidate rather than from the model's judgment, and the result is informational. Commit, push and release stay your call.
+Receipt-Driven Development (RDD) is on by default and opt-out: run `gentle-claude review mode disable` to turn it off. Explicit global or clone-local OFF choices remain OFF. Its point is that a review cannot drift: the candidate is frozen before anything reads it, so the evidence belongs to the exact version you are about to rely on — not to whatever the worktree looked like a moment later. The depth comes from that frozen candidate rather than from the model's judgment, and the result is informational. Commit, push and release stay your call.
 
 Review is proportionate: an automatic review is due only for a high-risk candidate, and the agent can name the 4R lenses that fit what it touched — with a reason frozen alongside the authority — instead of paying for all four. Verification by risk tier covers the rest.
 
@@ -223,31 +178,19 @@ https://github.com/user-attachments/assets/9d3b176f-6e59-48f3-aba2-1196f20a4a6f
 
 ### Deterministic by design — Know the next valid step
 
-<img width="100%" src="docs/assets/diagrams/deterministic.svg" alt="A different agent, a different model and a brand-new session all converge on the gentle-ai binary. It reads the change state from files on disk and returns the only valid next transition, so no model votes on what comes next. The answer is always one of four public states: Working, Checking, Ready, or Needs your decision." />
+<img width="100%" src="docs/assets/diagrams/deterministic.svg" alt="A different agent, a different model and a brand-new session all converge on the gentle-claude binary. It reads the change state from files on disk and returns the only valid next transition, so no model votes on what comes next. The answer is always one of four public states: Working, Checking, Ready, or Needs your decision." />
 
-A model that guesses the next step guesses differently tomorrow, and differently again for your teammate. That is the gap between a workflow and a suggestion. The **`gentle-ai` binary** owns native RDD review transitions; ODD guidance keeps ordinary work proportional to the request. Review evidence is bound to the candidate rather than a model's recollection.
+A model that guesses the next step guesses differently tomorrow, and differently again for your teammate. That is the gap between a workflow and a suggestion. The **`gentle-claude` binary** owns native RDD review transitions; ODD guidance keeps ordinary work proportional to the request. Review evidence is bound to the candidate rather than a model's recollection.
 
 **[Docs →](docs/trigger-rules.md)**
 
 ---
 
-### Gentle Shell — A complete workspace for Pi
+### Claude Code — native configuration
 
-<img width="100%" src="docs/assets/features/gentle-shell.png" alt="Gentle Shell development workspace with the todo list and live context and spend information" />
+<img width="100%" src="docs/assets/features/agents.png" alt="The installer configuring Claude Code" />
 
-Gentle Shell is a separate Pi integration package. Gentle AI configures supported agents; Gentle Shell owns its own Pi runtime, agents, and interface. Installing or updating this binary does not itself establish Pi behavior parity.
-
-On a clean machine, the [Gentle Shell installers](https://github.com/Gentleman-Programming/gentle-shell#get-started) set up a self-contained, bundled Gentle Shell with its exact Pi, its pinned Gentle AI, and Engram.
-
-**[Docs →](docs/pi.md)**
-
----
-
-### 17 agents — Keep the agent you already use
-
-<img width="100%" src="docs/assets/features/agents.png" alt="The installer configuring multiple agents" />
-
-Gentle-AI brings its shared workflow to Pi, OpenCode, Claude Code, Codex, and thirteen more agents. Each integration uses that agent's native capabilities, so available features such as delegation and RDD review can differ.
+Gentle Claude configures Claude Code with its shared workflow, using Claude Code's native capabilities such as subagent delegation and RDD review.
 
 **[Docs →](docs/agents.md)**
 
@@ -262,7 +205,7 @@ Gentle-AI brings its shared workflow to Pi, OpenCode, Claude Code, Codex, and th
 | **CodeGraph** | Read-only symbol graph of your codebase |
 | **Security deny-list** | Blocks `~/.ssh`, `.env` and credential files |
 | **Config backups** | Snapshotted before every single write |
-| **Doctor** | `gentle-ai doctor` — read-only health report |
+| **Doctor** | `gentle-claude doctor` — read-only health report |
 | **Personas** | Optional personas; Gentleman is a caring but rigorous mentor who guides you toward your goal |
 | **Themes** | Gentleman and Gentleman-Cute |
 | **Model assignment** | Configure supported agent and review-role models where available |
@@ -277,20 +220,22 @@ Gentle-AI brings its shared workflow to Pi, OpenCode, Claude Code, Codex, and th
 
 ```bash
 # macOS (Homebrew)
-brew install gentleman-programming/tap/gentle-ai
+brew install gentleman-programming/tap/gentle-claude
 
 # macOS / Linux (curl)
 curl -fsSL https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/scripts/install.sh | bash
 
 # Windows (PowerShell) — source install of v5.2.0, needs Go 1.25.10+
-go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@v5.2.0
+go install github.com/carsimax/gentle-claude/v5/cmd/gentle-ai@v5.2.0
 ```
+
+> **Compatibility**: `gentle-ai` stays as a compatibility alias of the same binary. Existing `~/.claude` installs keep working and are migrated by `gentle-claude sync`.
 
 Official Windows binaries and Scoop are temporarily unavailable until publicly trusted Authenticode signing is enforced, so Windows installs and upgrades from source with Go.
 
-When the install directory is not on your `PATH` yet, `install.sh` adds one marked line (`# gentle-ai installer`) to the startup file your shell reads: `~/.zshrc` for zsh, `~/.bashrc` for bash on Linux, for bash on macOS the first existing of `~/.bash_profile`, `~/.bash_login`, or `~/.profile` (else `~/.bash_profile`), a `conf.d` file for fish, and `~/.profile` otherwise. `install.ps1` adds the directory to your user `Path`. Open a new terminal afterwards, or run the command the installer prints under `Current terminal:` to use `gentle-ai` in the current one. If the startup file is a symlink or cannot be edited, nothing is written and the installer prints the line to add yourself.
+When the install directory is not on your `PATH` yet, `install.sh` adds one marked line (`# gentle-claude installer`) to the startup file your shell reads: `~/.zshrc` for zsh, `~/.bashrc` for bash on Linux, for bash on macOS the first existing of `~/.bash_profile`, `~/.bash_login`, or `~/.profile` (else `~/.bash_profile`), a `conf.d` file for fish, and `~/.profile` otherwise. `install.ps1` adds the directory to your user `Path`. Open a new terminal afterwards, or run the command the installer prints under `Current terminal:` to use `gentle-claude` in the current one. If the startup file is a symlink or cannot be edited, nothing is written and the installer prints the line to add yourself.
 
-`go install` never changes your `PATH`. It puts `gentle-ai` in `$(go env GOBIN)` or, when that is unset, in `$(go env GOPATH)/bin` (usually `~/go/bin`), and Go's Linux and macOS setups do not add that directory for you. If `gentle-ai` is not found after `go install`, add it once and open a new terminal (use your `GOBIN` directory instead when it is set, and `~/.zshrc` for zsh):
+`go install` never changes your `PATH`. It puts `gentle-ai` in `$(go env GOBIN)` or, when that is unset, in `$(go env GOPATH)/bin` (usually `~/go/bin`), and Go's Linux and macOS setups do not add that directory for you. If `gentle-claude` is not found after `go install`, add it once and open a new terminal (use your `GOBIN` directory instead when it is set, and `~/.zshrc` for zsh):
 
 ```bash
 echo "export PATH=\"$(go env GOPATH)/bin:\$PATH\"" >> ~/.bashrc
@@ -303,13 +248,13 @@ curl -fsSL https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/mai
 ```
 
 ```bash
-gentle-ai          # pick your agents, components and persona
-gentle-ai doctor   # verify — read-only, changes nothing
+gentle-claude          # pick your components and persona
+gentle-claude doctor   # verify — read-only, changes nothing
 ```
 
-If `doctor` cannot read `state.json`, inspect the reported file and parent directory's access; for permission errors, check permissions and ownership. Keep the existing state file. For invalid JSON, restore a valid backup or repair the content while preserving your installation settings. Then re-run `gentle-ai doctor`; it never changes the file or its permissions.
+If `doctor` cannot read `state.json`, inspect the reported file and parent directory's access; for permission errors, check permissions and ownership. Keep the existing state file. For invalid JSON, restore a valid backup or repair the content while preserving your installation settings. Then re-run `gentle-claude doctor`; it never changes the file or its permissions.
 
-Then use your agent normally. Your configs are snapshotted before every write, and **Gentle-AI never installs an AI agent for you** — it configures what you already have.
+Then use your agent normally. Your configs are snapshotted before every write, and **Gentle Claude never installs an AI agent for you** — it configures what you already have.
 
 > **Beta channel and per-distro prerequisites: [Quickstart →](docs/quickstart.md) · Signature verification: [Release signing →](docs/release-signing.md#user-verification)**
 
@@ -323,7 +268,7 @@ Then use your agent normally. Your configs are snapshotted before every write, a
 | :--- | :--- |
 | **[Intended Usage](docs/intended-usage.md)** | The mental model. If you read one page, read this one. |
 | **[Quickstart](docs/quickstart.md)** · **[Usage](docs/usage.md)** | Install, prerequisites, every CLI command and flag |
-| **[Agents](docs/agents.md)** | Feature matrix and per-agent notes for all 17 |
+| **[Agents](docs/agents.md)** | Claude Code integration notes |
 | **[ODD](docs/usage.md#organic-driven-development-odd)** · **[Routing](docs/trigger-rules.md)** | Everyday direct and delegated work |
 | **[Review](docs/review-integration.md)** · **[Architecture](docs/architecture/organic-rdd.md)** | The RDD contract, lifecycle and threat model |
 | **[Engram](docs/engram.md)** · **[Components](docs/components.md)** | Memory commands, skills, presets and personas |
@@ -348,7 +293,7 @@ Everything labelled [`up-for-grabs`](https://github.com/Gentleman-Programming/ge
 <br/><br/>
 
 <a href="CONTRIBUTORS.md">
-  <img width="100%" src="https://contrib.rocks/image?repo=Gentleman-Programming/gentle-ai&columns=16" alt="Gentle-AI contributors" />
+  <img width="100%" src="https://contrib.rocks/image?repo=Gentleman-Programming/gentle-ai&columns=16" alt="Gentle Claude contributors" />
 </a>
 
 <p><sub>This project exists because of these people.</sub></p>
@@ -359,28 +304,28 @@ Everything labelled [`up-for-grabs`](https://github.com/Gentleman-Programming/ge
 
 <div align="center"><img src="docs/assets/brand/rose.png" width="28" alt="" /></div>
 
-## Built with Gentle-AI
+## Built with Gentle Claude
 
-Shipped something with Gentle-AI? Wear the rose. Paste this into your README and the badge links back here:
+Shipped something with Gentle Claude? Wear the rose. Paste this into your README and the badge links back here:
 
 <div align="center">
 
 <a href="https://github.com/Gentleman-Programming/gentle-ai">
-  <img width="280" src="docs/assets/brand/built-with-gentle-ai.png" alt="Built with Gentle-AI" />
+  <img width="280" src="docs/assets/brand/built-with-gentle-ai.png" alt="Built with Gentle Claude" />
 </a>
 
 </div>
 
 ```html
 <a href="https://github.com/Gentleman-Programming/gentle-ai">
-  <img width="220" src="https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/docs/assets/brand/built-with-gentle-ai.png" alt="Built with Gentle-AI" />
+  <img width="220" src="https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/docs/assets/brand/built-with-gentle-ai.png" alt="Built with Gentle Claude" />
 </a>
 ```
 
 Prefer plain Markdown?
 
 ```markdown
-[![Built with Gentle-AI](https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/docs/assets/brand/built-with-gentle-ai.png)](https://github.com/Gentleman-Programming/gentle-ai)
+[![Built with Gentle Claude](https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/docs/assets/brand/built-with-gentle-ai.png)](https://github.com/Gentleman-Programming/gentle-ai)
 ```
 
 Keep the image URL exactly as shown — it is how I find and feature the projects that carry the badge.
@@ -412,7 +357,7 @@ Teams adopting AI and finding it isn't working — resistance, everyone promptin
 
 <br/>
 
-<h3>Gentle-AI is crafted with Gentle-AI</h3>
+<h3>Gentle Claude is crafted with Gentle Claude</h3>
 
 <br/><br/>
 
@@ -420,4 +365,4 @@ Teams adopting AI and finding it isn't working — resistance, everyone promptin
 
 </div>
 
-> **Trademark notice:** The Gentle AI™ and Engram™ names and logos are trademarks of Alan Buscaglia. Both marks are used throughout this document; the symbol appears on the first prominent mention of each, and this notice covers the rest. The MIT License applies to the code; it does not permit implying endorsement or official affiliation. See [TRADEMARKS.md](TRADEMARKS.md).
+> **Trademark notice:** The Gentle Claude™ and Engram™ names and logos are trademarks of Alan Buscaglia. Both marks are used throughout this document; the symbol appears on the first prominent mention of each, and this notice covers the rest. The MIT License applies to the code; it does not permit implying endorsement or official affiliation. See [TRADEMARKS.md](TRADEMARKS.md).

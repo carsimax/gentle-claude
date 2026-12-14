@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agentbuilder"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agentbuilder"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 func TestRenderABComplete_NonEmpty(t *testing.T) {
@@ -70,10 +70,10 @@ func TestRenderABComplete_FailedInstallResult(t *testing.T) {
 		Title: "My Agent",
 	}
 	results := []agentbuilder.InstallResult{
-		{AgentID: model.AgentOpenCode, Path: "/path/SKILL.md", Success: false},
+		{AgentID: model.AgentID("opencode"), Path: "/path/SKILL.md", Success: false},
 	}
 	out := RenderABComplete(agent, results)
-	if !strings.Contains(out, string(model.AgentOpenCode)) {
+	if !strings.Contains(out, string(model.AgentID("opencode"))) {
 		t.Errorf("failed agent ID not found; output:\n%s", out)
 	}
 }

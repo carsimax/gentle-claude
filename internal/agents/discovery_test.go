@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/capabilitymanifest"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/agents/capabilitymanifest"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 )
 
 // stubAdapter is a minimal Adapter implementation for discovery tests.
@@ -96,7 +96,6 @@ func TestDiscoverInstalled_ReturnsOnlyInstalledAgents(t *testing.T) {
 
 	reg := newStubRegistry(t,
 		stubAdapter{agent: model.AgentClaudeCode, configDir: claudeDir},
-		stubAdapter{agent: model.AgentOpenCode, configDir: filepath.Join(home, ".config", "opencode")},
 	)
 
 	got := DiscoverInstalled(reg, home)
@@ -135,40 +134,13 @@ func TestDiscoverInstalled_MissingDirIsSkipped(t *testing.T) {
 	// Config dir not created on disk.
 
 	reg := newStubRegistry(t,
-		stubAdapter{agent: model.AgentOpenCode, configDir: filepath.Join(home, ".config", "opencode")},
+		stubAdapter{agent: model.AgentClaudeCode, configDir: filepath.Join(home, ".claude")},
 	)
 
 	got := DiscoverInstalled(reg, home)
 
 	if len(got) != 0 {
 		t.Errorf("DiscoverInstalled() expected empty result for missing dir, got %v", got)
-	}
-}
-
-// TestDiscoverInstalled_MultipleInstalled verifies that all agents with existing
-// config dirs are returned.
-func TestDiscoverInstalled_MultipleInstalled(t *testing.T) {
-	home := t.TempDir()
-
-	claudeDir := filepath.Join(home, ".claude")
-	opencodeDir := filepath.Join(home, ".config", "opencode")
-
-	for _, dir := range []string{claudeDir, opencodeDir} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatalf("MkdirAll(%q): %v", dir, err)
-		}
-	}
-
-	reg := newStubRegistry(t,
-		stubAdapter{agent: model.AgentClaudeCode, configDir: claudeDir},
-		stubAdapter{agent: model.AgentOpenCode, configDir: opencodeDir},
-		stubAdapter{agent: model.AgentGeminiCLI, configDir: filepath.Join(home, ".gemini")}, // not created
-	)
-
-	got := DiscoverInstalled(reg, home)
-
-	if len(got) != 2 {
-		t.Fatalf("DiscoverInstalled() returned %d agents, want 2; got %v", len(got), got)
 	}
 }
 
@@ -200,7 +172,6 @@ func TestConfigRootsForBackup_ReturnsInstalledDirs(t *testing.T) {
 
 	reg := newStubRegistry(t,
 		stubAdapter{agent: model.AgentClaudeCode, configDir: claudeDir},
-		stubAdapter{agent: model.AgentOpenCode, configDir: filepath.Join(home, ".config", "opencode")}, // missing
 	)
 
 	roots := ConfigRootsForBackup(reg, home)
@@ -210,31 +181,6 @@ func TestConfigRootsForBackup_ReturnsInstalledDirs(t *testing.T) {
 	}
 	if roots[0] != claudeDir {
 		t.Errorf("ConfigRootsForBackup() root = %q, want %q", roots[0], claudeDir)
-	}
-}
-
-// TestConfigRootsForBackup_DeduplicatesSharedDirs verifies that when two agents
-// share the same GlobalConfigDir, only one entry appears in the result.
-func TestConfigRootsForBackup_DeduplicatesSharedDirs(t *testing.T) {
-	home := t.TempDir()
-
-	sharedDir := filepath.Join(home, ".shared-config")
-	if err := os.MkdirAll(sharedDir, 0o755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-
-	reg := newStubRegistry(t,
-		stubAdapter{agent: model.AgentClaudeCode, configDir: sharedDir},
-		stubAdapter{agent: model.AgentOpenCode, configDir: sharedDir},
-	)
-
-	roots := ConfigRootsForBackup(reg, home)
-
-	if len(roots) != 1 {
-		t.Fatalf("ConfigRootsForBackup() returned %d roots with duplicate dir, want 1; got %v", len(roots), roots)
-	}
-	if roots[0] != sharedDir {
-		t.Errorf("ConfigRootsForBackup() root = %q, want %q", roots[0], sharedDir)
 	}
 }
 
@@ -307,10 +253,11 @@ func TestDiscoverInstalled_WithDefaultRegistryAndRealFS(t *testing.T) {
 func TestConfigRootsForBackup_WithDefaultRegistryCoversCreatedDirs(t *testing.T) {
 	home := t.TempDir()
 
-	// Create two agent config dirs.
-	dirs := []string{
-		filepath.Join(home, ".claude"),
-		filepath.Join(home, ".config", "opencode"),
+	// Create the Claude config dir plus a retired runtime's dir that the
+	// default registry must ignore.
+	dirs := []string{filepath.Join(home, ".claude")}
+	if err := os.MkdirAll(filepath.Join(home, ".config", "opencode"), 0o755); err != nil {
+		t.Fatal(err)
 	}
 	for _, d := range dirs {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -325,9 +272,9 @@ func TestConfigRootsForBackup_WithDefaultRegistryCoversCreatedDirs(t *testing.T)
 
 	roots := ConfigRootsForBackup(reg, home)
 
-	// Must contain exactly the two dirs we created.
-	if len(roots) != 2 {
-		t.Fatalf("ConfigRootsForBackup() returned %d roots, want 2; got %v", len(roots), roots)
+	// Must contain exactly the dir we created (retired runtimes have no adapter).
+	if len(roots) != 1 {
+		t.Fatalf("ConfigRootsForBackup() returned %d roots, want 1; got %v", len(roots), roots)
 	}
 
 	rootSet := make(map[string]struct{}, len(roots))
@@ -363,28 +310,31 @@ func writeInstalledAgentsState(t *testing.T, home string, ids ...model.AgentID) 
 func TestDiscoverSelected_HonoursSelectionInBothDirections(t *testing.T) {
 	home := t.TempDir()
 
-	opencodeDir := filepath.Join(home, ".config", "opencode")
+	claudeDir := filepath.Join(home, ".claude")
 	codexDir := filepath.Join(home, ".codex")
 	cursorDir := filepath.Join(home, ".cursor")
-	for _, dir := range []string{opencodeDir, codexDir, cursorDir} {
+	for _, dir := range []string{claudeDir, codexDir, cursorDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("MkdirAll(%q): %v", dir, err)
 		}
 	}
-	// .claude is selected below but deliberately never created on disk.
-	writeInstalledAgentsState(t, home, model.AgentOpenCode, model.AgentClaudeCode)
+	writeInstalledAgentsState(t, home, model.AgentClaudeCode)
 
 	reg := newStubRegistry(t,
-		stubAdapter{agent: model.AgentOpenCode, configDir: opencodeDir},
-		stubAdapter{agent: model.AgentCodex, configDir: codexDir},
-		stubAdapter{agent: model.AgentCursor, configDir: cursorDir},
-		stubAdapter{agent: model.AgentClaudeCode, configDir: filepath.Join(home, ".claude")},
+		stubAdapter{agent: model.AgentClaudeCode, configDir: claudeDir},
 	)
 
 	got := DiscoverSelected(reg, home)
+	if len(got) != 1 || got[0].ID != model.AgentClaudeCode {
+		t.Fatalf("DiscoverSelected() = %v, want only %q", got, model.AgentClaudeCode)
+	}
 
-	if len(got) != 1 || got[0].ID != model.AgentOpenCode {
-		t.Fatalf("DiscoverSelected() = %v, want only %q", got, model.AgentOpenCode)
+	// Selected but not installed: the config dir is gone, so nothing is returned.
+	missing := newStubRegistry(t,
+		stubAdapter{agent: model.AgentClaudeCode, configDir: filepath.Join(home, ".missing-claude")},
+	)
+	if got := DiscoverSelected(missing, home); len(got) != 0 {
+		t.Fatalf("DiscoverSelected() with missing dir = %v, want none", got)
 	}
 }
 
@@ -405,7 +355,11 @@ func TestReadSelectionScope(t *testing.T) {
 		{name: "unreadable state fails closed", malformed: true, wantMode: SelectionScopeUnavailable},
 		{name: "configured empty selection is authoritative", state: &state.InstallState{SelectionConfigured: true}, wantMode: SelectionScopeConfigured},
 		{name: "cooldown state falls back to filesystem", state: &state.InstallState{LastUpdateCheck: &now}, wantMode: SelectionScopeFilesystemFallback},
-		{name: "non-empty selection is authoritative", state: &state.InstallState{InstalledAgents: []string{"opencode", "codex"}}, wantMode: SelectionScopeConfigured, wantIDs: []model.AgentID{model.AgentOpenCode, model.AgentCodex}},
+		{name: "non-empty selection is authoritative", state: &state.InstallState{InstalledAgents: []string{"claude-code"}}, wantMode: SelectionScopeConfigured, wantIDs: []model.AgentID{model.AgentClaudeCode}},
+		{name: "retired agents are dropped from a mixed selection", state: &state.InstallState{InstalledAgents: []string{"opencode", "claude-code", "codex"}}, wantMode: SelectionScopeConfigured, wantIDs: []model.AgentID{model.AgentClaudeCode}},
+		{name: "retired-only selection falls back to filesystem", state: &state.InstallState{InstalledAgents: []string{"opencode", "codex"}}, wantMode: SelectionScopeFilesystemFallback},
+		{name: "retired-only selection stays authoritative when configured", state: &state.InstallState{InstalledAgents: []string{"opencode"}, SelectionConfigured: true}, wantMode: SelectionScopeConfigured},
+		{name: "unknown agent id is dropped", state: &state.InstallState{InstalledAgents: []string{"not-an-agent"}}, wantMode: SelectionScopeFilesystemFallback},
 	}
 
 	for _, tt := range tests {

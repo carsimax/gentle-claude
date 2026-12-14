@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // TestWriteReconciledAcceptsDesiredStateVisibleAfterWriteError verifies that
@@ -66,36 +66,26 @@ func fullyPopulatedInstallState() InstallState {
 		ClaudePhaseAssignments: map[string]ClaudePhaseAssignmentState{
 			"sdd-apply": {Model: "opus", Effort: "max"},
 		},
-		KiroModelAssignments:        map[string]string{"sdd-design": "opus"},
-		AntigravityModelAssignments: map[string]string{"jd-judge-a": "pro"},
-		CodexModelAssignments: map[string]string{
-			"sdd-verify": "high",
-		},
-		CodexOrchestratorAssignment: &CodexOrchestratorAssignmentState{Model: "gpt-5.6-luna", Effort: "high"},
-		CodexServiceTier:            "priority",
-		CodexCarrilModelAssignments: map[string]string{
-			"sdd-strong": "gpt-5.6-luna",
-			"sdd-cheap":  "gpt-5.4-mini",
-		},
-		CodexPhaseModelAssignments: map[string]string{
-			"sdd-propose": "gpt-5.6-sol",
-		},
-		ModelAssignments: map[string]ModelAssignmentState{
-			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4", Effort: "medium"},
-		},
 		Persona:           "neutral",
 		PersonaPresent:    true,
 		LastUpdateCheck:   &lastUpdateCheck,
 		PendingSync:       true,
 		RDDMode:           "off",
 		RDDModeRecordedAt: &rddModeRecordedAt,
-		BackgroundIntent:  model.OpenCodeBackgroundOn,
 	}
 }
 
-func TestLegacyStateWithoutAntigravityModelAssignmentsLoads(t *testing.T) {
+func TestStateWithRetiredRuntimeKeysLoadsKeepsClaudeDataAndDropsThemOnWrite(t *testing.T) {
 	home := t.TempDir()
-	legacy := []byte(`{"installed_agents":["antigravity"],"kiro_model_assignments":{"default":"auto"}}`)
+	legacy := []byte(`{"installed_agents":["claude-code","codex"],"claude_model_assignments":{"sdd-explore":"sonnet"},` +
+		`"claude_phase_assignments":{"sdd-apply":{"model":"opus","effort":"high"}},` +
+		`"kiro_model_assignments":{"default":"auto"},"antigravity_model_assignments":{"role":"pro"},` +
+		`"codexModelAssignments":{"sdd-apply":"high"},"codexOrchestratorAssignment":{"model":"gpt","effort":"low"},` +
+		`"codexServiceTier":"priority","codexCarrilModelAssignments":{"sdd-strong":"m"},` +
+		`"codexPhaseModelAssignments":{"sdd-apply":"m"},` +
+		`"model_assignments":{"sdd-init":{"provider_id":"anthropic","model_id":"claude-sonnet-4","effort":"medium"}},` +
+		`"opencode_background_subagents":"on","pi_background_subagents":"on","pi_background_default_on_applied":true,` +
+		`"persona":"neutral"}`)
 	if err := os.MkdirAll(Dir(home), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -104,10 +94,34 @@ func TestLegacyStateWithoutAntigravityModelAssignmentsLoads(t *testing.T) {
 	}
 	got, err := Read(home)
 	if err != nil {
+		t.Fatalf("Read() error = %v, want nil for state with retired runtime keys", err)
+	}
+	if got.ClaudeModelAssignments["sdd-explore"] != "sonnet" ||
+		got.ClaudePhaseAssignments["sdd-apply"] != (ClaudePhaseAssignmentState{Model: "opus", Effort: "high"}) ||
+		got.Persona != "neutral" || !got.PersonaPresent ||
+		!slices.Equal(got.InstalledAgents, []string{"claude-code", "codex"}) {
+		t.Fatalf("Claude data changed on load: %#v", got)
+	}
+	if err := Write(home, got); err != nil {
 		t.Fatal(err)
 	}
-	if got.AntigravityModelAssignments != nil || got.KiroModelAssignments["default"] != "auto" {
-		t.Fatalf("legacy state changed on load: %#v", got)
+	written, err := os.ReadFile(Path(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"kiro_model_assignments", "antigravity_model_assignments", "codexModelAssignments",
+		"codexOrchestratorAssignment", "codexServiceTier", "codexCarrilModelAssignments", "codexPhaseModelAssignments",
+		"model_assignments", "opencode_background_subagents", "pi_background_subagents", "pi_background_default_on_applied"} {
+		if strings.Contains(string(written), `"`+key+`"`) {
+			t.Fatalf("retired key %q was rewritten: %s", key, written)
+		}
+	}
+	again, err := Read(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(again, got) {
+		t.Fatalf("Claude data did not round-trip: %#v vs %#v", again, got)
 	}
 }
 
@@ -155,11 +169,7 @@ func TestInstallStatePreservesEveryField(t *testing.T) {
 // TestMergeAgents verifies that MergeAgents appends new agents to existing
 // installed_agents with deduplication and preserves all other fields.
 func TestMergeAgents(t *testing.T) {
-	existingAssignments := map[string]ModelAssignmentState{
-		"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
-	}
 	existingClaude := map[string]string{"sdd-explore": "sonnet", "sdd-archive": "haiku"}
-	existingKiro := map[string]string{"sdd-design": "opus"}
 	existingCommunityTools := []string{"codegraph"}
 
 	tests := []struct {
@@ -198,9 +208,7 @@ func TestMergeAgents(t *testing.T) {
 				InstalledAgents:          []string{"opencode"},
 				CommunityTools:           existingCommunityTools,
 				CommunityToolsConfigured: true,
-				ModelAssignments:         existingAssignments,
 				ClaudeModelAssignments:   existingClaude,
-				KiroModelAssignments:     existingKiro,
 				Persona:                  "gentleman",
 			},
 			newAgents: []string{"pi"},
@@ -217,14 +225,8 @@ func TestMergeAgents(t *testing.T) {
 			}
 
 			// Verify all preserved fields are unchanged.
-			if !reflect.DeepEqual(got.ModelAssignments, tt.existing.ModelAssignments) {
-				t.Errorf("ModelAssignments not preserved: got %v, want %v", got.ModelAssignments, tt.existing.ModelAssignments)
-			}
 			if !reflect.DeepEqual(got.ClaudeModelAssignments, tt.existing.ClaudeModelAssignments) {
 				t.Errorf("ClaudeModelAssignments not preserved: got %v, want %v", got.ClaudeModelAssignments, tt.existing.ClaudeModelAssignments)
-			}
-			if !reflect.DeepEqual(got.KiroModelAssignments, tt.existing.KiroModelAssignments) {
-				t.Errorf("KiroModelAssignments not preserved: got %v, want %v", got.KiroModelAssignments, tt.existing.KiroModelAssignments)
 			}
 			if got.Persona != tt.existing.Persona {
 				t.Errorf("Persona not preserved: got %q, want %q", got.Persona, tt.existing.Persona)
@@ -272,6 +274,27 @@ func TestLegacySDDDecodesButNeverRestoresActiveSelection(t *testing.T) {
 	next.SetSelection(model.Selection{Components: []model.ComponentID{model.ComponentEngram, model.ComponentSDD}, SDDMode: model.SDDModeMulti, StrictTDD: true})
 	if slices.Contains(next.Components, model.ComponentSDD) || next.SDDMode != "" || next.StrictTDD {
 		t.Fatalf("new state persisted retired mode: %+v", next)
+	}
+}
+
+func TestRetiredGGAAndLogoComponentsDecodeButNeverRestoreActiveSelection(t *testing.T) {
+	var legacy InstallState
+	if err := json.Unmarshal([]byte(`{"selection_configured":true,"components":["engram","gga","claude-theme","opencode-gentle-logo","persona"]}`), &legacy); err != nil {
+		t.Fatal(err)
+	}
+	if len(legacy.Components) != 5 {
+		t.Fatalf("legacy state decode lost components: %+v", legacy.Components)
+	}
+	selection := model.Selection{}
+	legacy.RestoreSelection(&selection)
+	want := []model.ComponentID{model.ComponentEngram, model.ComponentClaudeTheme, model.ComponentPersona}
+	if !slices.Equal(selection.Components, want) {
+		t.Fatalf("restored components = %v, want %v", selection.Components, want)
+	}
+	var next InstallState
+	next.SetSelection(model.Selection{Components: []model.ComponentID{"gga", model.ComponentEngram, "opencode-gentle-logo"}})
+	if !slices.Equal(next.Components, []model.ComponentID{model.ComponentEngram}) {
+		t.Fatalf("persisted components = %v, want only engram", next.Components)
 	}
 }
 
@@ -660,14 +683,6 @@ func TestModelAssignmentsRoundTrip(t *testing.T) {
 			"sdd-propose":  "fable",
 			"sdd-archive":  "haiku",
 		},
-		KiroModelAssignments: map[string]string{
-			"sdd-design":  "opus",
-			"sdd-archive": "haiku",
-			"default":     "sonnet",
-		},
-		ModelAssignments: map[string]ModelAssignmentState{
-			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
-		},
 	}
 
 	if err := Write(home, want); err != nil {
@@ -681,12 +696,6 @@ func TestModelAssignmentsRoundTrip(t *testing.T) {
 
 	if !reflect.DeepEqual(got.ClaudeModelAssignments, want.ClaudeModelAssignments) {
 		t.Errorf("ClaudeModelAssignments = %v, want %v", got.ClaudeModelAssignments, want.ClaudeModelAssignments)
-	}
-	if !reflect.DeepEqual(got.KiroModelAssignments, want.KiroModelAssignments) {
-		t.Errorf("KiroModelAssignments = %v, want %v", got.KiroModelAssignments, want.KiroModelAssignments)
-	}
-	if !reflect.DeepEqual(got.ModelAssignments, want.ModelAssignments) {
-		t.Errorf("ModelAssignments = %v, want %v", got.ModelAssignments, want.ModelAssignments)
 	}
 }
 
@@ -715,57 +724,6 @@ func TestClaudePhaseAssignmentsRoundTrip(t *testing.T) {
 	}
 }
 
-// TestModelAssignmentStateEffortRoundTrip verifies that Effort field survives
-// a JSON serialization round-trip.
-func TestModelAssignmentStateEffortRoundTrip(t *testing.T) {
-	home := t.TempDir()
-
-	want := InstallState{
-		ModelAssignments: map[string]ModelAssignmentState{
-			"sdd-apply": {ProviderID: "anthropic", ModelID: "claude-opus-4", Effort: "high"},
-		},
-	}
-
-	if err := Write(home, want); err != nil {
-		t.Fatalf("Write() error = %v", err)
-	}
-
-	got, err := Read(home)
-	if err != nil {
-		t.Fatalf("Read() error = %v", err)
-	}
-
-	a := got.ModelAssignments["sdd-apply"]
-	if a.Effort != "high" {
-		t.Errorf("Effort after round-trip = %q, want %q", a.Effort, "high")
-	}
-}
-
-// TestModelAssignmentStateEffortLegacyMissing verifies that a state.json file
-// with no "effort" key in a phase assignment deserializes to Effort="" with no error.
-func TestModelAssignmentStateEffortLegacyMissing(t *testing.T) {
-	home := t.TempDir()
-
-	if err := os.MkdirAll(filepath.Join(home, stateDir), 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	// Legacy format: no effort field
-	legacy := `{"installed_agents":["opencode"],"model_assignments":{"sdd-apply":{"provider_id":"anthropic","model_id":"claude-opus-4"}}}` + "\n"
-	if err := os.WriteFile(Path(home), []byte(legacy), 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	s, err := Read(home)
-	if err != nil {
-		t.Fatalf("Read() error = %v", err)
-	}
-
-	a := s.ModelAssignments["sdd-apply"]
-	if a.Effort != "" {
-		t.Errorf("legacy missing effort field: got %q, want empty string", a.Effort)
-	}
-}
-
 // TestBackwardCompatNoAssignments verifies that a state.json written before
 // model assignment support was added still reads correctly (fields are nil).
 func TestBackwardCompatNoAssignments(t *testing.T) {
@@ -790,276 +748,6 @@ func TestBackwardCompatNoAssignments(t *testing.T) {
 	}
 	if s.ClaudeModelAssignments != nil {
 		t.Errorf("ClaudeModelAssignments = %v, want nil", s.ClaudeModelAssignments)
-	}
-	if s.ModelAssignments != nil {
-		t.Errorf("ModelAssignments = %v, want nil", s.ModelAssignments)
-	}
-}
-
-// TestInstallStateCodexRoundTrip verifies that CodexModelAssignments persists
-// with the "codexModelAssignments" JSON key and is omitted when empty.
-func TestInstallStateCodexRoundTrip(t *testing.T) {
-	home := t.TempDir()
-
-	assignments := map[string]string{
-		"sdd-apply":   "high",
-		"sdd-explore": "low",
-		"default":     "medium",
-	}
-
-	s := InstallState{
-		InstalledAgents:       []string{"codex"},
-		CodexModelAssignments: assignments,
-	}
-
-	if err := Write(home, s); err != nil {
-		t.Fatalf("Write() error = %v", err)
-	}
-
-	got, err := Read(home)
-	if err != nil {
-		t.Fatalf("Read() error = %v", err)
-	}
-
-	if !reflect.DeepEqual(got.CodexModelAssignments, assignments) {
-		t.Errorf("CodexModelAssignments = %v, want %v", got.CodexModelAssignments, assignments)
-	}
-}
-
-// TestInstallStateCodexOmitEmpty verifies that CodexModelAssignments is omitted
-// from the JSON when empty.
-func TestInstallStateCodexOmitEmpty(t *testing.T) {
-	home := t.TempDir()
-
-	s := InstallState{InstalledAgents: []string{"codex"}}
-	if err := Write(home, s); err != nil {
-		t.Fatalf("Write() error = %v", err)
-	}
-
-	data, err := os.ReadFile(Path(home))
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-
-	if contains(string(data), "codexModelAssignments") {
-		t.Error("JSON must not contain codexModelAssignments when empty")
-	}
-}
-
-// TestInstallStateCodexMissingKeyReadback verifies that a state file without
-// codexModelAssignments reads back as nil (forward-compat / absent key).
-func TestInstallStateCodexMissingKeyReadback(t *testing.T) {
-	home := t.TempDir()
-
-	if err := os.MkdirAll(filepath.Join(home, stateDir), 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	legacy := []byte(`{"installed_agents":["codex"]}` + "\n")
-	if err := os.WriteFile(Path(home), legacy, 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	s, err := Read(home)
-	if err != nil {
-		t.Fatalf("Read() error = %v", err)
-	}
-
-	if s.CodexModelAssignments != nil {
-		t.Errorf("CodexModelAssignments = %v, want nil (forward-compat)", s.CodexModelAssignments)
-	}
-}
-
-// ─── WU-1 RED: CodexCarrilModelAssignments round-trip and backward-compat ────
-
-// TestCodexCarrilModelAssignments_RoundTrip verifies the new carril→model key
-// serialises with the JSON key "codexCarrilModelAssignments" and reads back.
-func TestCodexCarrilModelAssignments_RoundTrip(t *testing.T) {
-	home := t.TempDir()
-
-	carrilMap := map[string]string{
-		"sdd-strong": "gpt-5.5",
-		"sdd-mid":    "gpt-5.5",
-		"sdd-cheap":  "gpt-5.4-mini",
-	}
-	s := InstallState{
-		InstalledAgents:             []string{"codex"},
-		CodexCarrilModelAssignments: carrilMap,
-	}
-
-	if err := Write(home, s); err != nil {
-		t.Fatalf("Write() error = %v", err)
-	}
-
-	got, err := Read(home)
-	if err != nil {
-		t.Fatalf("Read() error = %v", err)
-	}
-
-	if !reflect.DeepEqual(got.CodexCarrilModelAssignments, carrilMap) {
-		t.Errorf("CodexCarrilModelAssignments = %v, want %v", got.CodexCarrilModelAssignments, carrilMap)
-	}
-
-	// JSON key must be "codexCarrilModelAssignments"
-	data, err := os.ReadFile(Path(home))
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	if !contains(string(data), "codexCarrilModelAssignments") {
-		t.Errorf("JSON must contain key codexCarrilModelAssignments; got:\n%s", data)
-	}
-}
-
-// TestCodexCarrilModelAssignments_BackwardCompat verifies that a state blob
-// without the new key still reads cleanly (field is nil or empty).
-func TestCodexCarrilModelAssignments_BackwardCompat(t *testing.T) {
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, stateDir), 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	// Legacy blob has codexModelAssignments but no codexCarrilModelAssignments.
-	legacy := `{"installed_agents":["codex"],"codexModelAssignments":{"sdd-apply":"high"}}` + "\n"
-	if err := os.WriteFile(Path(home), []byte(legacy), 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	s, err := Read(home)
-	if err != nil {
-		t.Fatalf("Read() error = %v", err)
-	}
-	if s.CodexCarrilModelAssignments != nil {
-		t.Errorf("CodexCarrilModelAssignments = %v, want nil for legacy state", s.CodexCarrilModelAssignments)
-	}
-	// Original key must still be there.
-	if s.CodexModelAssignments["sdd-apply"] != "high" {
-		t.Errorf("CodexModelAssignments[sdd-apply] = %q, want high", s.CodexModelAssignments["sdd-apply"])
-	}
-}
-
-// TestCodexCarrilModelAssignments_OmitWhenEmpty verifies that the new key is
-// absent from the JSON when the map is nil/empty (omitempty).
-func TestCodexCarrilModelAssignments_OmitWhenEmpty(t *testing.T) {
-	home := t.TempDir()
-	s := InstallState{InstalledAgents: []string{"codex"}}
-	if err := Write(home, s); err != nil {
-		t.Fatalf("Write() error = %v", err)
-	}
-	data, err := os.ReadFile(Path(home))
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	if contains(string(data), "codexCarrilModelAssignments") {
-		t.Error("JSON must not contain codexCarrilModelAssignments when empty")
-	}
-}
-
-// TestMergeAgents_PreservesCodexCarrilAssignments verifies that MergeAgents
-// preserves CodexCarrilModelAssignments from the existing state.
-func TestMergeAgents_PreservesCodexCarrilAssignments(t *testing.T) {
-	existing := InstallState{
-		InstalledAgents: []string{"codex"},
-		CodexCarrilModelAssignments: map[string]string{
-			"sdd-strong": "gpt-5.5",
-			"sdd-cheap":  "gpt-5.4-mini",
-		},
-	}
-	merged := MergeAgents(existing, []string{"opencode"})
-	if !reflect.DeepEqual(merged.CodexCarrilModelAssignments, existing.CodexCarrilModelAssignments) {
-		t.Errorf("MergeAgents did not preserve CodexCarrilModelAssignments: got %v, want %v",
-			merged.CodexCarrilModelAssignments, existing.CodexCarrilModelAssignments)
-	}
-}
-
-// ─── WU-2 RED: CodexPhaseModelAssignments round-trip, omitempty, MergeAgents ──
-
-// TestCodexPhaseModelAssignments_RoundTrip verifies the new field round-trips
-// through Write/Read with JSON key "codexPhaseModelAssignments".
-func TestCodexPhaseModelAssignments_RoundTrip(t *testing.T) {
-	home := t.TempDir()
-
-	assignments := map[string]string{
-		"sdd-propose": "gpt-5.5",
-		"sdd-apply":   "gpt-5.4",
-		"sdd-explore": "gpt-5.4-mini",
-	}
-	s := InstallState{
-		InstalledAgents:            []string{"codex"},
-		CodexPhaseModelAssignments: assignments,
-	}
-
-	if err := Write(home, s); err != nil {
-		t.Fatalf("Write() error = %v", err)
-	}
-
-	got, err := Read(home)
-	if err != nil {
-		t.Fatalf("Read() error = %v", err)
-	}
-
-	if !reflect.DeepEqual(got.CodexPhaseModelAssignments, assignments) {
-		t.Errorf("CodexPhaseModelAssignments = %v, want %v", got.CodexPhaseModelAssignments, assignments)
-	}
-
-	// JSON key must be "codexPhaseModelAssignments"
-	data, err := os.ReadFile(Path(home))
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	if !contains(string(data), "codexPhaseModelAssignments") {
-		t.Errorf("JSON must contain key codexPhaseModelAssignments; got:\n%s", data)
-	}
-}
-
-// TestCodexPhaseModelAssignments_OmitEmpty verifies the field is absent from JSON
-// when nil/empty (omitempty).
-func TestCodexPhaseModelAssignments_OmitEmpty(t *testing.T) {
-	home := t.TempDir()
-	s := InstallState{InstalledAgents: []string{"codex"}}
-	if err := Write(home, s); err != nil {
-		t.Fatalf("Write() error = %v", err)
-	}
-	data, err := os.ReadFile(Path(home))
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	if contains(string(data), "codexPhaseModelAssignments") {
-		t.Error("JSON must not contain codexPhaseModelAssignments when empty")
-	}
-}
-
-// TestCodexPhaseModelAssignments_LegacyAbsent verifies that old state files
-// without the key read back with nil CodexPhaseModelAssignments.
-func TestCodexPhaseModelAssignments_LegacyAbsent(t *testing.T) {
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, stateDir), 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	legacy := `{"installed_agents":["codex"],"codexModelAssignments":{"sdd-apply":"high"}}` + "\n"
-	if err := os.WriteFile(Path(home), []byte(legacy), 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-	s, err := Read(home)
-	if err != nil {
-		t.Fatalf("Read() error = %v", err)
-	}
-	if s.CodexPhaseModelAssignments != nil {
-		t.Errorf("CodexPhaseModelAssignments = %v, want nil for legacy state", s.CodexPhaseModelAssignments)
-	}
-}
-
-// TestMergeAgents_PreservesCodexPhaseModelAssignments verifies that MergeAgents
-// carries the field from the existing state into the merged result.
-func TestMergeAgents_PreservesCodexPhaseModelAssignments(t *testing.T) {
-	existing := InstallState{
-		InstalledAgents: []string{"codex"},
-		CodexPhaseModelAssignments: map[string]string{
-			"sdd-propose": "gpt-5.5",
-			"sdd-explore": "gpt-5.4-mini",
-		},
-	}
-	merged := MergeAgents(existing, []string{"opencode"})
-	if !reflect.DeepEqual(merged.CodexPhaseModelAssignments, existing.CodexPhaseModelAssignments) {
-		t.Errorf("MergeAgents did not preserve CodexPhaseModelAssignments: got %v, want %v",
-			merged.CodexPhaseModelAssignments, existing.CodexPhaseModelAssignments)
 	}
 }
 

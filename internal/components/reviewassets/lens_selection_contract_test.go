@@ -4,31 +4,26 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // TestReviewContractsTellTheAgentToSelectItsLenses is verify-always-rdd-high
 // S8: every rendered review contract tells the agent to pick the pertinent 4R
 // lenses by what it touched and how, defines each lens by consequence, and
-// shows where the selection travels (STATUS flags, or the Pi facade input).
+// shows where the selection travels (STATUS flags).
 func TestReviewContractsTellTheAgentToSelectItsLenses(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentCodex, model.AgentOpenCode, model.AgentPi} {
+	for _, agent := range []model.AgentID{model.AgentClaudeCode} {
 		t.Run(string(agent), func(t *testing.T) {
 			contract := ContractFor(agent)
 			required := []string{
 				"## Lens selection",
-				"Pick every lens pertinent to what you touched and how you touched it, and only those",
-				"`risk` when a mistake could expose, lose, or irreversibly change something",
-				"`resilience` when it changes behavior under failure",
-				"`readability` when it changes what others read or depend on",
-				"`reliability` when it changes logic or observable behavior",
+				"Default to one lens, `reliability`",
+				"Add `risk` as a second lens only when",
+				"`resilience` (behavior under failure)",
+				"`readability` (what others read or depend on)",
 				"Requirement compliance is verify's job before review",
 			}
-			if agent == model.AgentPi {
-				required = append(required, `"lenses":[...],"lensesReason":"<what you touched and how>"`)
-			} else {
-				required = append(required, `--next-transition --lenses <r,...> --lenses-reason "<what you touched and how>"`, "`start_lens_selection`")
-			}
+			required = append(required, `--next-transition --lenses <r,...> --lenses-reason "<what you touched and how>"`, "`start_lens_selection`")
 			for _, want := range required {
 				if !strings.Contains(contract, want) {
 					t.Fatalf("%s review contract omits %q", agent, want)
@@ -45,7 +40,7 @@ func TestReviewContractsTellTheAgentToSelectItsLenses(t *testing.T) {
 // rendered entry rule starts a review only for a review_due (high-risk)
 // candidate or an explicit user request, never once per candidate.
 func TestReviewContractsEnterReviewOnlyWhenDue(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentCodex, model.AgentOpenCode, model.AgentPi} {
+	for _, agent := range []model.AgentID{model.AgentClaudeCode} {
 		t.Run(string(agent), func(t *testing.T) {
 			contract := ContractFor(agent)
 			for _, want := range []string{
@@ -58,9 +53,6 @@ func TestReviewContractsEnterReviewOnlyWhenDue(t *testing.T) {
 				}
 			}
 			escalation := "--escalate-item <1-6> --escalate-reason"
-			if agent == model.AgentPi {
-				escalation = `{"escalate":{"item":N,"reason":"<one line>"}}`
-			}
 			if !strings.Contains(contract, escalation) {
 				t.Fatalf("%s entry rule does not carry the agent's escalation on assess (%q)", agent, escalation)
 			}

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/pipeline"
+	"github.com/carsimax/gentle-claude/v5/internal/planner"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 )
 
 func createWindowsCompatibilityJunction(t *testing.T, link, target string) {
@@ -25,7 +25,7 @@ func createWindowsCompatibilityJunction(t *testing.T, link, target string) {
 
 func windowsCompatibilitySelection() model.Selection {
 	return model.Selection{
-		Agents:     []model.AgentID{model.AgentOpenCode},
+		Agents:     []model.AgentID{model.AgentClaudeCode},
 		Components: []model.ComponentID{model.ComponentSkills},
 		Skills:     []model.SkillID{model.SkillGoTesting},
 		Persona:    model.PersonaNeutral,
@@ -46,7 +46,7 @@ func installWindowsCompatibilityCloseHook(t *testing.T, hook func(error)) {
 	t.Cleanup(func() { windowsCompatibilityTransactionCloseHook = previous })
 }
 
-func TestRunSyncWithSelectionRefreshesCompatibilityAndOpenCodeAssetsOnWindows(t *testing.T) {
+func TestRunSyncWithSelectionRefreshesCompatibilityAssetsOnWindows(t *testing.T) {
 	home := t.TempDir()
 	closeCount := 0
 	installWindowsCompatibilityCloseHook(t, func(err error) {
@@ -62,11 +62,6 @@ func TestRunSyncWithSelectionRefreshesCompatibilityAndOpenCodeAssetsOnWindows(t 
 	for _, path := range compatibilityFiles {
 		writeStale(t, path)
 	}
-	// Managed plugins are replaced only when their bytes match a released
-	// Gentle AI version, so the stale plugin is a real older release.
-	pluginPath := filepath.Join(home, ".config", "opencode", "plugins", "opencode-review-transport.ts")
-	stalePlugin := releasedOpenCodePlugin(t, "v3.7.0/plugins/opencode-review-transport.ts")
-	mustWriteFile(t, pluginPath, stalePlugin)
 
 	if _, err := RunSyncWithSelection(home, windowsCompatibilitySelection()); err != nil {
 		t.Fatalf("RunSyncWithSelection() error = %v", err)
@@ -76,31 +71,6 @@ func TestRunSyncWithSelectionRefreshesCompatibilityAndOpenCodeAssetsOnWindows(t 
 		if err != nil || string(content) == "stale" {
 			t.Fatalf("managed asset %q was not refreshed: content=%q error=%v", path, content, err)
 		}
-	}
-	if content, err := os.ReadFile(pluginPath); err != nil || string(content) == string(stalePlugin) {
-		t.Fatalf("managed plugin %q was not refreshed: error=%v", pluginPath, err)
-	}
-	if closeCount != 1 {
-		t.Fatalf("compatibility transaction close count = %d, want 1", closeCount)
-	}
-}
-
-func TestRunSyncWithSelectionClosesWindowsCompatibilityTransactionAfterSnapshotFailure(t *testing.T) {
-	home := t.TempDir()
-	writeStale(t, filepath.Join(home, ".agents", "skills", "go-testing", "SKILL.md"))
-	if err := os.MkdirAll(filepath.Join(home, ".config", "opencode", "plugins", "model-variants.ts"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	closeCount := 0
-	installWindowsCompatibilityCloseHook(t, func(err error) {
-		if err != nil {
-			t.Errorf("close compatibility transaction: %v", err)
-		}
-		closeCount++
-	})
-	if _, err := RunSyncWithSelection(home, windowsCompatibilitySelection()); err == nil || !strings.Contains(err.Error(), "model-variants.ts") {
-		t.Fatalf("RunSyncWithSelection() error = %v, want snapshot failure for model-variants.ts", err)
 	}
 	if closeCount != 1 {
 		t.Fatalf("compatibility transaction close count = %d, want 1", closeCount)
@@ -163,9 +133,9 @@ func TestExecuteTUIInstallClosesWindowsCompatibilityTransactionAfterSuccess(t *t
 		closeCount++
 	})
 	selection, resolved, profile := windowsTUICompatibilityPlan()
-	result, _, _ := ExecuteTUIInstallRecordingCodexServiceTier(home, selection, resolved, profile, model.OpenCodeBackgroundAuto, model.PiBackgroundIntent(""), nil)
+	result, _ := ExecuteTUIInstall(home, selection, resolved, profile, nil)
 	if result.Err != nil {
-		t.Fatalf("ExecuteTUIInstallRecordingCodexServiceTier() error = %v", result.Err)
+		t.Fatalf("ExecuteTUIInstall() error = %v", result.Err)
 	}
 	if closeCount != 1 {
 		t.Fatalf("compatibility transaction close count = %d, want 1", closeCount)
@@ -196,12 +166,12 @@ func TestExecuteTUIInstallClosesWindowsCompatibilityTransactionAfterRollback(t *
 	})
 
 	selection, resolved, profile := windowsTUICompatibilityPlan()
-	result, _, _ := ExecuteTUIInstallRecordingCodexServiceTier(home, selection, resolved, profile, model.OpenCodeBackgroundAuto, model.PiBackgroundIntent(""), nil)
+	result, _ := ExecuteTUIInstall(home, selection, resolved, profile, nil)
 	if result.Err == nil {
-		t.Fatal("ExecuteTUIInstallRecordingCodexServiceTier() error = nil, want post-publication failure")
+		t.Fatal("ExecuteTUIInstall() error = nil, want post-publication failure")
 	}
 	if !result.Rollback.Success {
-		t.Fatalf("ExecuteTUIInstallRecordingCodexServiceTier() rollback = %+v, want successful restoration", result.Rollback)
+		t.Fatalf("ExecuteTUIInstall() rollback = %+v, want successful restoration", result.Rollback)
 	}
 	if closeCount != 1 {
 		t.Fatalf("compatibility transaction close count = %d, want 1", closeCount)

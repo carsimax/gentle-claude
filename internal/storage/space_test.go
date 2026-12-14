@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/storage"
+	"github.com/carsimax/gentle-claude/v5/internal/storage"
 )
 
 func TestAvailableBytes_TempDir(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 )
 
 // historicalManagedAssetStateSHA256 pins the exact state bytes emitted by
-// `gentle-ai sync --agents opencode` from predecessor 8c2cbd80.
+// `gentle-claude sync --agents claude-code` from predecessor 8c2cbd80.
 const historicalManagedAssetStateSHA256 = "6c337347a4c94055f321b6e4aef7fa6ee96f4ca0159e2e8d99e385557120a329"
 
 //go:embed testdata/managed-assets/state-8c2cbd80.json
@@ -51,12 +51,12 @@ func staleManagedAssetState(sandbox *Sandbox) error {
 // staleManagedAssetsStatusIsNotUnknown is the RED-first proof for #3299/#4170's
 // STATUS-time reclassification: a stale product-created managed-asset digest
 // must fail selectorless STATUS's own preflight, as a typed `stop` carrying
-// the exact candidate-preserving `gentle-ai sync` continuation, BEFORE STATUS
+// the exact candidate-preserving `gentle-claude sync` continuation, BEFORE STATUS
 // ever offers a START that preflight would refuse anyway. Executing a printed
 // START used to be the only way to discover the skew; now the skew is visible
 // -- and its one runnable remedy is named -- without ever attempting one.
 func staleManagedAssetsStatusIsNotUnknown(r *journeyRun) error {
-	status, err := readStatusForContract(r, reviewContractV2, "--agent", "opencode")
+	status, err := readStatusForContract(r, reviewContractV2, "--agent", "claude-code")
 	if err != nil {
 		return err
 	}
@@ -65,7 +65,7 @@ func staleManagedAssetsStatusIsNotUnknown(r *journeyRun) error {
 		return fmt.Errorf("stale managed assets initial STATUS = %+v", status.NextTransition)
 	}
 	continuation := status.NextTransition.Continuation
-	if continuation == nil || continuation.Operation != "sync" || continuation.Agent != "opencode" {
+	if continuation == nil || continuation.Operation != "sync" || continuation.Agent != "claude-code" {
 		return fmt.Errorf("stale managed assets STATUS continuation = %+v", continuation)
 	}
 	// #4434: the printed continuation is anchored to the executable that
@@ -93,7 +93,7 @@ func staleManagedAssetsStatusIsNotUnknown(r *journeyRun) error {
 		return fmt.Errorf("stale managed assets continuation %q exited %d: %s", continuation.Command, sync.ExitCode, firstLine(sync.Stderr))
 	}
 
-	reconciled, err := readStatusForContract(r, reviewContractV2, "--agent", "opencode")
+	reconciled, err := readStatusForContract(r, reviewContractV2, "--agent", "claude-code")
 	if err != nil {
 		return err
 	}
@@ -109,13 +109,13 @@ func managedAssetJourneys() []Journey {
 		{
 			ID:     "j93-stale-managed-assets-start-is-not-unknown",
 			Review: reviewOptedIn,
-			Title:  "Stale managed assets: v2 OpenCode STATUS stops before authority with a runnable sync continuation, and stays usable",
-			Source: "issue #2822, #3299, #4170: a stale product-created managed-asset digest refuses at STATUS's own preflight, before any START is offered, carrying the exact `gentle-ai sync` continuation that reconciles it",
+			Title:  "Stale managed assets: v2 Claude STATUS stops before authority with a runnable sync continuation, and stays usable",
+			Source: "issue #2822, #3299, #4170: a stale product-created managed-asset digest refuses at STATUS's own preflight, before any START is offered, carrying the exact `gentle-claude sync` continuation that reconciles it",
 			Steps: []Step{
 				{Name: "fixture: repository", Fixture: baseRepo},
 				{Name: "fixture: staged prose candidate", Fixture: stageDocs("stale-managed-assets")},
 				{Name: "fixture: predecessor managed asset digest", Fixture: staleManagedAssetState},
-				{Name: "v2 OpenCode STATUS is a typed stop with a sync continuation, and stays usable", Requires: managedAssetsStatusCapability, Composite: staleManagedAssetsStatusIsNotUnknown},
+				{Name: "v2 Claude STATUS is a typed stop with a sync continuation, and stays usable", Requires: managedAssetsStatusCapability, Composite: staleManagedAssetsStatusIsNotUnknown},
 			},
 		},
 	}

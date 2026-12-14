@@ -55,7 +55,6 @@ type closedIntendedUntrackedSelection struct {
 }
 
 func mixedIntendedUntrackedCandidate(sandbox *Sandbox) error {
-	sandbox.PiReviewRelayContract = "gentle-pi.review-relay/v1"
 	if err := sandbox.write(filepath.Join(sandbox.Repo, "README.md"), "# demo\n\ntracked review candidate\n"); err != nil {
 		return err
 	}
@@ -75,7 +74,7 @@ func mixedIntendedUntrackedCandidate(sandbox *Sandbox) error {
 func selectIntendedUntrackedAndRunPrintedStart(r *journeyRun) error {
 	initialObservation := r.run(productArgsFor(r,
 		"review", "status", "--cwd", r.sandbox.Repo, "--contract", reviewContractV2,
-		"--agent", "pi", "--next-transition"), false)
+		"--agent", "claude-code", "--next-transition"), false)
 	var initial intendedUntrackedSelectionStatus
 	if err := decodeWaveObservation(initialObservation, &initial, "initial Pi STATUS"); err != nil {
 		return err
@@ -193,7 +192,7 @@ func unbornUntrackedExecutableCandidate(sandbox *Sandbox) error {
 func unbornUntrackedStatusCollectsSelection(r *journeyRun) error {
 	observation := r.run(productArgsFor(r,
 		"review", "status", "--cwd", r.sandbox.Repo, "--contract", reviewContractV2,
-		"--agent", "opencode", "--next-transition"), false)
+		"--agent", "claude-code", "--next-transition"), false)
 	if observation.ExitCode != 0 {
 		return fmt.Errorf("unborn STATUS exited %d: %s", observation.ExitCode, firstLine(observation.Stderr))
 	}
@@ -242,7 +241,7 @@ func unbornIntendedDeliveryCandidate(sandbox *Sandbox) error {
 }
 
 func selectAndStartUnbornIntendedDelivery(r *journeyRun) error {
-	status, err := readStatusForContract(r, reviewContractV2, "--agent", "opencode")
+	status, err := readStatusForContract(r, reviewContractV2, "--agent", "claude-code")
 	if err != nil {
 		return err
 	}
@@ -251,7 +250,7 @@ func selectAndStartUnbornIntendedDelivery(r *journeyRun) error {
 	}
 	digest := status.argument("expected_untracked_inventory")
 	selected, err := readStatusForContract(r, reviewContractV2,
-		"--agent", "opencode", "--untracked-scope=select", "--expected-untracked-inventory="+digest,
+		"--agent", "claude-code", "--untracked-scope=select", "--expected-untracked-inventory="+digest,
 		"--intended-untracked="+unbornIntendedDeliveryPath)
 	if err != nil {
 		return err
@@ -282,7 +281,7 @@ func requireUnbornIntendedStagedDeliveryStop(r *journeyRun) error {
 		return fmt.Errorf("unborn delivery real index = %q, %v", cached, err)
 	}
 	selectors := []string{
-		"--agent", "opencode", "--lineage", r.sandbox.Lineage, "--gate", "pre-commit",
+		"--agent", "claude-code", "--lineage", r.sandbox.Lineage, "--gate", "pre-commit",
 		"--untracked-scope=select", "--expected-untracked-inventory=" + r.sandbox.Scratch["unborn-intended-inventory"],
 		"--intended-untracked=" + unbornIntendedDeliveryPath,
 	}
@@ -308,7 +307,7 @@ func stageUnbornIntendedDeliveryCandidate(sandbox *Sandbox) error {
 
 func validateUnbornIntendedStagedDelivery(r *journeyRun) error {
 	status, err := readStatusForContract(r, reviewContractV2,
-		"--agent", "opencode", "--lineage", r.sandbox.Lineage, "--gate", "pre-commit", "--projection", "staged")
+		"--agent", "claude-code", "--lineage", r.sandbox.Lineage, "--gate", "pre-commit", "--projection", "staged")
 	if err != nil {
 		return err
 	}
@@ -561,7 +560,7 @@ func intendedUntrackedJourneys() []Journey {
 			Steps: []Step{
 				{Name: "fixture: unborn repository with one untracked executable candidate", Fixture: unbornUntrackedExecutableCandidate},
 				{Name: "mode enable", Requires: modeCapability, Args: productArgs("review", "mode", "enable", "--json")},
-				{Name: "v2 OpenCode STATUS collects the inventory-bound untracked selection", Requires: unbornIntendedUntrackedStatusCapability, Composite: unbornUntrackedStatusCollectsSelection},
+				{Name: "v2 Claude STATUS collects the inventory-bound untracked selection", Requires: unbornIntendedUntrackedStatusCapability, Composite: unbornUntrackedStatusCollectsSelection},
 			},
 		},
 		{
@@ -574,7 +573,7 @@ func intendedUntrackedJourneys() []Journey {
 				{Name: "select every untracked path and execute printed zero-lens START", Requires: unbornIntendedUntrackedStatusCapability, Composite: selectAndStartUnbornIntendedDelivery},
 				{Name: "the zero-lens terminal event emits acknowledgement before burning the unborn transaction", Requires: statusCapability, Composite: func(r *journeyRun) error {
 					return requireAtomicLineageAcknowledged(r, r.sandbox.Lineage,
-						"--agent", "opencode", "--untracked-scope=select",
+						"--agent", "claude-code", "--untracked-scope=select",
 						"--expected-untracked-inventory="+r.sandbox.Scratch["unborn-intended-inventory"],
 						"--intended-untracked="+unbornIntendedDeliveryPath,
 					)
@@ -596,44 +595,41 @@ var (
 	refuterFindingIDPattern   = regexp.MustCompile(`"finding_id":"([A-Za-z0-9-]+)"`)
 )
 
+// claudeRefuterProviderScript is the fixture `claude` the product spawns for
+// the compiled refuter role. It corroborates every finding the Go-compiled
+// prompt names, so the product still derives the request and admits the raw
+// completion.
+const claudeRefuterProviderScript = `#!/bin/sh
+set -eu
+prompt="$0.prompt"
+cat > "$prompt"
+hash=$(grep -o '"request_hash":"[^"]*"' "$prompt" | head -n 1 | sed 's/.*:"\(.*\)"/\1/')
+test -n "$hash"
+results=
+for id in $(grep -o '"finding_id":"[^"]*"' "$prompt" | sed 's/.*:"\(.*\)"/\1/' | sort -u); do
+  results="$results${results:+,}{\"finding_id\":\"$id\",\"outcome\":\"corroborated\",\"proof_refs\":[\"independent reproduction of $id\"]}"
+done
+printf '{"refuter_request_hash":"%s","results":[%s]}\n' "$hash" "$results"
+`
+
 // corroborateProviderRefuter answers a provider_refuter_required STATUS the
-// way a host would: it materializes the Go-issued refuter task through the Pi
-// relay, corroborates every claim it names, and captures that result. The
-// sandbox keeps the Pi relay handshake afterwards.
+// way the compiled Claude adapter does: the product spawns the fixture
+// `claude` on the Go-compiled refuter task, which corroborates every claim it
+// names, and the capture closes the review.
 func corroborateProviderRefuter(r *journeyRun, status statusEnvelope) (Observation, error) {
-	// The Pi relay captures the refuter, so the returned continuation names
-	// the Pi runtime; keep its handshake for the rest of the journey.
-	r.sandbox.PiReviewRelayContract = "gentle-pi.review-relay/v1"
-	binding := []string{
-		"--cwd", r.sandbox.Repo, "--lineage", status.argument("lineage"), "--target", status.argument("target"),
-		"--expected-revision", status.argument("expected-revision"), "--repository-context", status.argument("repository-context"), "--agent", "pi",
+	if r.sandbox.PathOverride == "" {
+		r.sandbox.PathOverride = filepath.Join(r.sandbox.Root, "refuter-bin")
 	}
-	task := r.run(append([]string{"review", "capture-refuter"}, append(binding, "--materialize")...), false)
-	if task.ExitCode != 0 {
-		return task, fmt.Errorf("materialize provider refuter: %s", firstLine(task.Stderr))
+	if err := os.MkdirAll(r.sandbox.PathOverride, 0o755); err != nil {
+		return Observation{}, err
 	}
-	hash := refuterRequestHashPattern.FindStringSubmatch(task.Stdout)
-	if hash == nil {
-		return task, fmt.Errorf("materialized provider refuter task has no request hash")
+	if err := os.WriteFile(filepath.Join(r.sandbox.PathOverride, "claude"), []byte(claudeRefuterProviderScript), 0o755); err != nil {
+		return Observation{}, err
 	}
-	results := []map[string]any{}
-	seen := map[string]bool{}
-	for _, match := range refuterFindingIDPattern.FindAllStringSubmatch(task.Stdout, -1) {
-		if seen[match[1]] {
-			continue
-		}
-		seen[match[1]] = true
-		results = append(results, map[string]any{"finding_id": match[1], "outcome": "corroborated", "proof_refs": []string{"independent reproduction of " + match[1]}})
-	}
-	payload, err := json.Marshal(map[string]any{"refuter_request_hash": hash[1], "results": results})
-	if err != nil {
-		return task, err
-	}
-	path, err := writeScratch(r.sandbox, "provider-refuter-result.json", payload)
-	if err != nil {
-		return task, err
-	}
-	captured := r.run(append([]string{"review", "capture-refuter"}, append(binding, "--input", path)...), true)
+	captured := r.run([]string{"review", "capture-refuter", "--cwd", r.sandbox.Repo,
+		"--lineage", status.argument("lineage"), "--target", status.argument("target"),
+		"--expected-revision", status.argument("expected-revision"),
+		"--repository-context", status.argument("repository-context"), "--agent", "claude-code", "--execute"}, true)
 	if captured.ExitCode != 0 {
 		return captured, fmt.Errorf("capture provider refuter: %s", firstLine(captured.Stderr))
 	}

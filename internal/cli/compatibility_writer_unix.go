@@ -14,7 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
 	"golang.org/x/sys/unix"
 )
 

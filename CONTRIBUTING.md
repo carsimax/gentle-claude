@@ -1,6 +1,6 @@
-# Contributing to Gentle AI™
+# Contributing to Gentle Claude™
 
-Thank you for your interest in contributing to **Gentle AI** (`gentle-ai`) — a Go CLI/TUI ecosystem configurator for AI coding agents.
+Thank you for your interest in contributing to **Gentle Claude** (`gentle-claude`) — a Go CLI/TUI ecosystem configurator for AI coding agents.
 
 Before you dive in, please read this guide fully. We have a structured workflow to keep the project organized and maintainable.
 
@@ -129,14 +129,14 @@ All mutations delegate to [canonical issue-creation](internal/assets/skills/issu
 
 ```bash
 git clone https://github.com/Gentleman-Programming/gentle-ai.git
-cd gentle-ai
-go build -o gentle-ai ./cmd/gentle-ai
+cd gentle-claude
+go build -o gentle-claude ./cmd/gentle-claude
 ```
 
 ### Run Locally
 
 ```bash
-./gentle-ai
+./gentle-claude
 ```
 
 ---
@@ -177,30 +177,29 @@ chmod +x docker-test.sh
 
 ### Running the Cross-Lane Battery
 
-The cross-lane battery ([`scripts/cross-lane-battery.sh`](scripts/cross-lane-battery.sh), implemented in [`scripts/crosslane/`](scripts/crosslane/)) is a local, out-of-CI regression net. It drives one real `gentle-ai` binary end to end across the supported agent-host review integration boundaries. It is deliberately not wired into CI because its optional tiers spend real reviewer model runs and real host sessions.
+The cross-lane battery ([`scripts/cross-lane-battery.sh`](scripts/cross-lane-battery.sh), implemented in [`scripts/crosslane/`](scripts/crosslane/)) is a local, out-of-CI regression net. It drives one real `gentle-claude` binary end to end across the Claude Code review integration boundary. It is deliberately not wired into CI.
 
-Build a binary first, then run the tier you can afford. The binary must report a semver version: the OpenCode transport plugin refuses `gentle-ai dev`, so the battery stops early on an unversioned build. Any version at or above the plugin minimum (2.0.0) works.
+Build a binary first, then run the battery:
 
 ```bash
-go build -ldflags "-X main.version=$(git describe --tags --abbrev=0 | sed s/^v//)-dev" -o /tmp/gentle-ai ./cmd/gentle-ai
-./scripts/cross-lane-battery.sh --binary /tmp/gentle-ai [--with-model] [--with-host] [--keep-work]
+go build -o /tmp/gentle-claude ./cmd/gentle-claude
+./scripts/cross-lane-battery.sh --binary /tmp/gentle-claude [--keep-work]
 ```
 
-| Tier | Flags | Cost profile | What it covers |
-|------|-------|--------------|----------------|
-| Deterministic | none (always runs) | Free and fast | The real OpenCode transport plugin bytes through an emulated Task hook surface (host-frame emulation), one full Claude-lane lifecycle plus a medium-candidate consent round-trip, and schema conformance of every captured envelope against `contracts/review-integration/`. |
-| Model | `--with-model` | Real reviewer model runs (model spend) | Additionally runs the real compiled claude-code reviewer runtime. |
-| Host | `--with-host` | Real host sessions plus model spend | Spawns real host applications: `codex exec` through the compiled Codex adapter, the installed `gentle-pi` print-mode Pi relay, and a headless `opencode run` session in a sandboxed HOME with the real transport plugin. |
+| Lane | What it covers |
+|------|----------------|
+| `claude` | One low-risk full lifecycle to gate allow, plus one medium-candidate consent round-trip. |
+| `advisory` | A medium candidate reviewed into one WARNING and one SUGGESTION must reach an approved receipt that declares both non-blocking and offers no correction route. |
+| `schema` | Schema conformance of every captured envelope against `contracts/review-integration/`. |
+
+`--with-model` is accepted but reserved: live Claude model proof remains intentionally disabled.
 
 Behavior to expect:
 
-- Every host command is bounded (12 minutes per host command, 20 minutes per non-host command), so a hung host surfaces as a bounded lane failure instead of hanging the battery.
-- The run prints a PASS/FAIL/SKIP table per check and the real model runs spent; any failing check makes the battery exit non-zero. Known-red checks still fail — red at the exact seam where a defect escaped is the battery working.
+- The run prints a PASS/FAIL/SKIP table per check; any failing check makes the battery exit non-zero. Known-red checks still fail — red at the exact seam where a defect escaped is the battery working.
 - The scratch work root is removed on every exit, including failing ones; pass `--keep-work` to keep it for inspection.
 
-Run the battery before merging changes that touch a review-lifecycle surface (facade, transports, contracts, host adapters) and after building a new binary you intend to exercise. Running it and reporting red checks is itself a valuable contribution — open an issue with the PASS/FAIL/SKIP table and the binary/commit you tested.
-
-The sibling `gentle-pi` repository carries its own battery: `pnpm test:cross-lane` in [Gentleman-Programming/gentle-pi](https://github.com/Gentleman-Programming/gentle-pi).
+Run the battery before merging changes that touch a review-lifecycle surface (facade, transports, contracts, adapters) and after building a new binary you intend to exercise. Running it and reporting red checks is itself a valuable contribution — open an issue with the PASS/FAIL/SKIP table and the binary/commit you tested.
 
 ### Benchmark Validation
 

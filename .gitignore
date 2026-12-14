@@ -26,6 +26,8 @@ Thumbs.db
 *.tar
 cmd/gentle-ai/main
 cmd/gentle-ai/gentle-ai
+cmd/gentle-claude/main
+cmd/gentle-claude/gentle-claude
 dist/
 .goreleaser-provider-contract/
 .goreleaser-provenance/

@@ -3,9 +3,9 @@
 // isolated from install, pipeline, planner, and config-sync code paths.
 //
 // Import boundary: this package MUST NOT import:
-//   - github.com/gentleman-programming/gentle-ai/v5/internal/pipeline
-//   - github.com/gentleman-programming/gentle-ai/v5/internal/planner
-//   - github.com/gentleman-programming/gentle-ai/v5/internal/cli
+//   - github.com/carsimax/gentle-claude/v5/internal/pipeline
+//   - github.com/carsimax/gentle-claude/v5/internal/planner
+//   - github.com/carsimax/gentle-claude/v5/internal/cli
 package upgrade
 
 import (
@@ -20,24 +20,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/antigravityrules"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/geminimodules"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/legacyassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencoderuntimeplugins"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/theme"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/agents/claude"
+	"github.com/carsimax/gentle-claude/v5/internal/assets"
+	"github.com/carsimax/gentle-claude/v5/internal/backup"
+	"github.com/carsimax/gentle-claude/v5/internal/components/agentguidance"
+	"github.com/carsimax/gentle-claude/v5/internal/components/legacyassets"
+	"github.com/carsimax/gentle-claude/v5/internal/components/skills"
+	"github.com/carsimax/gentle-claude/v5/internal/components/theme"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
 )
 
 // Package-level vars for testability — same pattern as internal/update/detect.go.
@@ -52,7 +46,7 @@ var snapshotCreator = func(snapshotDir string, paths []string) (backup.Manifest,
 	return backup.NewSnapshotter().Create(snapshotDir, paths)
 }
 
-// AppVersion is the gentle-ai version written into backup manifests created by
+// AppVersion is the gentle-claude version written into backup manifests created by
 // the upgrade executor. Set by app.go before calling Execute so that upgrade
 // backups record the version that created them.
 // Default "dev" matches the ldflags default in app.Version.
@@ -106,7 +100,7 @@ var backupExcludeSubdirs = map[string]bool{
 	"sessions":     true, // conversation session data
 	"tasks":        true, // task tracking state
 	"telemetry":    true, // telemetry data
-	"node_modules": true, // npm dependencies (OpenCode, any Node-based agent)
+	"node_modules": true, // npm dependencies
 
 	// === Claude Code (~/.claude/) ===
 	"file-history":    true, // file change tracking
@@ -118,14 +112,6 @@ var backupExcludeSubdirs = map[string]bool{
 	"shell-snapshots": true, // shell state snapshots
 	"troubleshooting": true, // troubleshooting artifacts
 
-	// === Gemini CLI / Antigravity (~/.gemini/, ~/.gemini/antigravity/) ===
-	"browser_recordings":          true, // Antigravity browser recordings (can be 3+ GB)
-	"antigravity-browser-profile": true, // Chromium profile data (250+ MB)
-	"brain":                       true, // Antigravity memory/brain data (300+ MB)
-	"conversations":               true, // Gemini conversation history
-	"context_state":               true, // Gemini context state
-	"html_artifacts":              true, // generated HTML artifacts
-	"tmp":                         true, // Antigravity temporary runtime artifacts
 }
 
 // configPathsForBackup returns the explicit Gentle AI-managed file paths that
@@ -140,7 +126,7 @@ var backupExcludeSubdirs = map[string]bool{
 // deliberately configured empty selection. Filesystem detection is used only for
 // missing or incidental pre-install state; unreadable state contributes no agent
 // paths. This prevents snapshot bloat from agent config dirs that the user never
-// actually installed via gentle-ai (issue #354: snapshots could reach ~25 GiB
+// actually installed via gentle-claude (issue #354: snapshots could reach ~25 GiB
 // from unmanaged config dirs).
 func configPathsForBackup(homeDir string, diagnostics ...io.Writer) []string {
 	dw := firstWriter(diagnostics...)
@@ -215,18 +201,6 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 	}
 	add(adapter.SettingsPath(homeDir))
 
-	if adapter.SystemPromptStrategy() == model.StrategyJinjaModules {
-		configDir := adapter.GlobalConfigDir(homeDir)
-		add(
-			filepath.Join(configDir, "persona.md"),
-			filepath.Join(configDir, "output-style.md"),
-			filepath.Join(configDir, "strict-tdd-mode.md"),
-			// The routing module carries both the orchestrator and routing
-			// guidance the Jinja router includes; upgrades rewrite it.
-			filepath.Join(configDir, "agent-routing.md"),
-		)
-	}
-
 	if adapter.SupportsMCP() {
 		add(adapter.MCPConfigPath(homeDir, "engram"), adapter.MCPConfigPath(homeDir, "context7"))
 	}
@@ -237,11 +211,6 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 
 	if adapter.SupportsSlashCommands() {
 		add(presentPaths(legacyassets.SlashCommandPaths(adapter.Agent(), adapter.CommandsDir(homeDir)))...)
-		commands, err := skills.AllSkillCommandPaths(homeDir, adapter)
-		if err != nil {
-			writeBackupDiagnostic(diagnostics, "backup: skipping skill commands for %s: %v", adapter.Agent(), err)
-		}
-		add(commands...)
 	}
 
 	if adapter.SupportsSubAgents() {
@@ -258,50 +227,7 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 		add(legacyassets.PresentRetiredSDDAssetPaths(adapter.Agent(), legacyassets.SDDAssetDirs{Skills: adapter.SkillsDir(homeDir)})...)
 	}
 
-	// It also retires Codex's SDD profiles and the SDD block of its lowercase
-	// agents.md, and Kimi's SDD module and its legacy include (#5157).
-	runtimeFiles := legacyassets.RetiredSDDRuntimeFiles(adapter.Agent(), homeDir)
-	add(legacyassets.PresentRetiredSDDAssetPaths(adapter.Agent(), runtimeFiles.Dirs)...)
-	for _, prompt := range [][2]string{{runtimeFiles.Dirs.CodexHome, runtimeFiles.Prompt}, {runtimeFiles.Dirs.KimiHome, runtimeFiles.Hub}} {
-		if prompt[1] != "" && legacyassets.RetirablePromptFile(prompt[0], prompt[1]) {
-			add(prompt[1])
-		}
-	}
-
-	// The managed plugin install resolves the config directory through the
-	// adapter and owns the plugin list; the snapshot must match it (#3219).
-	if opencoderuntimeplugins.AgentReceivesManagedOpenCodePlugins(adapter.Agent()) {
-		add(opencoderuntimeplugins.PluginPaths(homeDir, adapter)...)
-	}
-
 	switch adapter.Agent() {
-	case model.AgentAntigravity:
-		// The upgraded binary's sync republishes the staged guidance as agy
-		// rules and retires the sections older releases appended to GEMINI.md.
-		owned, err := antigravityrules.OwnedRulePaths(homeDir)
-		if err != nil {
-			writeBackupDiagnostic(diagnostics, "backup: skipping Antigravity rules: %v", err)
-		}
-		add(owned...)
-		add(presentPaths([]string{antigravityrules.LegacyPromptPath(homeDir)})...)
-	case model.AgentGeminiCLI:
-		// The upgraded binary's sync moves the guidance older releases wrote
-		// into GEMINI.md to the staging file and republishes the modules
-		// GEMINI.md imports.
-		if _, err := geminimodules.OwnedModulePaths(homeDir); err != nil {
-			writeBackupDiagnostic(diagnostics, "backup: Gemini CLI module manifest unreadable: %v", err)
-		}
-		// Owned and to-be-written modules, the manifest, staging and root.
-		add(presentPaths(geminimodules.ManagedPaths(homeDir))...)
-	case model.AgentCodex:
-		// Global Codex sync uses a core plus on-demand modules by default. Plan
-		// every known path, present or not, so rollback removes files created by
-		// the upgraded binary and restores the prior monolithic core.
-		modulePaths, err := agentguidance.RoutingPathsWithOptions(homeDir, model.AgentCodex, agentguidance.RoutingOptions{CodexGlobalModules: true})
-		if err != nil {
-			writeBackupDiagnostic(diagnostics, "backup: skipping Codex module paths: %v", err)
-		}
-		add(modulePaths...)
 	case model.AgentClaudeCode:
 		add(claude.UserConfigPath(homeDir))
 		add(theme.VisualThemePaths(homeDir, adapter)...)
@@ -318,25 +244,6 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 			writeBackupDiagnostic(diagnostics, "backup: skipping Claude module paths: %v", err)
 		}
 		add(modulePaths...)
-	case model.AgentOpenCode:
-		add(theme.VisualThemePaths(homeDir, adapter)...)
-		// The routing step records default-agent ownership beside the effective
-		// settings path, which honors an absolute OPENCODE_CONFIG_DIR; the
-		// snapshot must resolve it the same way.
-		add(opencodedefault.OwnershipPath(opencode.EffectiveSettingsPath(homeDir, "")))
-		add(
-			filepath.Join(homeDir, ".config", "opencode", "tui-plugins", "gentle-logo.tsx"),
-			filepath.Join(homeDir, ".config", "opencode", "tui.json"),
-		)
-		// Retirement never enters a prompts directory that is not a real
-		// directory, and removes only prompts that exist.
-		if dir := legacyassets.SharedPromptDir(homeDir); isRealDir(dir) {
-			var prompts []string
-			for _, phase := range legacyassets.SharedPromptPhases() {
-				prompts = append(prompts, filepath.Join(dir, phase+".md"))
-			}
-			add(presentPaths(prompts)...)
-		}
 	}
 
 	return paths
@@ -355,18 +262,9 @@ func presentPaths(paths []string) []string {
 	return present
 }
 
-func isRealDir(path string) bool {
-	info, err := os.Lstat(path)
-	return err == nil && info.IsDir()
-}
-
 func managedGlobalBackupPaths(homeDir string) []string {
 	return []string{
 		state.Path(homeDir),
-		gga.ConfigPath(homeDir),
-		gga.AgentsTemplatePath(homeDir),
-		gga.RuntimePRModePath(homeDir),
-		gga.RuntimePS1Path(homeDir),
 	}
 }
 
@@ -520,7 +418,7 @@ func writeBackupDiagnostic(w io.Writer, format string, args ...any) {
 //
 // The backup snapshot is created before any executable upgrade — this is the
 // architectural guarantee that config is safe even if an upgrade fails mid-way.
-// Windows gentle-ai provenance is preflighted first because its manual fallback
+// Windows gentle-claude provenance is preflighted first because its manual fallback
 // must remain a true zero-mutation outcome.
 func Execute(ctx context.Context, results []update.UpdateResult, profile system.PlatformProfile, homeDir string, dryRun bool, progress ...io.Writer) UpgradeReport {
 	options := ExecuteOptions{}
@@ -695,7 +593,7 @@ func preflightGentleAIUpgrades(executable []executableUpdate, profile system.Pla
 			})
 			continue
 		}
-		if profile.OS != "windows" || r.Tool.Name != "gentle-ai" || effectiveMethod(r.Tool, profile) != update.InstallGoInstall {
+		if profile.OS != "windows" || r.Tool.Name != "gentle-claude" || effectiveMethod(r.Tool, profile) != update.InstallGoInstall {
 			remaining = append(remaining, candidate)
 			continue
 		}
@@ -775,10 +673,10 @@ func executeOne(ctx context.Context, r update.UpdateResult, profile system.Platf
 //     GoImportPath, go-install is preferred over a direct binary download.
 //  4. Otherwise the tool's declared InstallMethod is used as-is.
 func effectiveMethod(tool update.ToolInfo, profile system.PlatformProfile) update.InstallMethod {
-	if profile.PackageManager == "brew" && homebrewPackageInstalled(tool.Name) {
+	if profile.PackageManager == "brew" && homebrewPackageInstalled(installedName(tool)) {
 		return update.InstallBrew
 	}
-	if tool.Name == "gentle-ai" {
+	if tool.Name == "gentle-claude" {
 		return gentleAISelfUpgradeMethod(tool, profile)
 	}
 	if profile.GoAvailable && tool.GoImportPath != "" {

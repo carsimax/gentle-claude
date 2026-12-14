@@ -9,12 +9,10 @@ import (
 
 const advisoryLane = "advisory"
 
-// runAdvisoryLane drives the MIDDLE path the other lanes never reach.
+// runAdvisoryLane drives the MIDDLE path the claude lane never reaches.
 //
-// The opencode lane covers the blocker path (candidate-causal severe finding
-// -> correction -> approved) and the claude lane covers the clean path (no
-// findings at all -> approved). Neither covers a review that reaches an
-// approved terminal result while carrying findings that do not block. That gap is not
+// The claude lane covers the clean path (no findings at all -> approved). It
+// does not cover a review that reaches an approved terminal result while carrying findings that do not block. That gap is not
 // theoretical: in the field a host read a WARNING off an approved review result,
 // inferred from the bare severity string that it had to act, "fixed" it, and
 // re-ran a whole review on an already-approved candidate.
@@ -23,7 +21,7 @@ const advisoryLane = "advisory"
 // one WARNING and one SUGGESTION -- and requires the terminal payload to
 // declare both non-blocking out loud and to offer no way back into review.
 // It is fully deterministic: the reviewer result is supplied through
-// `review capture-result --input`, so the lane costs no model or host spend
+// `review capture-result --input`, so the lane costs no model spend
 // and runs in the default battery tier.
 func (b *battery) runAdvisoryLane() {
 	repo, err := b.scratchRepo("advisory-lane")

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // The approved runtime-context policy caps the complete reviewer context one
@@ -634,7 +634,7 @@ func TestOverBudgetCorrectionNamesAbandonAndTheLineageIsActuallyAbandonable(t *t
 	lineage := record.State.LineageID
 
 	statement := reviewStopReasonNarration[reviewCorrectionContextBudgetCode]
-	for _, want := range []string{"gentle-ai review abandon", "cannot fit the runtime context budget"} {
+	for _, want := range []string{"gentle-claude review abandon", "cannot fit the runtime context budget"} {
 		if !strings.Contains(statement, want) {
 			t.Fatalf("correction budget narration does not name %q: %q", want, statement)
 		}
@@ -718,7 +718,7 @@ func TestCorrectionWithinBudgetStillOffersTargetedValidation(t *testing.T) {
 // TestOverBudgetCorrectionStopCarriesTheReleaseContinuation closes the Pi dead
 // end. The shipped Pi ledger row for correction_context_budget_exceeded tells
 // the maintainer to run "the release command the stop's `continuation` names",
-// and the Pi facade contract may not name a raw `gentle-ai review ` route at
+// and the Pi facade contract may not name a raw `gentle-claude review ` route at
 // all, so the continuation is the only channel that route can travel. This
 // asserts the stop actually carries it, that the command is the executable
 // -anchored abandon route bound to this repository, and that it is runnable
@@ -737,14 +737,14 @@ func TestOverBudgetCorrectionStopCarriesTheReleaseContinuation(t *testing.T) {
 	if err := RunReview([]string{
 		"status", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--lineage", record.State.LineageID, "--next-transition", "--projection", "staged",
-		"--agent", string(model.AgentPi),
+		"--agent", string(model.AgentClaudeCode),
 	}, &status); err != nil {
 		t.Fatalf("status on the over-budget correction failed: %v\n%s", err, status.String())
 	}
 	validatePublishedReviewSchema(t, compileWholeNativeStatusSchema(t, "status-v9.schema.json"), status.Bytes())
 	var legacy bytes.Buffer
 	if err := RunReview([]string{"status", "--contract", "gentle-ai.review-integration/v1", "--cwd", repo,
-		"--lineage", record.State.LineageID, "--next-transition", "--projection", "staged", "--agent", string(model.AgentPi)}, &legacy); err != nil {
+		"--lineage", record.State.LineageID, "--next-transition", "--projection", "staged", "--agent", string(model.AgentClaudeCode)}, &legacy); err != nil {
 		t.Fatal(err)
 	}
 	validatePublishedReviewSchema(t, compileWholePublishedReviewSchema(t, "v1", "status-v2.schema.json"), legacy.Bytes())
@@ -773,7 +773,7 @@ func TestOverBudgetCorrectionStopCarriesTheReleaseContinuation(t *testing.T) {
 	if continuation.Operation != "abandon" {
 		t.Fatalf("continuation operation = %q, want abandon", continuation.Operation)
 	}
-	if continuation.Agent != string(model.AgentPi) {
+	if continuation.Agent != string(model.AgentClaudeCode) {
 		t.Fatalf("continuation agent = %q, want the runtime STATUS was asked for", continuation.Agent)
 	}
 	wantCommand := managedAssetsContinuationExecutable() + " review abandon --cwd " + reviewTransitionShellWord(repo)

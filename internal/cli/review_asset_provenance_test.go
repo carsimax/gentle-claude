@@ -11,10 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
 )
 
 func TestManagedReviewerAssetProvenanceAuthorityBoundary(t *testing.T) {
@@ -43,20 +41,6 @@ func TestManagedReviewerAssetProvenanceAuthorityBoundary(t *testing.T) {
 			}
 		})
 	}
-	home := t.TempDir()
-	requireManagedAssetProvenanceNoError(t, state.Write(home, state.InstallState{ManagedAssetDigest: "sha256:previous-writer"}))
-	decoy := filepath.Join(home, ".config", "opencode", "plugins", "opencode-review-transport.ts")
-	requireManagedAssetProvenanceNoError(t, os.MkdirAll(filepath.Dir(decoy), 0o755))
-	requireManagedAssetProvenanceNoError(t, os.WriteFile(decoy, []byte(assets.MustRead("opencode/plugins/opencode-review-transport.ts")), 0o644))
-	requireManagedAssetProvenanceNoError(t, os.WriteFile(filepath.Join(home, ".config", "opencode", "opencode.json"), []byte("{\n"), 0o644))
-	result, err := RunSyncWithSelection(home, model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, Components: []model.ComponentID{model.ComponentGGA, model.ComponentSDD}, SDDMode: model.SDDModeSingle})
-	if err == nil || len(result.Execution.Apply.Steps) < 3 || result.Execution.Apply.Steps[1].Status != "succeeded" {
-		t.Fatalf("partial sync result = %#v, %v", result, err)
-	}
-	persisted, readErr := state.Read(home)
-	if _, err := os.Stat(decoy); err != nil || readErr != nil || persisted.ManagedAssetDigest != "sha256:previous-writer" {
-		t.Fatalf("decoy plugin bypassed provenance: stat=%v state=%#v read=%v", err, persisted, readErr)
-	}
 }
 
 // TestManagedReviewerAssetProvenanceRefusesOnlyRecordedSkew pins the two
@@ -71,7 +55,7 @@ func TestManagedReviewerAssetProvenanceRefusesOnlyRecordedSkew(t *testing.T) {
 	for name, persist := range map[string]func(string){
 		"no state file at all": func(string) {},
 		"state without a recorded digest": func(home string) {
-			requireManagedAssetProvenanceNoError(t, state.Write(home, state.InstallState{InstalledAgents: []string{"opencode"}}))
+			requireManagedAssetProvenanceNoError(t, state.Write(home, state.InstallState{InstalledAgents: []string{"claude-code"}}))
 		},
 		"digest matching this binary's assets": func(home string) {
 			requireManagedAssetProvenanceNoError(t, state.Write(home, state.InstallState{ManagedAssetDigest: digest}))
@@ -155,7 +139,7 @@ func TestNegotiatedReviewStartClassifiesStaleManagedAssetsBeforeAuthority(t *tes
 
 	var output bytes.Buffer
 	err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--agent", "opencode", "--consent", "granted",
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--agent", "claude-code", "--consent", "granted",
 	}), &output)
 	if err == nil {
 		t.Fatalf("stale managed assets START succeeded: %s", output.String())
@@ -176,7 +160,7 @@ func TestNegotiatedReviewStartClassifiesStaleManagedAssetsBeforeAuthority(t *tes
 	// cause prose. #4434: the command is anchored to the invoking executable,
 	// so it cannot resolve to a different `gentle-ai` through PATH.
 	if failure.Continuation == nil || failure.Continuation.Operation != "sync" ||
-		failure.Continuation.Command != managedAssetsTestContinuationCommand(t, "opencode") || failure.Continuation.Agent != "opencode" ||
+		failure.Continuation.Command != managedAssetsTestContinuationCommand(t, "claude-code") || failure.Continuation.Agent != "claude-code" ||
 		len(failure.Continuation.StaleAssets) != 1 || failure.Continuation.StaleAssets[0] != "sha256:stale" {
 		t.Fatalf("stale managed assets continuation = %#v", failure.Continuation)
 	}
@@ -185,7 +169,7 @@ func TestNegotiatedReviewStartClassifiesStaleManagedAssetsBeforeAuthority(t *tes
 	}
 	malformedFailure := failure
 	malformedContinuation := *failure.Continuation
-	malformedContinuation.Command = "'/tmp/gentle\nai' sync --agent opencode"
+	malformedContinuation.Command = "'/tmp/gentle\nai' sync --agent claude-code"
 	malformedFailure.Continuation = &malformedContinuation
 	if err := malformedFailure.Validate(); err == nil {
 		t.Fatal("FAILURE accepted a multiline managed-assets continuation command")
@@ -230,7 +214,7 @@ func TestCaptureResultClassifiesStaleManagedAssetsAsTypedRefusal(t *testing.T) {
 		t.Fatalf("stale managed assets capture continuation = %#v", failure.Continuation)
 	}
 	validatePublishedReviewSchema(t, compileWholePublishedReviewSchema(t, "v2", "failure.schema.json"), output.Bytes())
-	assertOpenCodeRelayAuthorityUnchanged(t, repo, started.LineageID, store, before)
+	assertReviewAuthorityUnchanged(t, repo, started.LineageID, store, before)
 }
 
 // TestManagedAssetsGateRefusalIsTypedForEveryCaller pins the shared gate
@@ -279,7 +263,7 @@ func TestManagedAssetsRefusalHonorsV1FailureSchema(t *testing.T) {
 		staleManagedReviewerAssets(t, home)
 		var output bytes.Buffer
 		err := RunReview(boundNegotiatedStartArgs(t, []string{
-			"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--agent", "opencode", "--consent", "granted",
+			"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--agent", "claude-code", "--consent", "granted",
 		}), &output)
 		if err == nil {
 			t.Fatalf("stale managed assets START succeeded: %s", output.String())
@@ -328,8 +312,8 @@ func TestManagedAssetsRefusalHonorsV1FailureSchema(t *testing.T) {
 func TestManagedAssetsNarrationMatchesTheAgentlessContinuation(t *testing.T) {
 	statement := reviewStopReasonNarration["managed_assets_outdated"]
 	for _, want := range []string{
-		"`gentle-ai sync`",
-		"`gentle-ai sync --agent " + reviewUndeclaredRuntimeIdentitySlot + "`",
+		"`gentle-claude sync`",
+		"`gentle-claude sync --agent " + reviewUndeclaredRuntimeIdentitySlot + "`",
 		"the one the last sync recorded and the one this binary carries",
 		"still differ after a sync that completed successfully (a failed or partial sync",
 	} {
@@ -337,7 +321,7 @@ func TestManagedAssetsNarrationMatchesTheAgentlessContinuation(t *testing.T) {
 			t.Errorf("managed_assets_outdated narration lacks %q: %q", want, statement)
 		}
 	}
-	if strings.HasPrefix(statement, "Run `gentle-ai sync --agent") || strings.Contains(statement, "stops before it starts") {
+	if strings.HasPrefix(statement, "Run `gentle-claude sync --agent") || strings.Contains(statement, "stops before it starts") {
 		t.Errorf("managed_assets_outdated narration still reads as a START-only refusal: %q", statement)
 	}
 }
@@ -395,7 +379,7 @@ func TestNegotiatedReviewStartWithCurrentManagedAssetsStillStarts(t *testing.T) 
 
 	var output bytes.Buffer
 	err = RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--agent", "opencode", "--consent", "granted",
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--agent", "claude-code", "--consent", "granted",
 	}), &output)
 	if err != nil {
 		t.Fatalf("current managed assets START refused: %v\n%s", err, output.String())
@@ -420,7 +404,7 @@ func TestNegotiatedStatusReportsManagedAssetsOutdatedBeforeOfferingStart(t *test
 
 	var output bytes.Buffer
 	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "opencode", "--next-transition",
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "claude-code", "--next-transition",
 	}, &output); err != nil {
 		t.Fatalf("stale managed assets STATUS: %v\n%s", err, output.String())
 	}
@@ -432,8 +416,8 @@ func TestNegotiatedStatusReportsManagedAssetsOutdatedBeforeOfferingStart(t *test
 		t.Fatalf("stale managed assets STATUS transition = %#v", status.NextTransition)
 	}
 	continuation := status.NextTransition.Continuation
-	if continuation == nil || continuation.Operation != "sync" || continuation.Command != managedAssetsTestContinuationCommand(t, "opencode") ||
-		continuation.Agent != "opencode" || len(continuation.StaleAssets) != 1 || continuation.StaleAssets[0] != "sha256:stale" {
+	if continuation == nil || continuation.Operation != "sync" || continuation.Command != managedAssetsTestContinuationCommand(t, "claude-code") ||
+		continuation.Agent != "claude-code" || len(continuation.StaleAssets) != 1 || continuation.StaleAssets[0] != "sha256:stale" {
 		t.Fatalf("stale managed assets STATUS continuation = %#v", continuation)
 	}
 	statusV9Schema := compileWholeNativeStatusSchema(t, "status-v9.schema.json")
@@ -448,7 +432,7 @@ func TestNegotiatedStatusReportsManagedAssetsOutdatedBeforeOfferingStart(t *test
 
 	var convergedOutput bytes.Buffer
 	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "opencode", "--next-transition",
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "claude-code", "--next-transition",
 	}, &convergedOutput); err != nil {
 		t.Fatalf("converged managed assets STATUS: %v\n%s", err, convergedOutput.String())
 	}
@@ -480,7 +464,7 @@ func TestNegotiatedBoundStatusResumesSameCaptureAfterManagedAssetsConverge(t *te
 				t.Helper()
 				var output bytes.Buffer
 				err := RunReview([]string{"status", "--cwd", repo, "--lineage", lineage,
-					"--contract", ReviewIntegrationContractV2, "--agent", "opencode", "--next-transition"}, &output)
+					"--contract", ReviewIntegrationContractV2, "--agent", "claude-code", "--next-transition"}, &output)
 				requireManagedAssetProvenanceNoError(t, err)
 				var result ReviewTargetStatusResult
 				decodeStrictReviewJSON(t, output.Bytes(), &result)
@@ -494,7 +478,7 @@ func TestNegotiatedBoundStatusResumesSameCaptureAfterManagedAssetsConverge(t *te
 				t.Fatalf("initial STATUS did not offer a capture: %#v", initial.NextTransition)
 			}
 			capture := initial.NextTransition.Collect.Inputs[0]
-			if capture.ProviderTask == nil && capture.ArtifactSubject == nil {
+			if capture.ValidationRequest == nil && capture.ArtifactSubject == nil {
 				t.Fatalf("initial STATUS did not offer a provider-bound capture: %#v", initial.NextTransition)
 			}
 			staleManagedReviewerAssets(t, home)
@@ -505,15 +489,15 @@ func TestNegotiatedBoundStatusResumesSameCaptureAfterManagedAssetsConverge(t *te
 				t.Fatalf("stale bound STATUS must offer only stop/managed_assets_outdated: %#v", transition)
 			}
 			continuation := transition.Continuation
-			if continuation == nil || continuation.Operation != "sync" || continuation.Agent != "opencode" ||
-				continuation.Command != managedAssetsTestContinuationCommand(t, "opencode") ||
+			if continuation == nil || continuation.Operation != "sync" || continuation.Agent != "claude-code" ||
+				continuation.Command != managedAssetsTestContinuationCommand(t, "claude-code") ||
 				!reflect.DeepEqual(continuation.StaleAssets, []string{"sha256:stale"}) {
 				t.Fatalf("stale bound STATUS continuation = %#v", continuation)
 			}
 			if !reflect.DeepEqual(initial.Authority, stale.Authority) || initial.TargetIdentity != stale.TargetIdentity {
 				t.Fatal("stale STATUS changed authority or target")
 			}
-			assertOpenCodeRelayAuthorityUnchanged(t, repo, lineage, store, before)
+			assertReviewAuthorityUnchanged(t, repo, lineage, store, before)
 
 			// Execute only the advertised continuation against the test-managed home.
 			argv := splitContinuationCommand(continuation.Command)
@@ -527,7 +511,7 @@ func TestNegotiatedBoundStatusResumesSameCaptureAfterManagedAssetsConverge(t *te
 				!reflect.DeepEqual(initial.Authority, converged.Authority) || initial.TargetIdentity != converged.TargetIdentity {
 				t.Fatal("converged STATUS did not resume the identical authority and capture slot")
 			}
-			assertOpenCodeRelayAuthorityUnchanged(t, repo, lineage, store, before)
+			assertReviewAuthorityUnchanged(t, repo, lineage, store, before)
 		})
 	}
 }
@@ -547,7 +531,7 @@ func TestManagedAssetsStopTransitionCarriesExactlyOneSignal(t *testing.T) {
 
 	var staleOutput bytes.Buffer
 	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "opencode", "--next-transition",
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "claude-code", "--next-transition",
 	}, &staleOutput); err != nil {
 		t.Fatalf("stale managed assets STATUS: %v\n%s", err, staleOutput.String())
 	}
@@ -563,7 +547,7 @@ func TestManagedAssetsStopTransitionCarriesExactlyOneSignal(t *testing.T) {
 	malformedStatus := stale
 	malformedTransition := *stale.NextTransition
 	malformedContinuation := *stale.NextTransition.Continuation
-	malformedContinuation.Command = "'/tmp/gentle\rai' sync --agent opencode"
+	malformedContinuation.Command = "'/tmp/gentle\rai' sync --agent claude-code"
 	malformedTransition.Continuation = &malformedContinuation
 	malformedStatus.NextTransition = &malformedTransition
 	if err := malformedStatus.Validate(); err == nil {
@@ -586,7 +570,7 @@ func TestManagedAssetsStopTransitionCarriesExactlyOneSignal(t *testing.T) {
 	recordManagedAssetDigest(t, home, digest)
 	var convergedOutput bytes.Buffer
 	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "opencode", "--next-transition",
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "claude-code", "--next-transition",
 	}, &convergedOutput); err != nil {
 		t.Fatalf("converged managed assets STATUS: %v\n%s", err, convergedOutput.String())
 	}
@@ -601,7 +585,7 @@ func TestManagedAssetsStopTransitionCarriesExactlyOneSignal(t *testing.T) {
 	// caller reading both would not know which one to trust.
 	executeWithContinuation := converged
 	bogusTransition := *converged.NextTransition
-	bogusTransition.Continuation = &ReviewStopContinuation{Operation: "sync", Command: "gentle-ai sync --agent opencode", Agent: "opencode"}
+	bogusTransition.Continuation = &ReviewStopContinuation{Operation: "sync", Command: "gentle-claude sync --agent claude-code", Agent: "claude-code"}
 	executeWithContinuation.NextTransition = &bogusTransition
 	if err := executeWithContinuation.Validate(); err == nil {
 		t.Fatal("STATUS accepted a sync continuation attached to an executable START transition")
@@ -662,27 +646,27 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 		"windows path with spaces uses double quotes": {
 			executable: func() (string, error) { return `C:\Program Files\gentle-ai\gentle-ai.exe`, nil },
 			goos:       "windows",
-			want:       `"C:\Program Files\gentle-ai\gentle-ai.exe" sync --agent opencode`,
+			want:       `"C:\Program Files\gentle-ai\gentle-ai.exe" sync --agent claude-code`,
 		},
 		"posix path with shell expansion uses single quotes": {
 			executable: func() (string, error) { return `/opt/$HOME/gentle-ai`, nil },
 			goos:       "linux",
-			want:       `'/opt/$HOME/gentle-ai' sync --agent opencode`,
+			want:       `'/opt/$HOME/gentle-ai' sync --agent claude-code`,
 		},
 		"posix path with an embedded single quote escapes it": {
 			executable: func() (string, error) { return `/opt/o'brien/gentle-ai`, nil },
 			goos:       "linux",
-			want:       `'/opt/o'\''brien/gentle-ai' sync --agent opencode`,
+			want:       `'/opt/o'\''brien/gentle-ai' sync --agent claude-code`,
 		},
 		"posix path over the safe bare class stays bare": {
 			executable: func() (string, error) { return `/opt/gentle-ai/bin/gentle-ai`, nil },
 			goos:       "linux",
-			want:       `/opt/gentle-ai/bin/gentle-ai sync --agent opencode`,
+			want:       `/opt/gentle-ai/bin/gentle-ai sync --agent claude-code`,
 		},
 		"unresolvable executable keeps the bare fallback": {
 			executable: func() (string, error) { return "", errors.New("unresolvable") },
 			goos:       "linux",
-			want:       `gentle-ai sync --agent opencode`,
+			want:       `gentle-claude sync --agent claude-code`,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -699,7 +683,7 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 			// Keep these renderer cases focused on os.Executable. A relative
 			// argv[0] remains only the final compatibility fallback.
 			os.Args = append([]string{"gentle-ai"}, os.Args[1:]...)
-			continuation := managedAssetsContinuation("opencode", []string{"sha256:stale"})
+			continuation := managedAssetsContinuation("claude-code", []string{"sha256:stale"})
 			if continuation.Command != tc.want {
 				t.Fatalf("continuation command = %q, want %q", continuation.Command, tc.want)
 			}
@@ -738,8 +722,8 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 			reviewManagedAssetsGOOS = tc.goos
 			t.Cleanup(func() { reviewManagedAssetsGOOS = previousGOOS })
 			rendered := managedAssetsExecutableToken(tc.path)
-			argv := splitContinuationCommand(rendered + " sync --agent opencode")
-			if len(argv) != 4 || argv[0] != tc.path || argv[1] != "sync" || argv[2] != "--agent" || argv[3] != "opencode" {
+			argv := splitContinuationCommand(rendered + " sync --agent claude-code")
+			if len(argv) != 4 || argv[0] != tc.path || argv[1] != "sync" || argv[2] != "--agent" || argv[3] != "claude-code" {
 				t.Fatalf("round-trip of %q rendered %q split to argv %q, want the original path plus the sync dispatch", tc.path, rendered, argv)
 			}
 		})
@@ -754,7 +738,7 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 
 	var output bytes.Buffer
 	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "opencode", "--next-transition",
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "claude-code", "--next-transition",
 	}, &output); err != nil {
 		t.Fatalf("stale managed assets STATUS: %v\n%s", err, output.String())
 	}
@@ -763,7 +747,7 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 	if status.NextTransition == nil || status.NextTransition.Continuation == nil {
 		t.Fatalf("stale managed assets STATUS transition = %#v", status.NextTransition)
 	}
-	if want := quoted(invoking) + " sync --agent opencode"; status.NextTransition.Continuation.Command != want {
+	if want := quoted(invoking) + " sync --agent claude-code"; status.NextTransition.Continuation.Command != want {
 		t.Fatalf("STATUS continuation command = %q, want %q (rooted at the invoking executable %q)",
 			status.NextTransition.Continuation.Command, want, invoking)
 	}
@@ -778,7 +762,7 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 	// dispatch under the stand-in guard, so the command line the refusal
 	// advertised is the command line that runs, against the same captured home.
 	argv := splitContinuationCommand(status.NextTransition.Continuation.Command)
-	if len(argv) != 4 || argv[0] != invoking || argv[1] != "sync" || argv[2] != "--agent" || argv[3] != "opencode" {
+	if len(argv) != 4 || argv[0] != invoking || argv[1] != "sync" || argv[2] != "--agent" || argv[3] != "claude-code" {
 		t.Fatalf("continuation command %q split to argv %q, want the invoking executable %q plus the sync dispatch", status.NextTransition.Continuation.Command, argv, invoking)
 	}
 	var run *exec.Cmd
@@ -801,7 +785,7 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 	}
 	var convergedOutput bytes.Buffer
 	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "opencode", "--next-transition",
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "claude-code", "--next-transition",
 	}, &convergedOutput); err != nil {
 		t.Fatalf("post-continuation STATUS: %v\n%s", err, convergedOutput.String())
 	}
@@ -826,25 +810,25 @@ func TestManagedAssetsContinuationRejectsUnsafeExecutableIdentities(t *testing.T
 			name:       "resolver failure accepts absolute argv zero",
 			resolveErr: errors.New("executable unavailable"),
 			argvZero:   absoluteArgvZero,
-			want:       managedAssetsExecutableToken(absoluteArgvZero) + " sync --agent opencode",
+			want:       managedAssetsExecutableToken(absoluteArgvZero) + " sync --agent claude-code",
 		},
 		{
 			name:       "multiline resolver falls through to absolute argv zero",
 			executable: filepath.Join(t.TempDir(), "gentle\nai"),
 			argvZero:   absoluteArgvZero,
-			want:       managedAssetsExecutableToken(absoluteArgvZero) + " sync --agent opencode",
+			want:       managedAssetsExecutableToken(absoluteArgvZero) + " sync --agent claude-code",
 		},
 		{
 			name:       "multiline argv zero falls through to canonical fallback",
 			resolveErr: errors.New("executable unavailable"),
 			argvZero:   filepath.Join(t.TempDir(), "gentle\rai"),
-			want:       "gentle-ai sync --agent opencode",
+			want:       "gentle-claude sync --agent claude-code",
 		},
 		{
 			name:       "relative argv zero falls through to canonical fallback",
 			resolveErr: errors.New("executable unavailable"),
 			argvZero:   "gentle-ai",
-			want:       "gentle-ai sync --agent opencode",
+			want:       "gentle-claude sync --agent claude-code",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -857,7 +841,7 @@ func TestManagedAssetsContinuationRejectsUnsafeExecutableIdentities(t *testing.T
 				os.Args = previousArgs
 			})
 
-			continuation := managedAssetsContinuation("opencode", nil)
+			continuation := managedAssetsContinuation("claude-code", nil)
 			if strings.ContainsAny(continuation.Command, "\r\n") || continuation.Command != test.want {
 				t.Fatalf("continuation command = %q, want %q", continuation.Command, test.want)
 			}
@@ -1003,5 +987,16 @@ func requireManagedAssetProvenanceError(t *testing.T, err error, want string) {
 	t.Helper()
 	if err == nil || !bytes.Contains([]byte(err.Error()), []byte(want)) {
 		t.Fatalf("delivery error = %v, want %q", err, want)
+	}
+}
+
+func assertReviewAuthorityUnchanged(t *testing.T, repo, lineage string, store reviewtransaction.CompactStore, before reviewtransaction.CompactRecord) {
+	t.Helper()
+	_, after, err := discoverCompactFacadeReview(t.Context(), repo, lineage, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.Dir == "" || !reflect.DeepEqual(before, after) {
+		t.Fatalf("review failure mutated review authority: before=%#v after=%#v", before, after)
 	}
 }

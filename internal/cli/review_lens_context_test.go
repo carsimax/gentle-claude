@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // lensContextArgv renders the closed lens-context command form from the flags
@@ -235,7 +235,7 @@ func TestNegotiatedStartRefusesOverBudgetCandidateWithoutPersistingAuthority(t *
 		t.Fatalf("over-budget START envelope does not report a refusal that wrote nothing: %#v", failure.Failure)
 	}
 	if !strings.Contains(failure.Failure.Cause, "chained sequence of smaller reviewable commits") ||
-		!strings.Contains(failure.Failure.Cause, "gentle-ai review status") {
+		!strings.Contains(failure.Failure.Cause, "gentle-claude review status") {
 		t.Fatalf("over-budget START cause does not name the runnable continuation: %q", failure.Failure.Cause)
 	}
 	if strings.Contains(output.String(), "GENTLE_AI_REVIEW_") {
@@ -1018,7 +1018,7 @@ func TestReviewProviderRefuterRolePromptRequiresObservableHarm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, runtime := range []model.AgentID{model.AgentCodex, model.AgentClaudeCode, model.AgentPi, model.AgentOpenCode} {
+	for _, runtime := range []model.AgentID{model.AgentClaudeCode} {
 		prompt, err := reviewProviderRolePrompt(refuter, runtimeBudgetRolePromptRequest(""), string(runtime))
 		if err != nil {
 			t.Fatal(err)

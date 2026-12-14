@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
+	"github.com/carsimax/gentle-claude/v5/internal/backup"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
 )
 
 const (
@@ -32,7 +32,7 @@ func TestBetaReleaseUpgradeFollowsMainAfterTag(t *testing.T) {
 	home := t.TempDir()
 
 	for i := 0; i < 2; i++ {
-		results := update.CheckFiltered(ctx, betaReleaseVersion, profile, []string{"gentle-ai"})
+		results := update.CheckFiltered(ctx, betaReleaseVersion, profile, []string{"gentle-claude"})
 		if len(results) != 1 || results[0].Status != update.UpToDate || results[0].LatestVersion != "main@0123456789ab" {
 			t.Errorf("run %d: check = %+v, want up to date at tagged main", i+1, results)
 		}
@@ -44,7 +44,7 @@ func TestBetaReleaseUpgradeFollowsMainAfterTag(t *testing.T) {
 	}
 
 	remote.main = betaNextCommit
-	results := update.CheckFiltered(ctx, betaReleaseVersion, profile, []string{"gentle-ai"})
+	results := update.CheckFiltered(ctx, betaReleaseVersion, profile, []string{"gentle-claude"})
 	wantCompare := "https://github.com/Gentleman-Programming/gentle-ai/compare/0123456789ab...89abcdef0123"
 	if len(results) != 1 || results[0].Status != update.UpdateAvailable || results[0].ReleaseURL != wantCompare {
 		t.Errorf("after main advances: check = %+v, want update at %s", results, wantCompare)
@@ -53,7 +53,7 @@ func TestBetaReleaseUpgradeFollowsMainAfterTag(t *testing.T) {
 	if len(report.Results) != 1 || report.Results[0].Status != UpgradeSucceeded || report.Results[0].NewVersion != "main@89abcdef0123" {
 		t.Errorf("after main advances: report = %+v, want successful upgrade", report)
 	}
-	wantCalls := []string{"go env GOBIN", "go install " + betaReleaseModule + "/cmd/gentle-ai@" + betaNextCommit}
+	wantCalls := []string{"go env GOBIN", "go install " + betaReleaseModule + "/cmd/gentle-claude@" + betaNextCommit}
 	if !slices.Equal(*calls, wantCalls) {
 		t.Errorf("commands = %v, want %v", *calls, wantCalls)
 	}
@@ -107,7 +107,7 @@ func TestBetaReleaseDoesNotUpgradeWithoutProvenAdvancement(t *testing.T) {
 			profile := linuxProfile()
 			profile.GoAvailable = true
 
-			results := update.CheckFiltered(ctx, betaReleaseVersion, profile, []string{"gentle-ai"})
+			results := update.CheckFiltered(ctx, betaReleaseVersion, profile, []string{"gentle-claude"})
 			if len(results) != 1 || results[0].Status != update.VersionUnknown || update.HasUpdates(results) {
 				t.Errorf("check = %+v; want no update offer", results)
 			}
@@ -153,11 +153,11 @@ func TestBetaReleaseUnresolvedTagPrintsPinnedRecoveryWithoutInstalling(t *testin
 				return backup.Manifest{}, fmt.Errorf("unexpected snapshot")
 			}
 
-			results := update.CheckFiltered(ctx, betaReleaseVersion, profile, []string{"gentle-ai"})
+			results := update.CheckFiltered(ctx, betaReleaseVersion, profile, []string{"gentle-claude"})
 			if len(results) != 1 || results[0].Status != update.VersionUnknown || results[0].Err != nil {
 				t.Errorf("check = %+v, want unknown (not a failed remote check)", results)
 			}
-			hint := "go install " + betaReleaseModule + "/cmd/gentle-ai@" + betaNextCommit
+			hint := "go install " + betaReleaseModule + "/cmd/gentle-claude@" + betaNextCommit
 			assertBetaReleaseCheckOutput(t, results, "main@89abcdef0123", hint)
 			report := Execute(ctx, results, profile, home, false)
 			if len(report.Results) != 1 || report.Results[0].Status != UpgradeSkipped || report.Results[0].Err != nil || report.BackupID != "" {
@@ -166,7 +166,7 @@ func TestBetaReleaseUnresolvedTagPrintsPinnedRecoveryWithoutInstalling(t *testin
 			want := "Upgrade\n=======\n\n" +
 				"  Upgrades managed tool binaries only.\n" +
 				"  Agent configs are preserved — no install or sync is performed.\n\n" +
-				"  [--] gentle-ai     manual update required: " + hint + "\n\n" +
+				"  [--] gentle-claude  manual update required: " + hint + "\n\n" +
 				"  0 succeeded, 0 failed, 1 skipped.\n"
 			if got := RenderUpgradeReport(report); got != want {
 				t.Errorf("upgrade output = %q, want %q", got, want)
@@ -185,7 +185,7 @@ func TestBetaReleaseUnresolvedTagPrintsPinnedRecoveryWithoutInstalling(t *testin
 func assertBetaReleaseCheckOutput(t *testing.T, results []update.UpdateResult, latest, hint string) {
 	t.Helper()
 	want := "Update Check\n============\n\n" +
-		"  [??] gentle-ai     installed: 4.6.0       latest: " + latest + "  " + hint + "\n\n" +
+		"  [??] gentle-claude  installed: 4.6.0       latest: " + latest + "  " + hint + "\n\n" +
 		"Update state could not be determined for 1 tool(s).\n"
 	if got := update.RenderCLI(results); got != want {
 		t.Errorf("update output = %q, want %q", got, want)
@@ -238,7 +238,7 @@ func (r *betaReleaseRemote) RoundTrip(req *http.Request) (*http.Response, error)
 func fakeBetaReleaseInstall(t *testing.T) (string, *[]string) {
 	t.Helper()
 	dir := t.TempDir()
-	binary := filepath.Join(dir, "gentle-ai")
+	binary := filepath.Join(dir, "gentle-claude")
 	if err := os.WriteFile(binary, []byte(betaReleaseVersion), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func fakeBetaReleaseInstall(t *testing.T) (string, *[]string) {
 		switch call {
 		case "go env GOBIN":
 			return mockCmd("echo", dir)
-		case "go install " + betaReleaseModule + "/cmd/gentle-ai@" + betaNextCommit:
+		case "go install " + betaReleaseModule + "/cmd/gentle-claude@" + betaNextCommit:
 			if err := os.WriteFile(binary, []byte(betaNextCommit), 0o755); err != nil {
 				t.Fatal(err)
 			}

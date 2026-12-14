@@ -16,7 +16,10 @@ set -euo pipefail
 
 GITHUB_OWNER="Gentleman-Programming"
 GITHUB_REPO="gentle-ai"
-BINARY_NAME="gentle-ai"
+BINARY_NAME="gentle-claude"
+# Deprecated compatibility alias shipped next to the main binary so scripts and
+# hooks that still call `gentle-ai` keep working.
+ALIAS_BINARY_NAME="gentle-ai"
 BREW_TAP="Gentleman-Programming/homebrew-tap"
 BREW_FORMULA_REF="gentleman-programming/tap/${BINARY_NAME}"
 
@@ -148,8 +151,8 @@ detect_platform() {
 # GoReleaser v2 {{ .Os }} produces GOOS values (lowercase: darwin, linux)
 # GoReleaser {{ .Arch }} produces GOARCH values (amd64, arm64)
 # Examples:
-#   gentle-ai_1.0.0_darwin_arm64.tar.gz
-#   gentle-ai_1.0.0_linux_amd64.tar.gz
+#   gentle-claude_1.0.0_darwin_arm64.tar.gz
+#   gentle-claude_1.0.0_linux_amd64.tar.gz
 # ============================================================================
 
 get_archive_name() {
@@ -236,6 +239,11 @@ install_brew() {
     fi
 
     homebrew_trust_gentle_ai_formula
+
+    if ! brew list "$BINARY_NAME" &>/dev/null && brew list "$ALIAS_BINARY_NAME" &>/dev/null; then
+        warn "The legacy '${ALIAS_BINARY_NAME}' formula is installed and ships the same command."
+        echo "  Migrate with: brew uninstall ${ALIAS_BINARY_NAME} && brew install ${BREW_FORMULA_REF}" >&2
+    fi
 
     if brew list "$BINARY_NAME" &>/dev/null; then
         info "Already installed, upgrading ${BINARY_NAME}..."
@@ -368,8 +376,9 @@ install_go() {
     # version suffix. The path is now derived from go.mod at ${ref}, so the
     # suffix travels with whatever the repo actually declares.
     local go_package="${module}/cmd/${BINARY_NAME}@${ref}"
+    local go_alias_package="${module}/cmd/${ALIAS_BINARY_NAME}@${ref}"
 
-    info "Running: go install ${go_package}"
+    info "Running: go install ${go_package} ${go_alias_package}"
     if [ "${CHANNEL}" = "beta" ]; then
         # Use the derived module path (whatever major version go.mod at
         # ${ref} declares, e.g. github.com/<owner>/<repo>/vN) so the
@@ -382,10 +391,10 @@ install_go() {
         prepend_go_env_pattern GONOPROXY "${env_pattern}"
         export GONOSUMDB GOPRIVATE GONOPROXY
 
-        if ! go install "$go_package"; then
+        if ! go install "$go_package" "$go_alias_package"; then
             fatal "Failed to install via go install. Make sure Go is properly configured."
         fi
-    elif ! go install "$go_package"; then
+    elif ! go install "$go_package" "$go_alias_package"; then
         fatal "Failed to install via go install. Make sure Go is properly configured."
     fi
 
@@ -549,22 +558,31 @@ install_binary() {
     # Atomic install: stage next to the destination and rename in place.
     # POSIX rename within one filesystem is atomic, so the previous binary
     # either survives intact or is fully replaced — never half-written.
-    local staging="${install_dir}/${BINARY_NAME}.staging.$$"
-    local final="${install_dir}/${BINARY_NAME}"
-    trap 'rm -f -- "$staging" 2>/dev/null || true' EXIT TERM INT
+    # The compatibility alias is installed next to the main binary; archives
+    # that predate it simply do not carry it.
+    local name staging final
+    for name in "$BINARY_NAME" "$ALIAS_BINARY_NAME"; do
+        if [ "$name" = "$ALIAS_BINARY_NAME" ] && [ ! -f "${tmpdir}/${name}" ]; then
+            continue
+        fi
+        staging="${install_dir}/${name}.staging.$$"
+        final="${install_dir}/${name}"
+        trap 'rm -f -- "$staging" 2>/dev/null || true' EXIT TERM INT
 
-    info "Installing to ${final}..."
-    if install -m 0755 -- "${tmpdir}/${BINARY_NAME}" "$staging" 2>/dev/null; then
-        mv -f -- "$staging" "$final"
-    elif command -v sudo &>/dev/null; then
-        warn "Permission denied. Trying with sudo..."
-        # Positional args so $()/backtick substitutions in the path are not commands.
-        sudo -- bash -c 'install -m 0755 -- "$1" "$2" && mv -f -- "$2" "$3"' _ "${tmpdir}/${BINARY_NAME}" "$staging" "$final"
-    else
-        rm -f -- "$staging" 2>/dev/null || true
-        fatal "Cannot write to ${install_dir}. Run with sudo or use --dir to specify a writable directory."
-    fi
-    trap - EXIT TERM INT
+        info "Installing to ${final}..."
+        if install -m 0755 -- "${tmpdir}/${name}" "$staging" 2>/dev/null; then
+            mv -f -- "$staging" "$final"
+        elif command -v sudo &>/dev/null; then
+            warn "Permission denied. Trying with sudo..."
+            # Positional args so $()/backtick substitutions in the path are not commands.
+            sudo -- bash -c 'install -m 0755 -- "$1" "$2" && mv -f -- "$2" "$3"' _ "${tmpdir}/${name}" "$staging" "$final"
+        else
+            rm -f -- "$staging" 2>/dev/null || true
+            fatal "Cannot write to ${install_dir}. Run with sudo or use --dir to specify a writable directory."
+        fi
+        trap - EXIT TERM INT
+    done
+    final="${install_dir}/${BINARY_NAME}"
 
     success "Installed ${BINARY_NAME} to ${final}"
 
@@ -636,7 +654,7 @@ shell_profile_for() {
                 /*) config="${XDG_CONFIG_HOME%/}" ;;
                 *) config="${HOME}/.config" ;;
             esac
-            printf '%s\n' "${config}/fish/conf.d/${BINARY_NAME}.fish"
+            printf '%s\n' "${config}/fish/conf.d/${ALIAS_BINARY_NAME}.fish"
             ;;
         *)
             printf '%s\n' "${HOME}/.profile"

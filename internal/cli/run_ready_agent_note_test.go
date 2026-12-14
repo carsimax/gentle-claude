@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/verify"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/planner"
+	"github.com/carsimax/gentle-claude/v5/internal/verify"
 )
 
 // TestWithPostInstallNotesNamesOnlyTheInstalledRunnableAgents closes fisidj
@@ -22,16 +22,14 @@ func TestWithPostInstallNotesNamesOnlyTheInstalledRunnableAgents(t *testing.T) {
 		wantClaude bool
 		wantOpen   bool
 	}{
-		{name: "opencode only", agents: []model.AgentID{model.AgentOpenCode}, wantClaude: false, wantOpen: true},
 		{name: "claude only", agents: []model.AgentID{model.AgentClaudeCode}, wantClaude: true, wantOpen: false},
-		{name: "both", agents: []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode}, wantClaude: true, wantOpen: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			report := verify.Report{Ready: true, FinalNote: verify.ReadyMessage}
 			resolved := planner.ResolvedPlan{Agents: tt.agents}
 
-			updated := withPostInstallNotes(report, resolved, false)
+			updated := withPostInstallNotes(report, resolved)
 			hasClaude := strings.Contains(updated.FinalNote, "`claude`")
 			hasOpenCode := strings.Contains(updated.FinalNote, "`opencode`")
 			if hasClaude != tt.wantClaude {
@@ -52,9 +50,9 @@ func TestWithPostInstallNotesFallsBackWhenNoRunnableAgentSelected(t *testing.T) 
 	t.Parallel()
 
 	report := verify.Report{Ready: true, FinalNote: verify.ReadyMessage}
-	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentAntigravity}}
+	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentID("antigravity")}}
 
-	updated := withPostInstallNotes(report, resolved, false)
+	updated := withPostInstallNotes(report, resolved)
 	if strings.Contains(updated.FinalNote, "claude") || strings.Contains(updated.FinalNote, "opencode") {
 		t.Fatalf("FinalNote names an agent that was never installed: %q", updated.FinalNote)
 	}
@@ -71,7 +69,7 @@ func TestWithPostInstallNotesDoesNotOverrideAnAlreadyCustomizedFinalNote(t *test
 	report := verify.Report{Ready: true, FinalNote: "You're ready."}
 	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentClaudeCode}}
 
-	updated := withPostInstallNotes(report, resolved, false)
+	updated := withPostInstallNotes(report, resolved)
 	if updated.FinalNote != "You're ready." {
 		t.Fatalf("FinalNote changed unexpectedly: %q", updated.FinalNote)
 	}

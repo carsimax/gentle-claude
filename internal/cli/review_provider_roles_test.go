@@ -4,14 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewerprovider"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // runtimeBudgetRolePromptRequest builds the smallest refuter request whose
@@ -107,8 +106,8 @@ func TestReviewProviderRolePromptKeepsTheOutputLimitDistinct(t *testing.T) {
 }
 
 // TestReviewProviderRefuterPromptIsRuntimeConditional pins the S11 refuter
-// instruction: the Codex prompt offers one isolated reproducing probe, every
-// other runtime is told by name that the probe is unavailable, and the
+// instruction: no runtime offers a reproducing probe, so every
+// runtime is told by name that the probe is unavailable, and the
 // targeted-validator prompt gains neither paragraph.
 func TestReviewProviderRefuterPromptIsRuntimeConditional(t *testing.T) {
 	refuter, err := reviewProviderRoleContractFor(reviewProviderRoleRefuter)
@@ -119,16 +118,16 @@ func TestReviewProviderRefuterPromptIsRuntimeConditional(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, runtime := range []model.AgentID{model.AgentCodex, model.AgentClaudeCode, model.AgentPi, model.AgentOpenCode} {
+	for _, runtime := range []model.AgentID{model.AgentClaudeCode} {
 		prompt, err := reviewProviderRolePrompt(refuter, runtimeBudgetRolePromptRequest(""), string(runtime))
 		if err != nil {
 			t.Fatal(err)
 		}
 		probeOffered := strings.Contains(string(prompt), "one reproducing command")
-		if probeOffered != (runtime == model.AgentCodex) {
+		if probeOffered {
 			t.Fatalf("%s refuter prompt offers a probe = %t:\n%s", runtime, probeOffered, prompt)
 		}
-		if note := reviewerprovider.RefuterProbeUnavailableNote(runtime); runtime != model.AgentCodex && !strings.Contains(string(prompt), note) {
+		if note := reviewerprovider.RefuterProbeUnavailableNote(runtime); !strings.Contains(string(prompt), note) {
 			t.Fatalf("%s refuter prompt omits %q:\n%s", runtime, note, prompt)
 		}
 		validatorPrompt, err := reviewProviderRolePrompt(validator, reviewProviderTargetedValidatorRequest{}, string(runtime))
@@ -151,16 +150,13 @@ func TestReviewProviderRefuterAdmissionNotesProbeUnavailable(t *testing.T) {
 	request.RequestHash = "sha256:" + strings.Repeat("a", 64)
 	request.Claims = []reviewtransaction.RefuterClaim{{FindingID: "R3-001", SnapshotIdentity: request.SnapshotIdentity, Proof: "tracked.txt:1 lens proof", Claim: "candidate failure"}}
 	raw := []byte(`{"refuter_request_hash":"` + request.RequestHash + `","results":[{"finding_id":"R3-001","outcome":"refuted","proof_refs":["tracked.txt:1 baseline already fails"]}]}`)
-	for _, runtime := range []model.AgentID{model.AgentClaudeCode, model.AgentPi, model.AgentOpenCode, model.AgentCodex} {
+	for _, runtime := range []model.AgentID{model.AgentClaudeCode} {
 		request.Runtime = string(runtime)
 		result, err := reviewProviderAdmitRefuterRaw(request, raw)
 		if err != nil {
 			t.Fatalf("%s admission: %v", runtime, err)
 		}
-		want := []string{"tracked.txt:1 baseline already fails"}
-		if runtime != model.AgentCodex {
-			want = append(want, "probe unavailable on "+string(runtime))
-		}
+		want := []string{"tracked.txt:1 baseline already fails", "probe unavailable on " + string(runtime)}
 		if got := result.Results[0].ProofRefs; strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Fatalf("%s admitted proof_refs = %q, want %q", runtime, got, want)
 		}
@@ -169,64 +165,14 @@ func TestReviewProviderRefuterAdmissionNotesProbeUnavailable(t *testing.T) {
 		}
 	}
 	// A refuter that already wrote the note does not get it twice.
-	request.Runtime = string(model.AgentPi)
-	noted := []byte(`{"refuter_request_hash":"` + request.RequestHash + `","results":[{"finding_id":"R3-001","outcome":"corroborated","proof_refs":["tracked.txt:1 read","probe unavailable on pi"]}]}`)
+	request.Runtime = string(model.AgentClaudeCode)
+	noted := []byte(`{"refuter_request_hash":"` + request.RequestHash + `","results":[{"finding_id":"R3-001","outcome":"corroborated","proof_refs":["tracked.txt:1 read","probe unavailable on claude-code"]}]}`)
 	result, err := reviewProviderAdmitRefuterRaw(request, noted)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := result.Results[0].ProofRefs; len(got) != 2 {
 		t.Fatalf("noted proof_refs = %q, want the note once", got)
-	}
-}
-
-// TestReviewProviderCodexRefuterInvocationMaterializesTheCandidateTree pins
-// the Go half of the S11 probe: a Codex refuter invocation carries a probe
-// workspace that writes the frozen candidate tree, not the live workspace, and
-// no other runtime's invocation carries one.
-func TestReviewProviderCodexRefuterInvocationMaterializesTheCandidateTree(t *testing.T) {
-	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
-	repo, store, record, _ := piRefuterReview(t)
-	if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("drifted after start\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	state := record.State
-	state.RuntimeAgent = string(model.AgentCodex)
-	request, err := reviewProviderNewRefuterRequest(t.Context(), repo, store.Dir, state, state.CapturePhaseRevision)
-	if err != nil {
-		t.Fatal(err)
-	}
-	workspace := request.Invocation.ProbeWorkspace()
-	if workspace == nil {
-		t.Fatal("Codex refuter invocation carries no probe workspace")
-	}
-	if got := request.Invocation.ProbeSourceRoot(); got != repo {
-		t.Fatalf("Codex refuter probe source root = %q, want the reviewed repository %q", got, repo)
-	}
-	dir := t.TempDir()
-	if err := workspace(t.Context(), dir); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := os.ReadFile(filepath.Join(dir, "tracked.txt")); err != nil || string(got) != "candidate\n" {
-		t.Fatalf("probe copy tracked.txt = %q, %v; want the frozen candidate", got, err)
-	}
-	if !strings.Contains(string(request.Invocation.Prompt()), "one reproducing command") {
-		t.Fatal("Codex refuter prompt does not offer the probe its invocation carries")
-	}
-
-	for _, runtime := range []model.AgentID{model.AgentClaudeCode, model.AgentPi, model.AgentOpenCode} {
-		state.RuntimeAgent = string(runtime)
-		other, err := reviewProviderNewRefuterRequest(t.Context(), repo, store.Dir, state, state.CapturePhaseRevision)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if other.Invocation.ProbeWorkspace() != nil || other.Invocation.ProbeSourceRoot() != "" {
-			t.Fatalf("%s refuter invocation carries a probe workspace", runtime)
-		}
-		if other.RequestHash != request.RequestHash {
-			t.Fatalf("%s request hash %q differs from Codex %q: the runtime paragraph must not rebind the batch", runtime, other.RequestHash, request.RequestHash)
-		}
 	}
 }
 
@@ -256,7 +202,7 @@ func TestReviewProviderRefuterClaimsIncludeDeterministicSevereFindings(t *testin
 			classification("X-insufficient", reviewtransaction.EvidenceInsufficient, reviewtransaction.CausalIntroduced),
 		},
 	}
-	claims, err := reviewProviderRefuterClaims(snapshot, input, string(model.AgentPi))
+	claims, err := reviewProviderRefuterClaims(snapshot, input, string(model.AgentClaudeCode))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +218,7 @@ func TestReviewProviderRefuterClaimsIncludeDeterministicSevereFindings(t *testin
 	}
 
 	input.Classifications = input.Classifications[2:]
-	if _, err := reviewProviderRefuterClaims(snapshot, input, string(model.AgentPi)); !errors.Is(err, errReviewProviderRefuterNotRequired) {
+	if _, err := reviewProviderRefuterClaims(snapshot, input, string(model.AgentClaudeCode)); !errors.Is(err, errReviewProviderRefuterNotRequired) {
 		t.Fatalf("batch without severe candidate-caused findings = %v, want the not-required sentinel", err)
 	}
 }
@@ -296,12 +242,9 @@ func TestReviewProviderRefuterClaimsKeepDeterministicOnlyWhereARefuterRuns(t *te
 		runtime string
 		want    string
 	}{
-		{runtime: string(model.AgentPi), want: "D-introduced,I-worsened"},
-		{runtime: string(model.AgentOpenCode), want: "D-introduced,I-worsened"},
 		{runtime: string(model.AgentClaudeCode), want: "D-introduced,I-worsened"},
-		{runtime: string(model.AgentCodex), want: "D-introduced,I-worsened"},
 		{runtime: "", want: "I-worsened"},
-		{runtime: string(model.AgentGeminiCLI), want: "I-worsened"},
+		{runtime: "gemini-cli", want: "I-worsened"},
 	} {
 		claims, err := reviewProviderRefuterClaims(snapshot, input, tt.runtime)
 		if err != nil {
@@ -327,12 +270,11 @@ func TestReviewProviderRefuterClaimsKeepDeterministicOnlyWhereARefuterRuns(t *te
 // an approved review instead of opening a correction.
 func TestReviewCaptureRefuterDropsADeterministicSevereFinding(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	// START freezes the Pi runtime: a deterministic finding waits for the
 	// refuter only on a runtime that can run it.
 	repo := initReviewCLIRepo(t)
 	writeReviewStartCandidate(t, repo, "tracked.txt", "candidate\n", 0o644)
-	started := startFacadeReviewForRuntime(t, repo, model.AgentPi)
+	started := startFacadeReviewForRuntime(t, repo, model.AgentClaudeCode)
 	store, err := reviewtransaction.CompactAuthoritativeStore(t.Context(), repo, started.LineageID)
 	if err != nil {
 		t.Fatal(err)
@@ -379,7 +321,7 @@ func TestReviewCaptureRefuterDropsADeterministicSevereFinding(t *testing.T) {
 		LineageID: record.State.LineageID, TargetIdentity: record.State.InitialSnapshot.Identity, Revision: record.State.CapturePhaseRevision,
 	})
 	var output bytes.Buffer
-	if err := RunReview(append(append([]string{"capture-refuter"}, piRefuterBinding(repo, record, handle)...), "--agent", "pi", "--input", writeReviewCLIRawInput(t, raw)), &output); err != nil {
+	if err := runReviewRawAsClaude(t, append(append([]string{"capture-refuter"}, piRefuterBinding(repo, record, handle)...), "--agent", "claude-code", "--input", writeReviewCLIRawInput(t, raw)), &output); err != nil {
 		t.Fatalf("capture refuter: %v\n%s", err, output.String())
 	}
 	var terminal reviewLastEventClosureResult

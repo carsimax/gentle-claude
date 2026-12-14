@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
+	"github.com/carsimax/gentle-claude/v5/internal/telemetry"
 )
 
 // expectedClaudeStopDeliveryID mirrors the documented Stop delivery-id
@@ -152,7 +152,7 @@ func TestTelemetryRuntimeClaudeIgnoredAndPolicyBeforeRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := runTelemetryRuntimeInput([]string{"claude", "--json"}, &out, noOpenCodeRead{t}); err != nil || !strings.Contains(out.String(), `"disabled"`) {
+	if err := runTelemetryRuntimeInput([]string{"claude", "--json"}, &out, noRead{t}); err != nil || !strings.Contains(out.String(), `"disabled"`) {
 		t.Fatal(out.String(), err)
 	}
 }

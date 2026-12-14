@@ -5,22 +5,15 @@ package legacyassets
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // commandNames is the fixed inventory of eleven historical slash commands.
 var commandNames = [...]string{
 	"sdd-init", "sdd-new", "sdd-continue", "sdd-status", "sdd-explore",
 	"sdd-research", "sdd-ff", "sdd-apply", "sdd-verify", "sdd-archive", "sdd-onboard",
-}
-
-var promptPhases = [...]string{
-	"sdd-init", "sdd-explore", "sdd-research", "sdd-propose", "sdd-spec",
-	"sdd-design", "sdd-tasks", "sdd-apply", "sdd-verify", "sdd-archive", "sdd-onboard",
 }
 
 // piAgentNames are the SDD agents the Pi package installed in the Pi agent
@@ -42,28 +35,6 @@ func SlashCommandPaths(agent model.AgentID, commandsDir string) []string {
 		paths = append(paths, filepath.Join(commandsDir, name+".md"))
 	}
 	return paths
-}
-
-// SharedPromptDir is the historical OpenCode prompt location (including XDG).
-func SharedPromptDir(homeDir string) string {
-	return filepath.Join(opencode.ConfigPath(homeDir), "prompts", "sdd")
-}
-
-// SharedPromptPhases returns an independent copy of historical prompt names.
-func SharedPromptPhases() []string {
-	return append([]string(nil), promptPhases[:]...)
-}
-
-// IsRetiredPiAgentPath matches exactly the retired SDD agent files directly
-// inside the Pi agent home's agents or subagents directory.
-func IsRetiredPiAgentPath(agentDir, path string) bool {
-	path = filepath.Clean(path)
-	dir := filepath.Dir(path)
-	if dir != filepath.Join(agentDir, "agents") && dir != filepath.Join(agentDir, "subagents") {
-		return false
-	}
-	name, ok := strings.CutSuffix(filepath.Base(path), ".md")
-	return ok && slices.Contains(piAgentNames[:], name)
 }
 
 // IsLegacyClaudeCommandPath matches exactly the retired unprefixed Claude files.

@@ -1,4 +1,4 @@
-module github.com/gentleman-programming/gentle-ai/bench
+module github.com/carsimax/gentle-claude/bench
 
 go 1.25.10
 

@@ -11,7 +11,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 const (
@@ -54,7 +54,7 @@ func newReviewFlagSet(name string, stdout io.Writer, details string) *flag.FlagS
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(stdout)
 	flags.Usage = func() {
-		_, _ = fmt.Fprintf(stdout, "Usage: gentle-ai %s [flags]\n\n%s\n\nFlags:\n", name, details)
+		_, _ = fmt.Fprintf(stdout, "Usage: %s %s [flags]\n\n%s\n\nFlags:\n", ExecutableName, name, details)
 		flags.VisitAll(func(current *flag.Flag) {
 			placeholder := " <value>"
 			if boolean, ok := current.Value.(interface{ IsBoolFlag() bool }); ok && boolean.IsBoolFlag() {
@@ -318,7 +318,7 @@ func reviewRunnableCommand(operation string) string {
 	if !dotted {
 		return trimmed
 	}
-	return "gentle-ai review " + strings.ReplaceAll(verb, "_", "-")
+	return "gentle-claude review " + strings.ReplaceAll(verb, "_", "-")
 }
 
 func (err ReviewGateDeniedError) Unwrap() error { return err.Cause }
@@ -357,7 +357,7 @@ func reviewDiscoveryDenialContinuation(denial *reviewtransaction.GateDenial) str
 	}
 	switch ReviewReceiptDiscoveryKind(denial.Code) {
 	case ReviewReceiptMissing, ReviewReceiptUnrelated:
-		return "no terminal review receipt governs this candidate; review it with gentle-ai review start"
+		return "no terminal review receipt governs this candidate; review it with gentle-claude review start"
 	}
 	return ""
 }

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 	"gopkg.in/yaml.v3"
 )
 
@@ -20,18 +20,10 @@ import (
 // when those rules gained the observable-harm qualification, and when lens
 // output stopped asking for the provider-owned subject hash; the input-side
 // binding/context comparison remains.
-// Review agents ship only to receipt-driven development runtimes: Cursor
-// and Kiro receive only Judgment Day, and Kimi keeps its main agent.
 var installedHashes = map[model.AgentID]map[string]string{
 	model.AgentClaudeCode: {
-		"gentle-ai-explore.md": "dec5e46ad4d854dcae47d076f12f650529ea623e08b8c42e36ee141ee4182d0e", "gentle-ai-verify.md": "c21674d3c3fdeda776c5686940fc8c8cf35078d62c17c224746111df7e2b9d17", "gentle-ai-worker.md": "c392b1d4af76b5a0151d5acf45f36bd7f453ae533415d0b8ed294284cd5d65bc",
-		"jd-fix-agent.md": "dabc4eec0f53ce13f7ee6849ff324b570c6c9b23cbf07e185b02a5350c2b3054", "jd-judge-a.md": "c6c52c7c5d225bed42219bceb882abca42f04539aef86abdb97882037a55cd3d", "jd-judge-b.md": "ffae6d38e72f421316b7d3bbe8e44badab8c42bf39f5f8d0c54554d72610c601", "review-readability.md": "034fdaba72070638660f18487cce6bdfb66426153a9ba963525d3729db6c35ec", "review-refuter.md": "3890aee11298498200cad7ce87ac248e615a6da4134498e7e2598279fad1827c", "review-reliability.md": "bb31bed09411c5ab3683247ff0726d6ece616890003ced78c4b04870edf8c156", "review-resilience.md": "f8b33c03137b525d41f6f08231e0cdf174914c77786b8009644a6461960a7c9d", "review-risk.md": "b3a15deba6a04ad8c60e1c61c43a9c2cc54f2c0c445041d073a15c41aa3781ea",
-	},
-	model.AgentKimi: {
-		"gentleman.yaml": "4fd319f06d3381954556e7828c96bfc0901c428c1f00bacc407d1f63342349b1",
-	},
-	model.AgentKiroIDE: {
-		"jd-fix-agent.md": "f60d26fa25e810c7c6d4526005b886aaca65d82337a51430206b22b605a3a265", "jd-judge-a.md": "ff22d142450a24db2beaf4f0e75f18ea5ec676721489523b99fe4c714aa9c4d0", "jd-judge-b.md": "7dc4cba47c0bad685485c4fdb2b67816edda30b7c8b3f6db426614b7b4357dc1",
+		"gentle-ai-explore.md": "8d6bbe19f53991add94f3436f3fa7c7b624aee616f42c139cd8c8ead61cb2f10", "gentle-ai-verify.md": "ce5012fbcbb50c42e2c14e279848f5e66ea3358e102dd1b68f89ab689083d9a8", "gentle-ai-worker.md": "6bd794fcfafccb2fd37fc015c5824fa6986978aa30e69de21a25eb8d11e16ada",
+		"jd-fix-agent.md": "dabc4eec0f53ce13f7ee6849ff324b570c6c9b23cbf07e185b02a5350c2b3054", "jd-judge-a.md": "9591510dbac134e0c435420be18724e48069205426c8abbb0b4556844cb77dfb", "jd-judge-b.md": "5f0002d5ea3fce12560189b6058d5d3ef62ed5b83d3d84fca6e36aa2b0eae91b", "review-readability.md": "eaaed6f27079ad0a4cebd556840515940d13ba2667670394e8e403706fc71e92", "review-refuter.md": "2356b41bb90f904abf904985405d8269bc9d8ba80efeeed5c2e5bf69670ca7ed", "review-reliability.md": "ddc2fae74e7baee1b45f4af74f0152c01c9a9f5d47a221678290fe003c105f77", "review-resilience.md": "26934d7d06e552250dd05402ce8b89cc986d6f202b9911c8375571b81742b31e", "review-risk.md": "e75f37e92578b750e6bba3dc92712a93ab5411e20a29f0c5587a650c4e77bc34",
 	},
 }
 
@@ -45,7 +37,7 @@ func containsFile(files []string, path string) bool {
 }
 
 func TestAllUnknownNativeAgentsLeaveLedgerAbsent(t *testing.T) {
-	adapter, err := agents.NewAdapter(model.AgentKiroIDE)
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +55,7 @@ func TestAllUnknownNativeAgentsLeaveLedgerAbsent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if result.Changed || len(result.Files) != 0 || len(result.Skipped) != len(reviewassets.NativeAgentManifest[model.AgentKiroIDE]) {
+		if result.Changed || len(result.Files) != 0 || len(result.Skipped) != len(reviewassets.NativeAgentManifest[model.AgentClaudeCode]) {
 			t.Fatalf("all-skipped install result = %+v", result)
 		}
 		if _, err := os.Lstat(ledger); !os.IsNotExist(err) {
@@ -178,61 +170,7 @@ func TestInstalledNativeAgentParity(t *testing.T) {
 		})
 		count += len(expected)
 	}
-	if count != 15 {
-		t.Fatalf("fixture has %d paths, want 15", count)
-	}
-}
-
-// A v3.x Kimi gentleman.yaml predates the ownership ledger and declares every
-// SDD subagent by path. Its released bytes are Gentle AI's, so the installer
-// rewrites it; any other bytes stay preserved as before (#5253).
-func TestKimiInstallRewritesReleasedPreLedgerParent(t *testing.T) {
-	released, err := os.ReadFile(filepath.Join("..", "legacyassets", "testdata", "v3.7.0", "kimi-gentleman.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	adapter, err := agents.NewAdapter(model.AgentKimi)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		name      string
-		content   []byte
-		rewritten bool
-	}{
-		{"released v3 bytes", released, true},
-		{"edited v3 bytes", append(append([]byte(nil), released...), "    mine:\n      path: ./mine.yaml\n"...), false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
-			path := filepath.Join(adapter.SubAgentsDir(home), "gentleman.yaml")
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, tc.content, 0o644); err != nil {
-				t.Fatal(err)
-			}
-			result, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !tc.rewritten {
-				if string(got) != string(tc.content) || !containsPath(result.Skipped, path) {
-					t.Fatalf("edited parent was not preserved: %+v", result)
-				}
-				return
-			}
-			if string(got) == string(tc.content) || containsPath(result.Skipped, path) {
-				t.Fatalf("released v3 parent was not rewritten: %+v", result)
-			}
-			ledger := readOwnershipLedger(t, filepath.Join(adapter.SubAgentsDir(home), reviewassets.OwnershipLedgerFilename))
-			if ledger.Files["gentleman.yaml"] == "" {
-				t.Fatal("rewritten parent not recorded in the ownership ledger")
-			}
-		})
+	if count != 11 {
+		t.Fatalf("fixture has %d paths, want 11", count)
 	}
 }

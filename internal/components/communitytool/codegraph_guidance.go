@@ -7,10 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 const (
@@ -45,7 +44,7 @@ func CodeGraphGuidanceMarkdown() string {
 		"",
 		"- Prefer the `codegraph_explore` MCP tool when it is available; it returns relevant source, call paths, and blast-radius context in one call.",
 		"- If the MCP tool is unavailable, invoke the upstream CLI directly. Agents may use its read-only intelligence commands: `codegraph status`, `codegraph query`, `codegraph explore`, `codegraph node`, `codegraph files`, `codegraph callers`, `codegraph callees`, `codegraph impact`, and `codegraph affected`.",
-		"- Do not use `gentle-ai codegraph` as a general proxy. Its `init` command exists only to validate the project root before initialization; intelligence queries belong to the upstream CLI.",
+		"- Do not use `gentle-claude codegraph` as a general proxy. Its `init` command exists only to validate the project root before initialization; intelligence queries belong to the upstream CLI.",
 		"- Never run or recommend destructive or administrative lifecycle commands: `codegraph uninit`, `codegraph install`, `codegraph uninstall`, or `codegraph upgrade`. Reserve `codegraph index` for explicit index-corruption recovery, never routine use.",
 		"",
 		"Required order for structural/codebase questions:",
@@ -54,13 +53,24 @@ func CodeGraphGuidanceMarkdown() string {
 		"   If the explicit initialization target is not a Git root, stop CodeGraph initialization and explain that local Git initialization is required (`git -C <cwd> init`); never retry initialization against the parent. Do not initialize Git merely to answer a structural/codebase question.",
 		"2. Confirm the root is a real project/workspace. Do not ask the user before initializing CodeGraph in a real project. Do not initialize CodeGraph in `$HOME`, temporary directories, or non-project folders.",
 		"3. Check for `<project-root>/.codegraph/` before any broad Read/Glob/Grep filesystem exploration.",
-		"4. If `.codegraph/` is missing and CodeGraph is enabled/available, immediately run `gentle-ai codegraph init --cwd <project-root>` once.",
+		"4. If `.codegraph/` is missing and CodeGraph is enabled/available, immediately run `gentle-claude codegraph init --cwd <project-root>` once.",
 		"5. Missing .codegraph/ is the trigger to initialize, not a reason to skip CodeGraph. Do not fall back just because `.codegraph/` is missing; a missing index is the trigger to lazy-initialize, not a reason to skip CodeGraph.",
 		"6. MCP auto-sync requires a running daemon with an active file watcher. CLI intelligence commands read the existing index as-is and do not auto-sync. Before CLI intelligence reads, run `codegraph sync -q <project-root>`, including after edits. If sync fails, do not treat the existing index as current; explain the failure and fall back to normal filesystem tools. The presence of `.codegraph/` alone does not guarantee freshness. For MCP, run `codegraph sync -q <project-root>` when the watcher is disabled or stale files do not refresh normally.",
 		"7. Use `codegraph_explore` after initialization, or the read-only upstream CLI commands when MCP tools are absent.",
 		"8. Only fall back to normal filesystem tools after CodeGraph initialization or use fails, and briefly explain the fallback.",
 		"",
 		"Broad Read/Glob/Grep exploration before this CodeGraph check is explicitly discouraged for structural/codebase questions.",
+	}, "\n")
+}
+
+// CodeGraphQueryGuidanceMarkdown is the short block for read-only agents
+// (no Write, Edit or Bash-for-indexing duty). Indexing stays parent-owned, so
+// the block only asks them to query an existing index.
+func CodeGraphQueryGuidanceMarkdown() string {
+	return strings.Join([]string{
+		"## CodeGraph",
+		"",
+		"For structural or codebase questions, use `codegraph_explore` when it is available, or the read-only CLI intelligence commands (`codegraph status`, `query`, `explore`, `node`, `files`, `callers`, `callees`, `impact`, `affected`). Indexing is parent-owned: never run `codegraph init`, `codegraph sync` or `codegraph index`. When CodeGraph is unavailable or the index is missing, fall back to Read, Grep and Glob.",
 	}, "\n")
 }
 
@@ -180,7 +190,7 @@ func InjectCodeGraphGuidance(homeDir string) (GuidanceInjectionResult, error) {
 	result := GuidanceInjectionResult{}
 	for _, installedAgent := range installed {
 		adapter, ok := reg.Get(installedAgent.ID)
-		if !ok || !isCodeGraphCompatibleAgent(installedAgent.ID) || !adapter.SupportsSystemPrompt() || installedAgent.ID == model.AgentPi {
+		if !ok || !isCodeGraphCompatibleAgent(installedAgent.ID) || !adapter.SupportsSystemPrompt() {
 			continue
 		}
 
@@ -262,73 +272,6 @@ func CodeGraphManagedPaths(homeDir string) []string {
 	}
 	slices.Sort(managed)
 	return managed
-}
-
-func NeedsOpenCodeCodeGraphReconcile(homeDir string) bool {
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		return false
-	}
-	adapter, ok := reg.Get(model.AgentOpenCode)
-	if !ok {
-		return false
-	}
-	detected := slices.ContainsFunc(agents.DiscoverSelected(reg, homeDir), func(agent agents.InstalledAgent) bool {
-		return agent.ID == model.AgentOpenCode
-	})
-	if !detected {
-		return false
-	}
-	_, configured := hasCodeGraphToolWiring(homeDir, adapter)
-	return !configured
-}
-
-// ReconcileOpenCodeCodeGraph delegates JSON/JSONC editing to CodeGraph's own
-// installer so comments and unrelated user configuration remain untouched.
-func ReconcileOpenCodeCodeGraph(homeDir string, runner Runner) (GuidanceInjectionResult, error) {
-	if !NeedsOpenCodeCodeGraphReconcile(homeDir) {
-		return GuidanceInjectionResult{}, nil
-	}
-	if err := opencode.NewAdapter().NativeCodeGraphWiringError(homeDir); err != nil {
-		return GuidanceInjectionResult{}, err
-	}
-	if runner == nil {
-		return GuidanceInjectionResult{}, fmt.Errorf("OpenCode CodeGraph reconciliation runner is not configured")
-	}
-
-	paths := CodeGraphManagedPaths(homeDir)
-	before := readCodeGraphManagedFiles(paths)
-	if err := runner.Run("codegraph", "install", "--target", "opencode", "--location", "global", "--yes"); err != nil {
-		return GuidanceInjectionResult{}, fmt.Errorf("reconcile OpenCode CodeGraph MCP wiring: %w", err)
-	}
-	if NeedsOpenCodeCodeGraphReconcile(homeDir) {
-		return GuidanceInjectionResult{}, fmt.Errorf("CodeGraph installer did not create effective OpenCode MCP wiring")
-	}
-
-	result := GuidanceInjectionResult{}
-	for _, path := range paths {
-		after, err := os.ReadFile(path)
-		if err != nil && !os.IsNotExist(err) {
-			return result, fmt.Errorf("read reconciled CodeGraph file %q: %w", path, err)
-		}
-		if string(after) == before[path] {
-			continue
-		}
-		result.Changed = true
-		result.Files = append(result.Files, path)
-	}
-	return result, nil
-}
-
-func readCodeGraphManagedFiles(paths []string) map[string]string {
-	files := make(map[string]string, len(paths))
-	for _, path := range paths {
-		data, err := os.ReadFile(path)
-		if err == nil {
-			files[path] = string(data)
-		}
-	}
-	return files
 }
 
 func injectCodeGraphGuidanceForAgent(homeDir string, adapter agents.Adapter) (string, bool, error) {
@@ -575,7 +518,8 @@ func hasCodeGraphGuidance(path string) bool {
 	}
 	content := strings.ToLower(string(data))
 	return strings.Contains(content, "gentle-ai:"+codeGraphGuidanceSectionID) ||
-		(strings.Contains(content, "codegraph") && strings.Contains(content, "gentle-ai codegraph init --cwd <project-root>"))
+		(strings.Contains(content, "codegraph") && (strings.Contains(content, "gentle-claude codegraph init --cwd <project-root>") ||
+			strings.Contains(content, "gentle-ai codegraph init --cwd <project-root>")))
 }
 
 func codeGraphGuidancePath(homeDir string, adapter agents.Adapter) string {

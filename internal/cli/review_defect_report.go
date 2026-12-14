@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // reviewDefectReportIssuesURL is the single destination every tool-fault
@@ -64,7 +64,7 @@ type reviewDefectReport struct {
 // same way internal/app.ResolveVersion does, without importing internal/app
 // (this package must not depend on the top-level command dispatcher).
 // AppVersion is the build's stamped version, handed to this package by
-// internal/app at startup. It is the same string `gentle-ai --version` prints.
+// internal/app at startup. It is the same string `gentle-claude --version` prints.
 //
 // Reading build info alone was wrong and a tester caught it: for any stamped
 // build the module pseudo-version disagrees with what --version reports, so
@@ -122,14 +122,11 @@ var (
 	reviewDefectReportEnvAssignmentRegexp = regexp.MustCompile(`\b[A-Z][A-Z0-9_]{2,}=\S+`)
 	// reviewDefectReportPublicIdentifierRegexp matches the product's own
 	// public identifiers: contract and schema ids such as
-	// gentle-ai.review-integration/v2, gentle-ai.review-integration.status/v7,
-	// or gentle-pi.review-relay/v1, plus the one exact relay handshake
-	// assignment. None of them describe a filesystem or a secret, and a
+	// gentle-ai.review-integration/v2 or
+	// gentle-ai.review-integration.status/v7. None of them describe a filesystem or a secret, and a
 	// report that hides them tells the reader to run a command that does not
 	// exist (#3443). Every other KEY=VALUE token and every path still redact.
-	reviewDefectReportPublicIdentifierRegexp = regexp.MustCompile(
-		regexp.QuoteMeta(reviewPiHostRelayContractEnvironment+"="+reviewPiHostRelayContract) +
-			`|gentle-(?:ai|pi)\.[A-Za-z0-9.-]+/v[0-9]+`)
+	reviewDefectReportPublicIdentifierRegexp = regexp.MustCompile(`gentle-ai\.[A-Za-z0-9.-]+/v[0-9]+`)
 )
 
 // reviewDefectReportPlaceholder is the shape a protected public identifier

@@ -17,8 +17,8 @@ func issue3557DanglingSymlinkFixture(sandbox *Sandbox) error {
 		return err
 	}
 
-	configPath := filepath.Join(sandbox.Home, ".config", "opencode")
-	targetPath := filepath.Join(sandbox.Root, "missing-external-opencode-config")
+	configPath := filepath.Join(sandbox.Home, ".claude")
+	targetPath := filepath.Join(sandbox.Root, "missing-external-claude-config")
 	if err := os.Symlink(targetPath, configPath); err != nil {
 		if !errors.Is(err, windowsErrorPrivilegeNotHeld) {
 			return err
@@ -26,11 +26,8 @@ func issue3557DanglingSymlinkFixture(sandbox *Sandbox) error {
 		sandbox.Scratch["issue-3557-symlink-unavailable"] = err.Error()
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Join(sandbox.Home, ".claude"), 0o755); err != nil {
-		return err
-	}
 	statePath := filepath.Join(sandbox.Home, ".gentle-ai", "state.json")
-	state := fmt.Sprintf(`{"installed_agents":["opencode","claude-code"],"last_update_check":%q}`, time.Now().UTC().Format(time.RFC3339Nano))
+	state := fmt.Sprintf(`{"installed_agents":["claude-code"],"last_update_check":%q}`, time.Now().UTC().Format(time.RFC3339Nano))
 	if err := sandbox.write(statePath, state); err != nil {
 		return err
 	}
@@ -58,12 +55,12 @@ func issue3557SymlinkSkip(sandbox *Sandbox) string {
 
 func issue3557VerifyDoctor(sandbox *Sandbox, observation Observation) error {
 	if observation.ExitCode != 0 {
-		return fmt.Errorf("gentle-ai doctor exited %d: %s", observation.ExitCode, firstLine(observation.Stderr))
+		return fmt.Errorf("gentle-claude doctor exited %d: %s", observation.ExitCode, firstLine(observation.Stderr))
 	}
-	if strings.Contains(observation.Stdout, "gentle-ai sync") {
+	if strings.Contains(observation.Stdout, "gentle-claude sync") {
 		return fmt.Errorf("doctor recommended the unrunnable sync recovery: %s", observation.Stdout)
 	}
-	for _, want := range []string{sandbox.Scratch["issue-3557-config"], "inspect", "gentle-ai doctor"} {
+	for _, want := range []string{sandbox.Scratch["issue-3557-config"], "inspect", "gentle-claude doctor"} {
 		if !strings.Contains(observation.Stdout, want) {
 			return fmt.Errorf("doctor output missing %q: %s", want, observation.Stdout)
 		}
@@ -113,7 +110,7 @@ func issue3557Journeys() []Journey {
 		Title:  "Doctor identifies a dangling managed config symlink without recommending sync",
 		Source: "https://github.com/Gentleman-Programming/gentle-ai/issues/3557",
 		Steps: []Step{
-			{Name: "fixture: dangling OpenCode managed config symlink", Fixture: issue3557DanglingSymlinkFixture},
+			{Name: "fixture: dangling Claude managed config symlink", Fixture: issue3557DanglingSymlinkFixture},
 			{Name: "doctor reports manual repair and preserves the filesystem", Skip: issue3557SymlinkSkip, Args: issue3557DoctorArgs, After: issue3557VerifyDoctor},
 		},
 	}}

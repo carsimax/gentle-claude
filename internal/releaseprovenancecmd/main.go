@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"strconv"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/releaseprovenance"
+	"github.com/carsimax/gentle-claude/v5/internal/releaseprovenance"
 )
 
 func main() {

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update/upgrade"
+	"github.com/carsimax/gentle-claude/v5/internal/tui/styles"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
+	"github.com/carsimax/gentle-claude/v5/internal/update/upgrade"
 )
 
 // spinnerFrames are the unicode spinner animation frames used across screens.
@@ -185,7 +185,7 @@ func renderUpgradeResult(b *strings.Builder, report *upgrade.UpgradeReport, widt
 
 	if reportUpgradedGentleAI(report) {
 		b.WriteString("\n")
-		b.WriteString(styles.WarningStyle.Render("⚠ gentle-ai was upgraded. Restart gentle-ai before running sync or continuing."))
+		b.WriteString(styles.WarningStyle.Render("⚠ gentle-claude was upgraded. Restart gentle-claude before running sync or continuing."))
 	}
 
 	b.WriteString("\n\n")
@@ -228,7 +228,7 @@ func reportUpgradedGentleAI(report *upgrade.UpgradeReport) bool {
 		return false
 	}
 	for _, result := range report.Results {
-		if result.ToolName == "gentle-ai" && result.Status == upgrade.UpgradeSucceeded {
+		if result.ToolName == "gentle-claude" && result.Status == upgrade.UpgradeSucceeded {
 			return true
 		}
 	}

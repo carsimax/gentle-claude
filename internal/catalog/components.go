@@ -1,6 +1,6 @@
 package catalog
 
-import "github.com/gentleman-programming/gentle-ai/v5/internal/model"
+import "github.com/carsimax/gentle-claude/v5/internal/model"
 
 type Component struct {
 	ID          model.ComponentID
@@ -14,10 +14,8 @@ var mvpComponents = []Component{
 	{ID: model.ComponentContext7, Name: "Context7", Description: "Latest framework and library docs"},
 	{ID: model.ComponentPersona, Name: "Persona", Description: "Managed agent behavior and conversation tone"},
 	{ID: model.ComponentPermission, Name: "Permissions", Description: "Security-first defaults and guardrails"},
-	{ID: model.ComponentGGA, Name: "GGA", Description: "Gentleman Guardian Angel — AI provider switcher"},
-	{ID: model.ComponentTheme, Name: "OpenCode Theme", Description: "Visual polish: OpenCode color theme"},
+	{ID: model.ComponentTheme, Name: "Gentleman Theme", Description: "Visual polish: Gentleman theme selection"},
 	{ID: model.ComponentClaudeTheme, Name: "Gentleman Visual Themes", Description: "Visual polish: Gentleman and Gentleman Cute theme assets"},
-	{ID: model.ComponentOpenCodeGentleLogo, Name: "OpenCode Logo", Description: "Visual polish: OpenCode home logo plugin"},
 }
 
 func MVPComponents() []Component {

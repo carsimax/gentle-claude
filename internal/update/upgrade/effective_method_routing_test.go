@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
 )
 
 // TestEffectiveMethodWindowsPrecedenceIsUnchanged pins the rules that run before
@@ -28,20 +28,20 @@ func TestEffectiveMethodWindowsPrecedenceIsUnchanged(t *testing.T) {
 	}{
 		{
 			name:          "brew-owned package wins over go-install on Windows",
-			tool:          update.ToolInfo{Name: "gentle-ai", InstallMethod: update.InstallBinary, GoImportPath: "github.com/gentleman-programming/gentle-ai/v3/cmd/gentle-ai"},
+			tool:          update.ToolInfo{Name: "gentle-claude", InstallMethod: update.InstallBinary, GoImportPath: "github.com/gentleman-programming/gentle-ai/v3/cmd/gentle-claude"},
 			profile:       system.PlatformProfile{OS: "windows", PackageManager: "brew", GoAvailable: true},
 			brewInstalled: true,
 			want:          update.InstallBrew,
 		},
 		{
 			name:    "no Go on Windows keeps the declared method",
-			tool:    update.ToolInfo{Name: "gentle-ai", InstallMethod: update.InstallBinary, GoImportPath: "github.com/gentleman-programming/gentle-ai/v3/cmd/gentle-ai"},
+			tool:    update.ToolInfo{Name: "gentle-claude", InstallMethod: update.InstallBinary, GoImportPath: "github.com/gentleman-programming/gentle-ai/v3/cmd/gentle-claude"},
 			profile: system.PlatformProfile{OS: "windows", PackageManager: "winget", GoAvailable: false},
 			want:    update.InstallBinary,
 		},
 		{
 			name:    "no import path on Windows keeps the declared method",
-			tool:    update.ToolInfo{Name: "gentle-ai", InstallMethod: update.InstallBinary},
+			tool:    update.ToolInfo{Name: "gentle-claude", InstallMethod: update.InstallBinary},
 			profile: system.PlatformProfile{OS: "windows", PackageManager: "winget", GoAvailable: true},
 			want:    update.InstallBinary,
 		},
@@ -61,7 +61,7 @@ func TestEffectiveMethodWindowsPrecedenceIsUnchanged(t *testing.T) {
 // It is asserted against the registry below so the tests and the shipped
 // declaration cannot drift apart. The /vN suffix is not stored here; it is
 // derived at composition time via update.ModulePathForVersion.
-const gentleAIImportPath = "github.com/gentleman-programming/gentle-ai/cmd/gentle-ai"
+const gentleAIImportPath = "github.com/gentleman-programming/gentle-ai/cmd/gentle-claude"
 
 // registryGentleAI returns the shipped gentle-ai registry entry. Routing tests
 // use the real declaration rather than a hand-built ToolInfo so a regression in
@@ -69,7 +69,7 @@ const gentleAIImportPath = "github.com/gentleman-programming/gentle-ai/cmd/gentl
 func registryGentleAI(t *testing.T) update.ToolInfo {
 	t.Helper()
 	for _, tool := range update.Tools {
-		if tool.Name == "gentle-ai" {
+		if tool.Name == "gentle-claude" {
 			return tool
 		}
 	}
@@ -154,7 +154,7 @@ func TestGentleAILegacyScriptDeclarationNeverReachesScriptUpgradeOnWindows(t *te
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			tool := update.ToolInfo{
-				Name:          "gentle-ai",
+				Name:          "gentle-claude",
 				Owner:         "Gentleman-Programming",
 				Repo:          "gentle-ai",
 				InstallMethod: update.InstallScript,
@@ -187,10 +187,10 @@ func TestGentleAIUpgradeWindowsPreservesResolvedAppDataDestination(t *testing.T)
 	t.Cleanup(func() { detectOS = origDetectOS })
 	detectOS = func() string { return "windows" }
 
-	appDataBin := filepath.Join(t.TempDir(), "AppData", "Local", "gentle-ai", "bin")
-	active := writeFakeBinary(t, appDataBin, "gentle-ai.exe")
+	appDataBin := filepath.Join(t.TempDir(), "AppData", "Local", "gentle-claude", "bin")
+	active := writeFakeBinary(t, appDataBin, "gentle-claude.exe")
 	goPath := t.TempDir()
-	destination := filepath.Join(goPath, "bin", "gentle-ai.exe")
+	destination := filepath.Join(goPath, "bin", "gentle-claude.exe")
 
 	var goInstallCalls int
 	origExecCommand := execCommand
@@ -269,7 +269,7 @@ func TestGentleAIUpgradeWindowsAllowsResolvedGoDestination(t *testing.T) {
 	detectOS = func() string { return "windows" }
 
 	goPath := t.TempDir()
-	destination := writeFakeBinary(t, filepath.Join(goPath, "bin"), "gentle-ai.exe")
+	destination := writeFakeBinary(t, filepath.Join(goPath, "bin"), "gentle-claude.exe")
 	var goInstallCalls int
 	goEnvCalls := map[string]int{}
 	origExecCommand := execCommand
@@ -326,7 +326,7 @@ func TestGentleAIUpgradeWindowsRefusesUnresolvedGoProvenance(t *testing.T) {
 		wantHint      string
 	}{
 		{name: "Go destination", goEnvFails: true, wantHint: "could not determine the Go installation destination"},
-		{name: "active executable", lookPathFails: true, wantHint: "could not resolve the active gentle-ai executable"},
+		{name: "active executable", lookPathFails: true, wantHint: "could not resolve the active gentle-claude executable"},
 	}
 
 	for _, tt := range tests {
@@ -368,7 +368,7 @@ func TestGentleAIUpgradeWindowsRefusesUnresolvedGoProvenance(t *testing.T) {
 				if tt.lookPathFails {
 					return "", exec.ErrNotFound
 				}
-				return filepath.Join(t.TempDir(), "gentle-ai.exe"), nil
+				return filepath.Join(t.TempDir(), "gentle-claude.exe"), nil
 			}
 
 			homeDir := t.TempDir()
@@ -423,11 +423,11 @@ func TestGentleAIWindowsWithoutGoNamesRunnableSourceInstall(t *testing.T) {
 
 	r := update.UpdateResult{
 		Tool: update.ToolInfo{
-			Name:          "gentle-ai",
+			Name:          "gentle-claude",
 			Owner:         "Gentleman-Programming",
 			Repo:          "gentle-ai",
 			InstallMethod: update.InstallBinary,
-			GoImportPath:  "github.com/gentleman-programming/gentle-ai/v3/cmd/gentle-ai",
+			GoImportPath:  "github.com/gentleman-programming/gentle-ai/v3/cmd/gentle-claude",
 		},
 		LatestVersion: "2.2.0",
 		Status:        update.UpdateAvailable,

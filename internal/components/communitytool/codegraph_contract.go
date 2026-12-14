@@ -6,10 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 const codeGraphUpstreamVersion = "1.4.1"
@@ -17,9 +16,8 @@ const codeGraphUpstreamVersion = "1.4.1"
 type codeGraphStrategy string
 
 const (
-	codeGraphNative     codeGraphStrategy = "native"
-	codeGraphReconciled codeGraphStrategy = "reconciled"
-	codeGraphExcluded   codeGraphStrategy = "excluded"
+	codeGraphNative   codeGraphStrategy = "native"
+	codeGraphExcluded codeGraphStrategy = "excluded"
 )
 
 type codeGraphCompatibility struct {
@@ -30,46 +28,13 @@ type codeGraphCompatibility struct {
 	Postcondition func(string, agents.Adapter) (string, bool)
 }
 
-// codeGraphCompatibilityTable is deliberately exhaustive. Tests compare its
-// keys with the registry so a newly added agent cannot silently enter setup.
+// codeGraphCompatibilityTable holds the single supported runtime: Claude Code.
 var codeGraphCompatibilityTable = map[model.AgentID]codeGraphCompatibility{
-	model.AgentClaudeCode:    nativeCompatibility(model.AgentClaudeCode, "claude"),
-	model.AgentOpenCode:      reconciledCompatibility(model.AgentOpenCode, "opencode"),
-	model.AgentKilocode:      excludedCompatibility(model.AgentKilocode),
-	model.AgentGeminiCLI:     nativeCompatibility(model.AgentGeminiCLI, "gemini"),
-	model.AgentCursor:        nativeCompatibility(model.AgentCursor, "cursor"),
-	model.AgentVSCodeCopilot: excludedCompatibility(model.AgentVSCodeCopilot),
-	model.AgentCodex:         nativeCompatibility(model.AgentCodex, "codex"),
-	model.AgentAntigravity:   nativeCompatibility(model.AgentAntigravity, "antigravity"),
-	model.AgentWindsurf:      excludedCompatibility(model.AgentWindsurf),
-	model.AgentKimi:          excludedCompatibility(model.AgentKimi),
-	model.AgentQwenCode:      excludedCompatibility(model.AgentQwenCode),
-	model.AgentKiroIDE:       nativeCompatibility(model.AgentKiroIDE, "kiro"),
-	model.AgentOpenClaw:      excludedCompatibility(model.AgentOpenClaw),
-	model.AgentPi:            reconciledCompatibility(model.AgentPi, ""),
-	model.AgentTrae:          excludedCompatibility(model.AgentTrae),
-	model.AgentHermes:        nativeCompatibility(model.AgentHermes, "hermes"),
-	// Conductor is detection/catalog-only and inherits Claude Code
-	// configuration for its workspaces, so it owns no direct CodeGraph wiring;
-	// it stays in the table so a future capability claim cannot silently
-	// bypass the exhaustive compatibility contract.
-	model.AgentConductor: excludedCompatibility(model.AgentConductor),
-}
-
-func init() {
-	codeGraphCompatibilityTable[model.AgentGitHubCopilotCLI] = nativeCompatibility(model.AgentGitHubCopilotCLI, "copilot-cli")
+	model.AgentClaudeCode: nativeCompatibility(model.AgentClaudeCode, "claude"),
 }
 
 func nativeCompatibility(id model.AgentID, target string) codeGraphCompatibility {
 	return codeGraphCompatibility{Agent: id, Strategy: codeGraphNative, Target: target, OwnedPaths: codeGraphOwnedPaths, Postcondition: codeGraphPostcondition}
-}
-
-func reconciledCompatibility(id model.AgentID, target string) codeGraphCompatibility {
-	return codeGraphCompatibility{Agent: id, Strategy: codeGraphReconciled, Target: target, OwnedPaths: codeGraphOwnedPaths, Postcondition: codeGraphPostcondition}
-}
-
-func excludedCompatibility(id model.AgentID) codeGraphCompatibility {
-	return codeGraphCompatibility{Agent: id, Strategy: codeGraphExcluded}
 }
 
 func codeGraphCompatibilityFor(id model.AgentID) (codeGraphCompatibility, bool) {
@@ -84,7 +49,7 @@ func isCodeGraphCompatibleAgent(id model.AgentID) bool {
 
 func codeGraphOwnedPaths(homeDir string, adapter agents.Adapter) []string {
 	paths := codeGraphToolWiringPaths(homeDir, adapter)
-	if adapter.SupportsSystemPrompt() && adapter.Agent() != model.AgentPi {
+	if adapter.SupportsSystemPrompt() {
 		paths = append(paths, adapter.SystemPromptFile(homeDir))
 	}
 	return paths
@@ -95,78 +60,22 @@ func codeGraphPostcondition(homeDir string, adapter agents.Adapter) (string, boo
 }
 
 func codeGraphToolWiringPaths(homeDir string, adapter agents.Adapter) []string {
-	switch adapter.Agent() {
-	case model.AgentClaudeCode:
+	if adapter.Agent() == model.AgentClaudeCode {
 		return []string{filepath.Join(homeDir, ".claude.json")}
-	case model.AgentAntigravity:
-		return []string{
-			filepath.Join(homeDir, ".gemini", "config", "mcp_config.json"),
-			filepath.Join(homeDir, ".gemini", "antigravity", "mcp_config.json"),
-		}
-	case model.AgentKiroIDE:
-		return []string{filepath.Join(homeDir, ".kiro", "settings", "mcp.json")}
-	default:
-		paths := []string{adapter.MCPConfigPath(homeDir, "codegraph"), adapter.SettingsPath(homeDir)}
-		if _, ok := adapter.(agents.EffectiveCodeGraphWiringDetector); ok && strings.HasSuffix(adapter.SettingsPath(homeDir), ".json") {
-			paths = append(paths, strings.TrimSuffix(adapter.SettingsPath(homeDir), ".json")+".jsonc")
-		}
-		return paths
 	}
-}
-
-// userPinnedCodeGraphDetector reports CodeGraph wiring the user pinned to a
-// fixed project; it is configured by the user rather than managed wiring.
-type userPinnedCodeGraphDetector interface {
-	PinnedCodeGraphPath(homeDir string) (path string, pinned bool)
+	return nil
 }
 
 func hasCodeGraphToolWiring(homeDir string, adapter agents.Adapter) (string, bool) {
-	if adapter.Agent() == model.AgentClaudeCode {
-		path := filepath.Join(homeDir, ".claude.json")
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return "", false
-		}
-		return path, hasCanonicalCodeGraphServer(data)
-	}
-	if adapter.Agent() == model.AgentAntigravity {
-		path := antigravityCodeGraphMCPConfigPath(homeDir)
-		data, err := os.ReadFile(path)
-		return path, err == nil && hasCanonicalAntigravityCodeGraphServer(data)
-	}
-	if detector, ok := adapter.(agents.EffectiveCodeGraphWiringDetector); ok {
-		if path, configured := detector.EffectiveCodeGraphWiring(homeDir); configured {
-			return path, true
-		}
-		// A pinned project path is user configuration: count it as configured so
-		// install, status, guidance, and sync never repair or rewrite it.
-		if pinned, ok := adapter.(userPinnedCodeGraphDetector); ok {
-			return pinned.PinnedCodeGraphPath(homeDir)
-		}
+	if adapter.Agent() != model.AgentClaudeCode {
 		return "", false
 	}
-	for _, path := range codeGraphToolWiringPaths(homeDir, adapter) {
-		data, err := os.ReadFile(path)
-		if err == nil && strings.Contains(strings.ToLower(string(data)), "codegraph") {
-			return path, true
-		}
+	path := filepath.Join(homeDir, ".claude.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", false
 	}
-	return "", false
-}
-
-// antigravityCodeGraphMCPConfigPath mirrors CodeGraph's Antigravity target:
-// current Antigravity uses the unified config when either its migration marker
-// or the unified MCP file exists. Older installations use the legacy path.
-func antigravityCodeGraphMCPConfigPath(homeDir string) string {
-	unifiedDir := filepath.Join(homeDir, ".gemini", "config")
-	unifiedPath := filepath.Join(unifiedDir, "mcp_config.json")
-	if _, err := os.Stat(filepath.Join(unifiedDir, ".migrated")); err == nil {
-		return unifiedPath
-	}
-	if _, err := os.Stat(unifiedPath); err == nil {
-		return unifiedPath
-	}
-	return filepath.Join(homeDir, ".gemini", "antigravity", "mcp_config.json")
+	return path, hasCanonicalCodeGraphServer(data)
 }
 
 func hasCanonicalCodeGraphServer(data []byte) bool {
@@ -181,33 +90,6 @@ func hasCanonicalCodeGraphServer(data []byte) bool {
 	}
 	raw, ok := config.MCPServers["codegraph"]
 	return ok && json.Unmarshal(raw, &server) == nil && server.Command == "codegraph"
-}
-
-func hasCanonicalAntigravityCodeGraphServer(data []byte) bool {
-	var config struct {
-		MCPServers map[string]json.RawMessage `json:"mcpServers"`
-	}
-	if json.Unmarshal(data, &config) != nil {
-		return false
-	}
-	var server struct {
-		Command string   `json:"command"`
-		Args    []string `json:"args"`
-	}
-	raw, ok := config.MCPServers["codegraph"]
-	if !ok || json.Unmarshal(raw, &server) != nil {
-		return false
-	}
-	if server.Command != "codegraph" {
-		if !filepath.IsAbs(server.Command) {
-			return false
-		}
-		command := filepath.Base(server.Command)
-		if command != "codegraph" && !strings.EqualFold(command, "codegraph.exe") {
-			return false
-		}
-	}
-	return slices.Equal(server.Args, []string{"serve", "--mcp"})
 }
 
 func detectedCodeGraphTargets(homeDir string) []string {

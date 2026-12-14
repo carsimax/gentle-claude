@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 func TestLegacyCommandPaths(t *testing.T) {
@@ -14,7 +14,7 @@ func TestLegacyCommandPaths(t *testing.T) {
 		agent  model.AgentID
 		prefix string
 		legacy bool
-	}{{model.AgentClaudeCode, "gentle-", true}, {model.AgentOpenCode, "", false}} {
+	}{{model.AgentClaudeCode, "gentle-", true}, {model.AgentID("unprefixed-agent"), "", false}} {
 		dir := filepath.Join(t.TempDir(), "commands")
 		want := []string{}
 		for _, name := range names {

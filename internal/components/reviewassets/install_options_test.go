@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 func TestNativeAgentOwnership(t *testing.T) {
@@ -95,9 +95,6 @@ func TestNativeAgentOwnedModelUpdates(t *testing.T) {
 		{model.AgentClaudeCode, "review-risk.md", reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"risk": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}}}, "model: opus\neffort: high"},
 		{model.AgentClaudeCode, "review-refuter.md", reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"refuter": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}}}, "model: opus\neffort: high"},
 		{model.AgentClaudeCode, "review-readability.md", reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"review-readability": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}}}, "model: opus\neffort: high"},
-		{model.AgentKiroIDE, "jd-judge-a.md", reviewassets.InstallOptions{KiroModelAssignments: map[string]model.KiroModelAlias{"jd-judge-a": model.KiroModelOpus}}, "model: claude-opus"},
-		{model.AgentAntigravity, "jd-judge-a.md", reviewassets.InstallOptions{AntigravityModelAssignments: map[string]model.AntigravityModelTier{"jd-judge-a": model.AntigravityModelPro}}, "\nmodel: pro\n"},
-		{model.AgentAntigravity, "jd-fix-agent.md", reviewassets.InstallOptions{AntigravityModelAssignments: map[string]model.AntigravityModelTier{"jd-fix-agent": model.AntigravityModelFlashLite}}, "\nmodel: flash_lite\n"},
 	} {
 		t.Run(string(tc.agent)+"/"+tc.name, func(t *testing.T) {
 			adapter, err := agents.NewAdapter(tc.agent)
@@ -178,7 +175,7 @@ func TestClaudeAgentsGrantBothEngramNamespaces(t *testing.T) {
 }
 
 func TestNativeAgentNoLedgerDoesNotAdoptMatchingBytes(t *testing.T) {
-	adapter, err := agents.NewAdapter(model.AgentKiroIDE)
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +220,7 @@ func TestNativeAgentInvalidLedgerFailsClosed(t *testing.T) {
 		{name: "malformed", body: "{"}, {name: "unsupported", body: `{"version":2,"files":{}}`}, {name: "symlink", link: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			adapter, err := agents.NewAdapter(model.AgentKiroIDE)
+			adapter, err := agents.NewAdapter(model.AgentClaudeCode)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -255,7 +252,7 @@ func TestNativeAgentInvalidLedgerFailsClosed(t *testing.T) {
 }
 
 func TestNativeAgentSymlinkFailsClosed(t *testing.T) {
-	adapter, err := agents.NewAdapter(model.AgentKiroIDE)
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,21 +305,6 @@ func containsPath(paths []string, path string) bool {
 	return false
 }
 
-func TestNativeAgentsRejectUnsupportedRuntimeWithoutWriting(t *testing.T) {
-	adapter, err := agents.NewAdapter(model.AgentCodex)
-	if err != nil {
-		t.Fatal(err)
-	}
-	home := t.TempDir()
-	if _, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{}); err == nil {
-		t.Fatal("unsupported runtime accepted")
-	}
-	entries, err := os.ReadDir(home)
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("unsupported install wrote files: %v %v", entries, err)
-	}
-}
-
 func TestNativeAgentModelsAndUnrelatedFiles(t *testing.T) {
 	for _, tc := range []struct {
 		agent      model.AgentID
@@ -330,7 +312,6 @@ func TestNativeAgentModelsAndUnrelatedFiles(t *testing.T) {
 		name, want string
 	}{
 		{model.AgentClaudeCode, reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"jd-judge-a": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}}}, "jd-judge-a.md", "model: opus"},
-		{model.AgentKiroIDE, reviewassets.InstallOptions{KiroModelAssignments: map[string]model.KiroModelAlias{"jd-judge-a": model.KiroModelOpus}}, "jd-judge-a.md", "model: claude-opus"},
 	} {
 		t.Run(string(tc.agent), func(t *testing.T) {
 			adapter, err := agents.NewAdapter(tc.agent)

@@ -4,17 +4,10 @@
 // render (issues #5157, #5253). Digests use legacyassets.NormalizeSDDAgent,
 // the same function ownership checks run on installed files.
 //
-// It also records Kimi's gentleman.yaml as shipped before the v4.0.0 ownership
-// ledger: that file declared every SDD subagent by path, so the installer must
-// recognize a v3-inherited copy to rewrite it before its subagents retire.
-//
-// It also writes the OpenCode registry (see opencode.go): the settings values
-// and shared prompt files releases wrote for the retired SDD agents of the
-// OpenCode family, proven against every release's settings golden render.
-// And the asset registry (see assets.go): every retired SDD skill, slash
-// command, and Windsurf workflow render, proven against the golden renders,
-// plus Codex's SDD profiles, Kimi's SDD module, and Claude Code's lazy SDD
-// workflow, proven by replaying each release's own writer (see replay.go).
+// It also writes the asset registry (see assets.go): every retired SDD skill
+// and slash command render, proven against the golden renders, plus Claude
+// Code's lazy SDD workflow, proven by replaying each release's own writer (see
+// replay.go).
 //
 // SDD was retired in v4.0.0, so the release set is closed at that tag and
 // later releases never change the registry. Fetch tags first:
@@ -41,17 +34,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/legacyassets"
+	"github.com/carsimax/gentle-claude/v5/internal/components/legacyassets"
 )
 
 var anchors = []string{"v1.10.0", "v3.7.0", "v4.0.0"}
 
 // closingTag retired SDD and introduced the native agent ownership ledger.
 const closingTag = "v4.0.0"
-
-// preLedgerParents are retained native agent files that referenced SDD
-// subagents before the ownership ledger existed.
-var preLedgerParents = []string{"kimi/gentleman.yaml"}
 
 type row struct{ first, last string }
 
@@ -110,10 +99,10 @@ func (r *registry) has(digest string) bool {
 }
 
 func main() {
-	if len(os.Args) != 4 {
-		fail("usage: gen-sdd-agent-digests <native-agents.go> <opencode.go> <assets.go>")
+	if len(os.Args) != 3 {
+		fail("usage: gen-sdd-agent-digests <native-agents.go> <assets.go>")
 	}
-	output, openCodeOutput, assetOutput := os.Args[1], os.Args[2], os.Args[3]
+	output, assetOutput := os.Args[1], os.Args[2]
 	root = strings.TrimSpace(git("rev-parse", "--show-toplevel"))
 	tags := strings.Fields(git("-c", "versionsort.suffix=-", "tag", "-l", "v*", "--sort=v:refname"))
 	for _, anchor := range anchors {
@@ -123,9 +112,8 @@ func main() {
 	}
 	tags = tags[:slices.Index(tags, closingTag)+1]
 	committedTags, committedDigests := readCommitted(output)
-	openCodeTags, openCodeDigests := readCommitted(openCodeOutput)
 	assetTags, assetDigests := readCommitted(assetOutput)
-	for file, recorded := range map[string][]string{output: committedTags, openCodeOutput: openCodeTags, assetOutput: assetTags} {
+	for file, recorded := range map[string][]string{output: committedTags, assetOutput: assetTags} {
 		for _, tag := range recorded {
 			if !slices.Contains(tags, tag) {
 				fail("release tag %s recorded in %s is missing locally; the local tag set is incomplete; run git fetch --tags", tag, file)
@@ -134,14 +122,13 @@ func main() {
 	}
 	families := sddAgentFamilies()
 	blobDigest := map[string]string{}
-	agents, parents := newRegistry(), newRegistry()
-	openCode := newOpenCodeHarvest()
+	agents := newRegistry()
 	assets := newAssetHarvest()
 	replays := newReplayHarvest()
 	for _, tag := range tags {
 		templates := map[string]string{}
 		files := map[string]string{}
-		for _, line := range strings.Split(git("ls-tree", "-r", tag, "--", "internal/assets", profilesFile, promptsFile, goldenDir, sddInjectFile, sddCommandsFile, codexProfilesFile, claudeModelFile), "\n") {
+		for _, line := range strings.Split(git("ls-tree", "-r", tag, "--", "internal/assets", goldenDir, sddInjectFile, sddCommandsFile, claudeModelFile), "\n") {
 			fields := strings.Fields(line)
 			if len(fields) != 4 || fields[1] != "blob" {
 				continue
@@ -154,46 +141,30 @@ func main() {
 				continue
 			}
 			key := parts[2] + "/" + parts[4]
-			sdd := strings.HasPrefix(parts[4], "sdd-")
-			parent := slices.Contains(preLedgerParents, key) && tag != closingTag
-			if !sdd && !parent {
+			if !strings.HasPrefix(parts[4], "sdd-") {
 				continue
 			}
 			digest, ok := blobDigest[blob]
 			if !ok {
 				content := git("cat-file", "blob", blob)
-				if parent && strings.Contains(content, "{{") {
-					fail("%s: %s has a render placeholder; its installed bytes are not the asset bytes", tag, file)
-				}
 				digest = legacyassets.SDDAgentDigest(content)
 				blobDigest[blob] = digest
 			}
-			if sdd {
-				templates[key] = digest
-				agents.add(key, digest, tag)
-			} else {
-				parents.add(key, digest, tag)
-			}
+			templates[key] = digest
+			agents.add(key, digest, tag)
 		}
 		verifyGoldens(tag, templates)
-		openCode.collect(tag, files)
 		assets.collect(tag, files)
 		replays.collect(tag, files)
 	}
 	replays.run()
 	replays.register(tags, assets)
-	settingsVerified := openCode.verifyGoldens()
-	fmt.Fprintf(os.Stderr, "gen-sdd-agent-digests: %d golden renders and %d OpenCode settings entries verified across %d releases\n", verifiedGoldens+assets.verified, settingsVerified, len(tags))
+	fmt.Fprintf(os.Stderr, "gen-sdd-agent-digests: %d golden renders verified across %d releases\n", verifiedGoldens+assets.verified, len(tags))
 	if len(agents.order) == 0 {
 		fail("no SDD agent templates found in any release")
 	}
-	for _, key := range preLedgerParents {
-		if len(parents.order[key]) == 0 {
-			fail("no release before %s shipped %s", closingTag, key)
-		}
-	}
 	for _, digest := range committedDigests {
-		if !agents.has(digest) && !parents.has(digest) {
+		if !agents.has(digest) {
 			fail("digest %s in %s was not regenerated; the local tag set is incomplete; run git fetch --tags", digest, output)
 		}
 	}
@@ -202,18 +173,11 @@ func main() {
 			fail("digest %s in %s was not regenerated; the local tag set is incomplete; run git fetch --tags", digest, assetOutput)
 		}
 	}
-	for _, digest := range openCodeDigests {
-		if !openCode.has(digest) {
-			fail("digest %s in %s was not regenerated; the local tag set is incomplete; run git fetch --tags", digest, openCodeOutput)
-		}
-	}
 	var b bytes.Buffer
 	b.WriteString("// Code generated by scripts/gen-sdd-agent-digests; DO NOT EDIT.\n\npackage legacyassets\n\n")
 	writeTags(&b, tags)
 	agents.write(&b, "releasedSDDAgentDigests", "// releasedSDDAgentDigests maps <family>/<file> to the normalized digest of\n// every native SDD sub-agent template a Gentle AI release shipped.\n")
-	parents.write(&b, "releasedPreLedgerNativeAgentDigests", "// releasedPreLedgerNativeAgentDigests maps <family>/<file> to the normalized\n// digest of every retained native agent file a release before "+closingTag+"\n// shipped that declared SDD subagents.\n")
 	writeSource(output, b.Bytes())
-	openCode.write(openCodeOutput, tags)
 	assets.write(assetOutput, tags)
 	for _, cleanup := range cleanups {
 		cleanup()

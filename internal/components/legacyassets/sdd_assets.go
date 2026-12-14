@@ -9,19 +9,16 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // Registry keys of retired SDD files outside agent definitions are
 // "<kind>/<path relative to the kind's directory>", so one key covers every
 // runtime that received the file.
 const (
-	sddSkillKind    = "skills/"
-	sddCommandKind  = "commands/"
-	sddWorkflowKind = "workflows/"
-	sddProfileKind  = "profiles/"
-	sddModuleKind   = "modules/"
-	sddSharedDir    = "_shared/"
+	sddSkillKind   = "skills/"
+	sddCommandKind = "commands/"
+	sddSharedDir   = "_shared/"
 )
 
 // claudeSDDWorkflowKey is the lazy SDD workflow v1.43.3 to v3.7.0 rendered
@@ -48,30 +45,19 @@ func SDDAssetDigest(content string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// RetiredSDDAssetDigest is the registry digest of content installed at key:
-// Codex profiles normalize only their substituted values, every other file
-// through NormalizeSDDAsset.
+// RetiredSDDAssetDigest is the registry digest of content installed at key.
 func RetiredSDDAssetDigest(key, content string) string {
-	if strings.HasPrefix(key, sddProfileKind) {
-		sum := sha256.Sum256([]byte(NormalizeCodexProfile(content)))
-		return hex.EncodeToString(sum[:])
-	}
 	return SDDAssetDigest(content)
 }
 
 // SDDAssetDirs are the directories where one runtime received retired SDD
 // files. An empty field means the runtime has no such directory.
 type SDDAssetDirs struct {
-	Skills, Commands, Workflows string
-	// CodexHome received the sdd-{strong,mid,cheap} Codex profiles.
-	CodexHome string
-	// KimiHome is the legacy Kimi root (~/.kimi) that received the SDD
-	// orchestrator Jinja module.
-	KimiHome string
+	Skills, Commands string
 }
 
 // PresentRetiredSDDAssetPaths lists, sorted, the retired SDD skill, slash
-// command, workflow, Codex profile, and Kimi module paths under dirs that
+// command paths under dirs that
 // exist and that retirement may touch: none behind a directory that is not a
 // real directory. Install, sync, and upgrade snapshot exactly these, and
 // retirement inspects only the same inventory.
@@ -117,12 +103,6 @@ func retiredSDDAssetItems(agent model.AgentID, dirs SDDAssetDirs) []sddAssetItem
 			add(dirs.Skills, key, key)
 		case dirs.Skills != "" && rel != key:
 			add(dirs.Skills, key, sddSkillKind+strings.SplitN(rel, "/", 2)[0])
-		case dirs.Workflows != "" && strings.HasPrefix(key, sddWorkflowKind):
-			add(dirs.Workflows, key, key)
-		case dirs.CodexHome != "" && strings.HasPrefix(key, sddProfileKind):
-			add(dirs.CodexHome, key, key)
-		case dirs.KimiHome != "" && strings.HasPrefix(key, sddModuleKind):
-			add(dirs.KimiHome, key, key)
 		}
 	}
 	if agent == model.AgentClaudeCode && dirs.Skills != "" {
@@ -151,8 +131,8 @@ type AssetRetireResult struct {
 	Removed, Preserved, UnsupportedDirs []string
 }
 
-// RetireSDDAssets removes the retired SDD skills, slash commands, workflows,
-// Codex profiles, and Kimi module under dirs whose bytes a release installed.
+// RetireSDDAssets removes the retired SDD skills and slash commands
+// under dirs whose bytes a release installed.
 // A skill directory is one unit: it is removed only when every inventory file
 // present in it is owned, so an edited skill keeps the references it ships
 // with. Shared SDD references stay while any edited SDD skill remains, since
@@ -296,7 +276,7 @@ func (r AssetRetireResult) ManualActions() []string {
 			actions = append(actions, fmt.Sprintf("Retired SDD workflow %s was preserved: its content differs from every render a Gentle AI release wrote (for example, it carries model assignments you customized), so it may contain your changes. SDD was retired in v4.0.0 and Claude Code no longer reads this file; if you no longer need it, move or delete it.", path))
 			continue
 		}
-		actions = append(actions, fmt.Sprintf("Retired SDD file %s was preserved: Gentle AI cannot prove it wrote this file (its content differs from every released version, or it is not a regular file), so it may contain your changes. SDD was retired in v4.0.0 and this file is no longer maintained; if you no longer need it, move or delete it, then rerun `gentle-ai sync` to retire the SDD files kept beside it.", path))
+		actions = append(actions, fmt.Sprintf("Retired SDD file %s was preserved: Gentle AI cannot prove it wrote this file (its content differs from every released version, or it is not a regular file), so it may contain your changes. SDD was retired in v4.0.0 and this file is no longer maintained; if you no longer need it, move or delete it, then rerun `gentle-claude sync` to retire the SDD files kept beside it.", path))
 	}
 	return actions
 }

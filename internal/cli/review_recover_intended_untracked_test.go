@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // escalatedIntendedUntrackedRecoveryFixture is the #3159 predecessor: an
@@ -96,14 +96,13 @@ func escalateReviewForRecovery(t *testing.T, repo string, started ReviewFacadeSt
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	// The pi host relay submits its own raw result through --input (#4611):
 	// Go never spawns anything for this capture.
 	resultFile := writeReviewCLIRawInput(t, payload)
-	if err := RunReviewCaptureValidation([]string{
+	if err := runReviewVerbRawAsClaude(t, "capture-validation", []string{
 		"--cwd", repo, "--lineage", started.LineageID, "--target", request.CorrectionTargetIdentity,
 		"--expected-revision", record.State.CapturePhaseRevision, "--request-hash", request.RequestHash,
-		"--agent", string(model.AgentPi), "--input", resultFile,
+		"--agent", string(model.AgentClaudeCode), "--input", resultFile,
 	}, io.Discard); err != nil {
 		t.Fatalf("capture rejected targeted validator: %v", err)
 	}

@@ -6,7 +6,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/providercontractbundle"
+	"github.com/carsimax/gentle-claude/v5/internal/providercontractbundle"
 )
 
 const contractSemverFile = "contracts/review-provider-contract/CONTRACT_SEMVER"

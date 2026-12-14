@@ -15,18 +15,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // These fixtures pin the public native-agent ownership behavior so the ledger
 // can move to a shared package without changing bytes, errors, or the files a
 // rejected install leaves behind.
 
-func kiroOwnershipDir(t *testing.T) (string, agents.Adapter, string) {
+func claudeOwnershipDir(t *testing.T) (string, agents.Adapter, string) {
 	t.Helper()
-	adapter, err := agents.NewAdapter(model.AgentKiroIDE)
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,11 +81,11 @@ func sha(data string) string {
 }
 
 func TestOwnershipReuseFreshLedgerBytes(t *testing.T) {
-	home, adapter, dir := kiroOwnershipDir(t)
+	home, adapter, dir := claudeOwnershipDir(t)
 	if _, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	names := append([]string(nil), reviewassets.NativeAgentManifest[model.AgentKiroIDE]...)
+	names := append([]string(nil), reviewassets.NativeAgentManifest[model.AgentClaudeCode]...)
 	sort.Strings(names)
 	entries := make([]string, 0, len(names))
 	for _, name := range names {
@@ -118,7 +118,7 @@ func TestOwnershipReuseRejectsLedgerWithoutMutation(t *testing.T) {
 	valid := sha("x")
 	// JSON type errors keep the baseline 9e metadata: the native struct name,
 	// the root type and its package, and the decoder offsets.
-	root := `reviewassets.ownershipLedger "github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"`
+	root := `reviewassets.ownershipLedger "github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"`
 	for _, tc := range []struct {
 		name, body, want, typeErr string
 		setup                     func(t *testing.T, ledger string)
@@ -162,7 +162,7 @@ func TestOwnershipReuseRejectsLedgerWithoutMutation(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			home, adapter, dir := kiroOwnershipDir(t)
+			home, adapter, dir := claudeOwnershipDir(t)
 			ledger := filepath.Join(dir, reviewassets.OwnershipLedgerFilename)
 			// A user file and a managed-looking retired agent must both survive.
 			for name, body := range map[string]string{"jd-judge-b.md": "user content\n", "review-risk.md": "retired agent\n"} {
@@ -200,14 +200,14 @@ func TestOwnershipReuseRejectsLedgerWithoutMutation(t *testing.T) {
 }
 
 func TestOwnershipReuseKeepsCurrentLedgerAcceptance(t *testing.T) {
-	home, adapter, dir := kiroOwnershipDir(t)
+	home, adapter, dir := claudeOwnershipDir(t)
 	modified := filepath.Join(dir, "jd-judge-a.md")
 	if err := os.WriteFile(modified, []byte("user modified\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	stale := sha("an earlier render\n")
-	// Unknown top-level fields and entries for retired names stay accepted.
-	body := `{"version":1,"files":{"jd-judge-a.md":"` + stale + `","review-risk.md":"` + stale + `"},"extra":true}`
+	// Unknown top-level fields stay accepted.
+	body := `{"version":1,"files":{"jd-judge-a.md":"` + stale + `"},"extra":true}`
 	ledger := filepath.Join(dir, reviewassets.OwnershipLedgerFilename)
 	if err := os.WriteFile(ledger, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
@@ -222,9 +222,6 @@ func TestOwnershipReuseKeepsCurrentLedgerAcceptance(t *testing.T) {
 	recorded := readOwnershipLedger(t, ledger).Files
 	if recorded["jd-judge-a.md"] != stale {
 		t.Fatalf("skipped agent lost its recorded hash: %v", recorded)
-	}
-	if _, ok := recorded["review-risk.md"]; ok {
-		t.Fatalf("retired entry kept: %v", recorded)
 	}
 	if data, _ := os.ReadFile(ledger); strings.Contains(string(data), "extra") {
 		t.Fatalf("rewritten ledger kept unknown field: %s", data)

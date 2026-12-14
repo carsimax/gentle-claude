@@ -1,14 +1,13 @@
 package permissions
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 type InjectionResult struct {
@@ -18,8 +17,7 @@ type InjectionResult struct {
 
 // TargetPath returns the file path that permission injection creates or updates
 // for the adapter, or an empty string when the agent has no supported
-// permission injection target. Codex has no target: gentle-ai relies on Codex's
-// built-in default permissions and does not write its permissions config at all.
+// permission injection target.
 func TargetPath(homeDir string, adapter agents.Adapter) string {
 	if agentOverlay(adapter.Agent()) == nil {
 		return ""
@@ -62,68 +60,15 @@ var claudeCodeOverlayJSON = []byte(`{
 }
 `)
 
-// geminiCLIOverlayJSON sets Gemini CLI to "auto_edit" mode (auto-approve edit tools).
-var geminiCLIOverlayJSON = []byte(`{
-  "general": {
-    "defaultApprovalMode": "auto_edit"
-  }
-}
-`)
-
-// qwenCodeOverlayJSON sets Qwen Code to "auto_edit" mode (auto-approve edits, manual approval for shell commands).
-var qwenCodeOverlayJSON = []byte(`{
-  "permissions": {
-    "defaultMode": "auto_edit"
-  }
-}
-`)
-
-// vscodeCopilotOverlayJSON enables auto-approve for VS Code Copilot chat tools.
-var vscodeCopilotOverlayJSON = []byte(`{
-  "chat.tools.autoApprove": true
-}
-`)
-
 // agentOverlay returns the correct permission overlay for the given agent,
 // or nil if the agent does not support permission injection via settings.json.
 func agentOverlay(id model.AgentID) []byte {
 	switch id {
 	case model.AgentClaudeCode:
 		return claudeCodeOverlayJSON
-	case model.AgentOpenCode, model.AgentKilocode:
-		return openCodeOverlayJSON
-	case model.AgentGeminiCLI:
-		return geminiCLIOverlayJSON
-	case model.AgentQwenCode:
-		return qwenCodeOverlayJSON
-	case model.AgentAntigravity:
-		// Antigravity manages permissions via IDE UI (Artifact Review Policy /
-		// Terminal Command Auto Execution). No injectable settings.json schema.
-		return nil
-	case model.AgentVSCodeCopilot:
-		return vscodeCopilotOverlayJSON
-	case model.AgentCursor:
-		// Cursor manages permissions via cli-config.json, not settings.json.
-		return nil
-	case model.AgentCodex:
-		// Codex relies on its built-in default permissions. gentle-ai writes
-		// nothing to Codex's permissions config — not a profile, and not the
-		// legacy cleanup that used to strip one. Codex refuses to load a config
-		// that defines a [permissions.*] profile without default_permissions,
-		// so a cleanup removing the pointer while a user profile survived left
-		// Codex unable to start (#1794). An old gentle-dev profile stays until
-		// its owner removes it.
-		return nil
-	case model.AgentHermes:
-		// Hermes permission format is undocumented — no overlay is injected (§14).
-		return nil
 	default:
 		return nil
 	}
-}
-
-func Inject(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
-	return InjectAtPath(TargetPath(homeDir, adapter), adapter)
 }
 
 // InjectWithMode is Inject with the Claude permission mode. The mode only
@@ -131,14 +76,6 @@ func Inject(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
 // only matters for the chuck-norris to yolo/super-yolo transition.
 func InjectWithMode(homeDir string, adapter agents.Adapter, mode, previous model.ClaudePermissionMode) (InjectionResult, error) {
 	return InjectAtPathWithMode(TargetPath(homeDir, adapter), adapter, mode, previous)
-}
-
-// InjectAtPath writes the permission overlay to the caller-selected settings
-// path while preserving each adapter's permission capability check. Only the
-// OpenCode selected settings refuse symlinked, non-regular or locked files;
-// other agents keep the shared writer behavior.
-func InjectAtPath(settingsPath string, adapter agents.Adapter) (InjectionResult, error) {
-	return InjectAtPathWithMode(settingsPath, adapter, "", "")
 }
 
 // InjectAtPathWithMode is InjectAtPath with the Claude permission mode; see
@@ -152,29 +89,8 @@ func InjectAtPathWithMode(settingsPath string, adapter agents.Adapter, mode, pre
 	if overlay == nil {
 		return InjectionResult{}, nil
 	}
-	if adapter.Agent() == model.AgentOpenCode {
-		if err := filemerge.RefuseLockedSettingsFile(settingsPath); err != nil {
-			return InjectionResult{}, err
-		}
-	}
-
-	merge := filemerge.MergeJSONObjectsForPath
-	switch adapter.Agent() {
-	case model.AgentClaudeCode:
-		merge = func(path string, base, overlay []byte) ([]byte, error) {
-			return mergeClaudeCodePermissionsForMode(path, base, overlay, mode, previous)
-		}
-	case model.AgentOpenCode:
-		merge = filemerge.MergeOpenCodeJSONDefaultsForPath
-	case model.AgentKilocode:
-		merge = filemerge.MergeJSONDefaultsForPath
-	}
-	if adapter.Agent() == model.AgentOpenCode || adapter.Agent() == model.AgentKilocode {
-		defaultsMerge := merge
-		merge = func(path string, base, overlay []byte) ([]byte, error) {
-			base = upgradeUntouchedRemoteAsk(base)
-			return defaultsMerge(path, base, withoutRulesLooserThanUserDefault(base, overlay))
-		}
+	merge := func(path string, base, overlay []byte) ([]byte, error) {
+		return mergeClaudeCodePermissionsForMode(path, base, overlay, mode, previous)
 	}
 	writeResult, err := mergeJSONFile(settingsPath, overlay, merge)
 	if err != nil {
@@ -346,170 +262,6 @@ func anchorStaleClaudeCodeDenyRules(deny []any) []any {
 		anchored = append(anchored, rule)
 	}
 	return anchored
-}
-
-// upgradeUntouchedRemoteAsk rewrites the v5.1.0 remote-command overlay from
-// "ask" to "deny" (#4324, #5285). The defaults merge never overwrites existing
-// values and the last match wins, so an upgraded install would otherwise keep
-// asking for ssh/scp/sftp/rsync while fresh installs deny them. Only the
-// untouched fingerprint is migrated: all eight keys present with the value
-// "ask". If any key is missing or has another value the user customized it, so
-// base is returned unchanged. Key order is preserved because it decides which
-// rule wins. Any parse problem also returns base unchanged.
-func upgradeUntouchedRemoteAsk(base []byte) []byte {
-	root, ok := parseOrderedObject(base)
-	if !ok {
-		return base
-	}
-	permission, ok := root.get("permission")
-	if !ok {
-		return base
-	}
-	permissionObject, ok := parseOrderedObject(permission)
-	if !ok {
-		return base
-	}
-	bash, ok := permissionObject.get("bash")
-	if !ok {
-		return base
-	}
-	bashObject, ok := parseOrderedObject(bash)
-	if !ok {
-		return base
-	}
-	fingerprint := map[string]bool{}
-	for _, command := range openCodeRemoteCommands {
-		fingerprint[command] = true
-		fingerprint[command+" *"] = true
-	}
-	seen := 0
-	for _, entry := range bashObject {
-		if !fingerprint[entry.key] {
-			continue
-		}
-		if string(entry.value) != `"ask"` {
-			return base
-		}
-		seen++
-	}
-	if seen != len(fingerprint) {
-		return base
-	}
-	for i, entry := range bashObject {
-		if fingerprint[entry.key] {
-			bashObject[i].value = json.RawMessage(`"deny"`)
-		}
-	}
-	permissionObject.set("bash", bashObject.encode())
-	root.set("permission", permissionObject.encode())
-	return root.encode()
-}
-
-type orderedEntry struct {
-	key   string
-	value json.RawMessage
-}
-
-type orderedObject []orderedEntry
-
-func (o orderedObject) get(key string) (json.RawMessage, bool) {
-	for _, entry := range o {
-		if entry.key == key {
-			return entry.value, true
-		}
-	}
-	return nil, false
-}
-
-func (o orderedObject) set(key string, value []byte) {
-	for i := range o {
-		if o[i].key == key {
-			o[i].value = value
-		}
-	}
-}
-
-func (o orderedObject) encode() []byte {
-	var encoded bytes.Buffer
-	encoded.WriteByte('{')
-	for i, entry := range o {
-		if i > 0 {
-			encoded.WriteByte(',')
-		}
-		name, _ := json.Marshal(entry.key)
-		encoded.Write(name)
-		encoded.WriteByte(':')
-		encoded.Write(entry.value)
-	}
-	encoded.WriteByte('}')
-	return encoded.Bytes()
-}
-
-// parseOrderedObject reads a JSON object keeping its key order. It reports
-// false for anything that is not a well-formed object with unique keys.
-func parseOrderedObject(raw []byte) (orderedObject, bool) {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
-		return nil, false
-	}
-	object := orderedObject{}
-	seen := map[string]bool{}
-	for decoder.More() {
-		token, err := decoder.Token()
-		key, isString := token.(string)
-		if err != nil || !isString || seen[key] {
-			return nil, false
-		}
-		seen[key] = true
-		var value json.RawMessage
-		if err := decoder.Decode(&value); err != nil {
-			return nil, false
-		}
-		object = append(object, orderedEntry{key: key, value: value})
-	}
-	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
-		return nil, false
-	}
-	return object, true
-}
-
-// withoutRulesLooserThanUserDefault drops overlay tool rules looser than the
-// user's root permission "*" (deny is stricter than ask, ask than allow).
-// Merged into a tool map the user scoped, such a rule follows the root "*" and,
-// as the last match, would loosen the user's default.
-func withoutRulesLooserThanUserDefault(base, overlay []byte) []byte {
-	strictness := map[string]int{"allow": 0, "ask": 1, "deny": 2}
-	root, err := filemerge.UnmarshalJSONObject(base)
-	if err != nil {
-		return overlay
-	}
-	permission, _ := root["permission"].(map[string]any)
-	rootAction, _ := permission["*"].(string)
-	if patterns, ok := permission["*"].(map[string]any); ok {
-		rootAction, _ = patterns["*"].(string)
-	}
-	floor, ok := strictness[rootAction]
-	if !ok || floor == 0 {
-		return overlay
-	}
-	defaults, err := filemerge.UnmarshalJSONObject(overlay)
-	if err != nil {
-		return overlay
-	}
-	rules, _ := defaults["permission"].(map[string]any)
-	for _, value := range rules {
-		patterns, _ := value.(map[string]any)
-		for pattern, action := range patterns {
-			if name, _ := action.(string); strictness[name] < floor {
-				delete(patterns, pattern)
-			}
-		}
-	}
-	encoded, err := json.Marshal(defaults)
-	if err != nil {
-		return overlay
-	}
-	return encoded
 }
 
 func mergeJSONFile(path string, overlay []byte, merge func(string, []byte, []byte) ([]byte, error)) (filemerge.WriteResult, error) {

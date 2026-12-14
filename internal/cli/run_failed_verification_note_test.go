@@ -4,26 +4,26 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/verify"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/planner"
+	"github.com/carsimax/gentle-claude/v5/internal/verify"
 )
 
 // TestWithPostInstallNotesNamesARunnableRetryCommandOnFailure closes finding 1
 // of the install/sync surface audit: "Run repair on failed checks" named a
 // command that does not exist anywhere in the CLI dispatcher
 // (internal/app/app.go has no `repair` case). The honest retry command for
-// the install path is `gentle-ai install --agent <agent>`.
+// the install path is `gentle-claude install --agent <agent>`.
 func TestWithPostInstallNotesNamesARunnableRetryCommandOnFailure(t *testing.T) {
 	report := verify.Report{Ready: false, FinalNote: verify.VerificationIssuesMessage}
-	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode}}
+	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentClaudeCode, model.AgentID("opencode")}}
 
-	updated := withPostInstallNotes(report, resolved, false)
+	updated := withPostInstallNotes(report, resolved)
 
 	if strings.Contains(updated.FinalNote, "repair") {
 		t.Fatalf("FinalNote still names the nonexistent repair command: %q", updated.FinalNote)
 	}
-	want := "gentle-ai install --agent claude-code,opencode"
+	want := "gentle-claude install --agent claude-code,opencode"
 	if !strings.Contains(updated.FinalNote, want) {
 		t.Fatalf("FinalNote = %q, want it to contain %q", updated.FinalNote, want)
 	}
@@ -36,7 +36,7 @@ func TestWithPostInstallNotesFailureFallsBackWithoutAgents(t *testing.T) {
 	report := verify.Report{Ready: false, FinalNote: verify.VerificationIssuesMessage}
 	resolved := planner.ResolvedPlan{}
 
-	updated := withPostInstallNotes(report, resolved, false)
+	updated := withPostInstallNotes(report, resolved)
 	if updated.FinalNote != verify.VerificationIssuesMessage {
 		t.Fatalf("FinalNote = %q, want unchanged generic fallback", updated.FinalNote)
 	}
@@ -50,7 +50,7 @@ func TestWithPostInstallNotesDoesNotOverrideACustomizedFailureNote(t *testing.T)
 	report := verify.Report{Ready: false, FinalNote: "custom failure text"}
 	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentClaudeCode}}
 
-	updated := withPostInstallNotes(report, resolved, false)
+	updated := withPostInstallNotes(report, resolved)
 	if updated.FinalNote != "custom failure text" {
 		t.Fatalf("FinalNote changed unexpectedly: %q", updated.FinalNote)
 	}

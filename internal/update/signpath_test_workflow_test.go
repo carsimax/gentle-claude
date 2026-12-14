@@ -69,7 +69,7 @@ func TestSignPathWorkflowProvenanceAndGates(t *testing.T) {
 		t.Error("checkout persists credentials")
 	}
 	build := job.Steps[positions["Build test binaries"]].Run
-	for _, want := range []string{"./cmd/gentle-ai", "main.version=signpath-test", "amd64", "arm64", "CGO_ENABLED"} {
+	for _, want := range []string{"./cmd/gentle-claude", "main.version=signpath-test", "amd64", "arm64", "CGO_ENABLED"} {
 		if !strings.Contains(build, want) {
 			t.Errorf("build missing %q", want)
 		}
@@ -175,7 +175,7 @@ func TestSignPathPremergeFixturesAreSecretFree(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"./cmd/gentle-ai", "main.version=signpath-test", "amd64", "arm64", "CGO_ENABLED", "GOOS", "GOARCH", "LASTEXITCODE"} {
+	for _, want := range []string{"./cmd/gentle-claude", "main.version=signpath-test", "amd64", "arm64", "CGO_ENABLED", "GOOS", "GOARCH", "LASTEXITCODE"} {
 		if !strings.Contains(build.Run, want) {
 			t.Errorf("premerge build missing %q", want)
 		}
@@ -237,7 +237,7 @@ func TestSignPathArtifactConfiguration(t *testing.T) {
 		}
 		seen[file.Path] = true
 	}
-	for _, path := range []string{"gentle-ai-windows-amd64.exe", "gentle-ai-windows-arm64.exe"} {
+	for _, path := range []string{"gentle-claude-windows-amd64.exe", "gentle-claude-windows-arm64.exe"} {
 		if !seen[path] {
 			t.Errorf("missing %s", path)
 		}

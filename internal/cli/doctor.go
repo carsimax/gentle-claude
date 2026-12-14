@@ -13,15 +13,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/doctor"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/storage"
+	"github.com/carsimax/gentle-claude/v5/internal/agents"
+	"github.com/carsimax/gentle-claude/v5/internal/components/engram"
+	"github.com/carsimax/gentle-claude/v5/internal/components/reviewassets"
+	"github.com/carsimax/gentle-claude/v5/internal/doctor"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/storage"
 )
 
 type CheckStatus = doctor.Status
@@ -38,34 +36,19 @@ const (
 // regardless of which agents the user installed. Agent-specific binaries are
 // derived from state.json's InstalledAgents field (see #709) so the doctor
 // only reports missing agents the user actually selected.
-var coreTools = []string{"gentle-ai", "gga", "engram"}
+var coreTools = []string{ExecutableName, "engram"}
 
 // agentToolBinaries maps an agent ID from state.json's InstalledAgents to the
-// CLI binary name exec.LookPath should resolve. An empty string means "no CLI
-// binary to check" — typically IDE-only agents like cursor, windsurf, or
-// antigravity that do not ship a standalone executable on PATH.
+// CLI binary name exec.LookPath should resolve. An empty string would mean "no CLI
+// binary to check" for an agent that ships no standalone executable on PATH;
+// Claude Code is the only supported agent and ships one.
 //
 // Keep this map in sync with the agentID → binary convention used by the
-// adapters under internal/agents/*/adapter.go. Unknown agent IDs are ignored
+// adapter under internal/agents/claude/adapter.go. Unknown agent IDs are ignored
 // by the doctor so legacy or custom state files do not cause spurious
 // failures.
 var agentToolBinaries = map[string]string{
-	"claude-code":    "claude",
-	"opencode":       "opencode",
-	"codex":          "codex",
-	"pi":             "pi",
-	"gemini-cli":     "gemini",
-	"kilocode":       "kilo",
-	"kiro-ide":       "kiro",
-	"kimi":           "kimi",
-	"qwen-code":      "qwen",
-	"vscode-copilot": "code",
-	"openclaw":       "openclaw",
-	"hermes":         "hermes",
-}
-
-func init() {
-	agentToolBinaries["github-copilot-cli"] = "copilot"
+	"claude-code": "claude",
 }
 
 const (
@@ -127,20 +110,9 @@ func RunDoctor(ctx context.Context, w io.Writer) error {
 		doctor.Check{ID: doctor.CheckEngramReachable, Run: func(ctx context.Context) doctor.Result { return checkEngramReachable(ctx, homeDir, installedAgents) }},
 		doctor.Check{ID: doctor.CheckDiskSpace, Run: func(context.Context) doctor.Result { return checkDiskSpace(homeDir) }},
 	)
-	if installedState.BackgroundIntent == model.OpenCodeBackgroundOn && doctorGOOS != "windows" {
-		checks = append(checks, doctor.Check{ID: doctor.CheckOpenCodeProfile, Run: func(context.Context) doctor.Result {
-			return checkOpenCodeProfile(homeDir, pathDirs)
-		}})
-	}
 	for _, agent := range installedAgents {
 		if agent == string(model.AgentClaudeCode) {
 			checks = append(checks, doctor.Check{ID: doctor.CheckClaudeReviewContract, Run: func(context.Context) doctor.Result { return checkClaudeReviewContract(homeDir) }})
-			break
-		}
-	}
-	for _, agent := range installedAgents {
-		if agent == string(model.AgentPi) {
-			checks = append(checks, doctor.Check{ID: "pi:mcp", Run: func(context.Context) doctor.Result { return checkPiMCP(homeDir) }})
 			break
 		}
 	}
@@ -150,12 +122,10 @@ func RunDoctor(ctx context.Context, w io.Writer) error {
 	return nil
 }
 
-// claudeReviewContractPointer is the reference the Claude Code orchestrator
-// carries to the review execution contract file.
-const claudeReviewContractPointer = agentguidance.ClaudeReviewContractFile
-
-// checkClaudeReviewContract warns when the Claude Code orchestrator points at
-// the on-demand review execution contract but the file is missing or stale.
+// checkClaudeReviewContract warns when the on-demand review lifecycle is not
+// installed: the rdd-review skill and the shared review execution contract it
+// loads must both be present, and the contract must be current. CLAUDE.md
+// carries no review pointer, so the check never reads it.
 func checkClaudeReviewContract(homeDir string) CheckResult {
 	const id = doctor.CheckClaudeReviewContract
 	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
@@ -166,15 +136,21 @@ func checkClaudeReviewContract(homeDir string) CheckResult {
 	if path == "" {
 		return CheckResult{Name: id, Status: CheckStatusPass, Detail: "skipped: Claude Code keeps no review contract file"}
 	}
-	prompt, err := os.ReadFile(adapter.SystemPromptFile(homeDir))
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return CheckResult{Name: id, Status: CheckStatusPass, Detail: "skipped: CLAUDE.md does not reference the review execution contract"}
-	case err != nil:
-		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("could not read CLAUDE.md: %v", err)}
+	// A dangling config symlink is reported (read-only) by state:json; running
+	// sync would not repair it, so this check stays out of the way.
+	configDir := adapter.GlobalConfigDir(homeDir)
+	if _, lstatErr := os.Lstat(configDir); lstatErr == nil {
+		if _, statErr := os.Stat(configDir); errors.Is(statErr, os.ErrNotExist) {
+			return CheckResult{Name: id, Status: CheckStatusPass, Detail: fmt.Sprintf("skipped: Claude Code config directory %s is a dangling symlink", configDir)}
+		}
 	}
-	if !strings.Contains(string(prompt), claudeReviewContractPointer) {
-		return CheckResult{Name: id, Status: CheckStatusPass, Detail: "skipped: CLAUDE.md does not reference the review execution contract"}
+	for _, required := range []struct{ skill, sentinel string }{
+		{"rdd-review", "### Entry rule"},
+		{"odd-workflow", "### ODD protocol"},
+	} {
+		if result, bad := checkClaudeSkillInstalled(id, adapter.SkillsDir(homeDir), required.skill, required.sentinel); bad {
+			return result
+		}
 	}
 	info, err := os.Lstat(path)
 	switch {
@@ -199,47 +175,28 @@ func checkClaudeReviewContract(homeDir string) CheckResult {
 	return CheckResult{Name: id, Status: CheckStatusPass, Detail: fmt.Sprintf("review execution contract is current at %s", path)}
 }
 
-// checkOpenCodeProfile reports whether a new POSIX login shell runs the
-// managed OpenCode launcher for bare `opencode`. It shares activation's
-// startup-file model, so a later rc file that puts another OpenCode ahead of
-// the launcher is reported instead of trusting the profile block alone.
-func checkOpenCodeProfile(homeDir string, pathDirs []string) CheckResult {
-	const id = doctor.CheckOpenCodeProfile
-	binDir := opencode.BinDir(homeDir)
-	resolution := opencode.ResolveLoginShellActivation(homeDir, opencode.ActivationOptions{
-		OS:   doctorGOOS,
-		Path: strings.Join(pathDirs, string(os.PathListSeparator)),
-	})
-	switch resolution.Status {
-	case opencode.ActivationStatusReady:
-		return CheckResult{Name: id, Status: CheckStatusPass, Detail: resolution.Reason}
-	case opencode.ActivationStatusUnknown:
-		// Informational: the launcher may well be effective; Gentle AI cannot
-		// prove it statically.
-		return CheckResult{
-			Name:   id,
-			Status: CheckStatusWarn,
-			Detail: "Gentle AI could not verify that new login shells run the managed OpenCode launcher: " + resolution.Reason,
-			Remedy: doctor.NewRemedy(doctor.RemedyEditShellPath, "In a new login shell, run `command -v opencode`; it should print "+opencode.POSIXLauncherPath(homeDir)+". If it does not, add "+opencode.ProfileExportLine(binDir)+" as the last PATH change in your shell startup files, then start a new login shell"),
-		}
-	case opencode.ActivationStatusShadowed:
-		remedy := "In " + resolution.Source + ", remove the line that adds " + filepath.Dir(resolution.Resolved) + " to PATH, or add " + opencode.ProfileExportLine(binDir) + " after it; then start a new login shell"
-		if !filepath.IsAbs(resolution.Source) {
-			remedy = "Prepend " + binDir + " to PATH with " + opencode.ProfileExportLine(binDir) + " in your login profile, then start a new login shell"
-		}
-		return CheckResult{
-			Name:   id,
-			Status: CheckStatusWarn,
-			Detail: "OpenCode background subagents are on, but " + resolution.Reason,
-			Remedy: doctor.NewRemedy(doctor.RemedyEditShellPath, remedy),
-		}
+// checkClaudeSkillInstalled reports a warning when the named on-demand skill is
+// missing, is not a regular file, or lacks its sentinel heading (a stub left by
+// a failed or hand-edited install).
+func checkClaudeSkillInstalled(id doctor.CheckID, skillsDir, skill, sentinel string) (CheckResult, bool) {
+	skillPath := filepath.Join(skillsDir, skill, "SKILL.md")
+	skillInfo, err := os.Lstat(skillPath)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("the %s skill is missing at %s — %s", skill, skillPath, doctorAssetSyncRemediation())}, true
+	case err != nil:
+		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("could not inspect the %s skill at %s: %v", skill, skillPath, err)}, true
+	case !skillInfo.Mode().IsRegular():
+		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("the %s skill at %s is not a regular file — %s", skill, skillPath, doctorAssetSyncRemediation())}, true
 	}
-	return CheckResult{
-		Name:   id,
-		Status: CheckStatusWarn,
-		Detail: "OpenCode background subagents are on, but new shells bypass the managed launcher: " + resolution.Reason,
-		Remedy: doctor.NewRemedy(doctor.RemedySync, "Run 'gentle-ai sync' from a zsh or bash login shell, or add "+opencode.ProfileExportLine(binDir)+" to your login profile, then start a new login shell"),
+	body, err := os.ReadFile(skillPath)
+	if err != nil {
+		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("could not read the %s skill at %s: %v", skill, skillPath, err)}, true
 	}
+	if !strings.Contains(string(body), sentinel) {
+		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("the %s skill at %s is incomplete (no %q heading) — %s", skill, skillPath, sentinel, doctorAssetSyncRemediation())}, true
+	}
+	return CheckResult{}, false
 }
 
 // checkToolBinaries checks each required tool for PATH resolution and
@@ -278,7 +235,7 @@ func checkOneToolContext(ctx context.Context, tool string, pathDirs []string) Ch
 		// against (organic-dx recovery: the clause must render on every
 		// derivable gentle-ai branch, not only the healthy one).
 		detail := tool + " not found in PATH"
-		if tool == "gentle-ai" {
+		if IsExecutableName(tool) {
 			detail += doctorInvokedGentleAIClause(resolved)
 		}
 		return CheckResult{
@@ -289,22 +246,13 @@ func checkOneToolContext(ctx context.Context, tool string, pathDirs []string) Ch
 		}
 	}
 
-	copies, shadow := doctorLauncherChain(doctorToolCopies(tool, pathDirs))
-	if shadow != nil {
-		binDir := filepath.Dir(shadow.launcher)
-		return CheckResult{
-			Name:   doctor.ToolCheckID(tool),
-			Status: CheckStatusWarn,
-			Detail: fmt.Sprintf("%s resolved to %s; %s precedes the Gentle AI managed launcher %s on PATH, so bare %s bypasses the launcher that delegates to it (copies in PATH order: %s)", tool, resolved, shadow.target, shadow.launcher, tool, strings.Join(copies, ", ")),
-			Remedy: doctor.NewRemedy(doctor.RemedyReorderPath, "Move "+binDir+" ahead of "+filepath.Dir(shadow.target)+" in PATH, then open a new terminal; keep both files, since the launcher delegates to "+shadow.target+". On Windows, machine PATH entries come before user PATH entries, so reorder or remove the machine entry."),
-		}
-	}
+	copies := doctorToolCopies(tool, pathDirs)
 	if len(copies) > 1 {
 		// The duplicate branch is exactly where ambiguity about which build
 		// is running is guaranteed, so this is the branch that most needs
 		// the invoked-executable clause -- it must not be dropped here.
 		detail := fmt.Sprintf("%s resolved to %s but %d copies found in PATH: %s", tool, resolved, len(copies), strings.Join(copies, ", "))
-		if tool == "gentle-ai" {
+		if IsExecutableName(tool) {
 			detail += doctorInvokedGentleAIClause(resolved)
 		}
 		return CheckResult{
@@ -319,10 +267,7 @@ func checkOneToolContext(ctx context.Context, tool string, pathDirs []string) Ch
 	if shim != "" {
 		detail += " (" + shim + ")"
 	}
-	if target, ok := doctorManagedLauncherTarget(resolved); ok {
-		detail += " (Gentle AI managed launcher for " + target + ")"
-	}
-	if tool == "gentle-ai" {
+	if IsExecutableName(tool) {
 		detail += doctorInvokedGentleAIClause(resolved)
 	}
 	if err := doctorToolProbeFn(ctx, tool, resolved); err != nil {
@@ -330,7 +275,7 @@ func checkOneToolContext(ctx context.Context, tool string, pathDirs []string) Ch
 			Name:   doctor.ToolCheckID(tool),
 			Status: CheckStatusWarn,
 			Detail: detail + "; version probe failed: " + err.Error(),
-			Remedy: doctor.NewRemedy(doctor.RemedyInstallTool, "Repair or reinstall "+tool+" at "+resolved+", then run 'gentle-ai doctor' again"),
+			Remedy: doctor.NewRemedy(doctor.RemedyInstallTool, "Repair or reinstall "+tool+" at "+resolved+", then run 'gentle-claude doctor' again"),
 		}
 	}
 	return CheckResult{
@@ -415,83 +360,6 @@ func doctorToolCopies(tool string, pathDirs []string) []string {
 		}
 	}
 	return copies
-}
-
-// doctorLauncherShadow is a managed launcher bypassed by the executable it
-// delegates to, because that executable comes first on PATH.
-type doctorLauncherShadow struct {
-	launcher string
-	target   string
-}
-
-// doctorLauncherChain folds each managed launcher with the executable it
-// delegates to. A launcher followed by its target is one installation, so the
-// target is dropped (#5238); a target that precedes its launcher bypasses it
-// and is reported as a shadow instead.
-func doctorLauncherChain(copies []string) ([]string, *doctorLauncherShadow) {
-	var shadow *doctorLauncherShadow
-	drop := make(map[int]bool)
-	for i, p := range copies {
-		target, ok := doctorManagedLauncherTarget(p)
-		if !ok {
-			continue
-		}
-		for j, candidate := range copies {
-			if j == i || !doctorSameFile(candidate, target) {
-				continue
-			}
-			if j > i {
-				drop[j] = true
-			} else if shadow == nil {
-				shadow = &doctorLauncherShadow{launcher: p, target: candidate}
-			}
-		}
-	}
-	kept := make([]string, 0, len(copies))
-	for i, p := range copies {
-		if !drop[i] {
-			kept = append(kept, p)
-		}
-	}
-	return kept, shadow
-}
-
-// doctorManagedLauncherTarget returns the delegation target when path is the
-// Gentle-owned OpenCode launcher: located in the managed bin directory and
-// holding exactly the generated launcher bytes.
-func doctorManagedLauncherTarget(path string) (string, bool) {
-	homeDir, err := osUserHomeDirDoctor()
-	if err != nil || !doctorSamePath(filepath.Dir(path), opencode.BinDir(homeDir)) {
-		return "", false
-	}
-	return opencode.ManagedLauncherTarget(path)
-}
-
-// doctorSameFile reports whether a and b name the same file, tolerating
-// symlinks, short names, and Windows case differences.
-func doctorSameFile(a, b string) bool {
-	if infoA, err := os.Stat(a); err == nil {
-		if infoB, err := os.Stat(b); err == nil {
-			return os.SameFile(infoA, infoB)
-		}
-	}
-	resolvedA, err := filepath.EvalSymlinks(a)
-	if err != nil {
-		resolvedA = a
-	}
-	resolvedB, err := filepath.EvalSymlinks(b)
-	if err != nil {
-		resolvedB = b
-	}
-	return doctorSamePath(resolvedA, resolvedB)
-}
-
-func doctorSamePath(a, b string) bool {
-	a, b = filepath.Clean(a), filepath.Clean(b)
-	if doctorGOOS == "windows" {
-		return strings.EqualFold(a, b)
-	}
-	return a == b
 }
 
 // executableExtensions returns the filename suffixes to probe when scanning a
@@ -582,7 +450,7 @@ func checkStateJSON(homeDir string) CheckResult {
 				Name:   id,
 				Status: CheckStatusWarn,
 				Detail: "state file not found at " + statePath + " (expected for first-time install)",
-				Remedy: doctor.NewRemedy(doctor.RemedyInstall, "Run 'gentle-ai install' to create initial state"),
+				Remedy: doctor.NewRemedy(doctor.RemedyInstall, "Run 'gentle-claude install' to create initial state"),
 			}
 		}
 		var pathErr *os.PathError
@@ -595,14 +463,14 @@ func checkStateJSON(homeDir string) CheckResult {
 				Name:   id,
 				Status: CheckStatusFail,
 				Detail: "failed to read " + statePath + ": " + err.Error(),
-				Remedy: doctor.NewRemedy(doctor.RemedyInspectStateAccess, guidance+", then re-run 'gentle-ai doctor'; keep the existing state file"),
+				Remedy: doctor.NewRemedy(doctor.RemedyInspectStateAccess, guidance+", then re-run 'gentle-claude doctor'; keep the existing state file"),
 			}
 		}
 		return CheckResult{
 			Name:   id,
 			Status: CheckStatusFail,
 			Detail: "failed to parse " + statePath + ": " + err.Error(),
-			Remedy: doctor.NewRemedy(doctor.RemedyRepairState, "Restore a valid backup or repair "+statePath+" while preserving your installation settings, then re-run 'gentle-ai doctor'"),
+			Remedy: doctor.NewRemedy(doctor.RemedyRepairState, "Restore a valid backup or repair "+statePath+" while preserving your installation settings, then re-run 'gentle-claude doctor'"),
 		}
 	}
 
@@ -611,7 +479,7 @@ func checkStateJSON(homeDir string) CheckResult {
 			Name:   id,
 			Status: CheckStatusWarn,
 			Detail: "state file found at " + statePath + " with no installed agents",
-			Remedy: doctor.NewRemedy(doctor.RemedyInstall, "Run 'gentle-ai install' to configure agents"),
+			Remedy: doctor.NewRemedy(doctor.RemedyInstall, "Run 'gentle-claude install' to configure agents"),
 		}
 	}
 
@@ -636,7 +504,7 @@ func checkStateJSON(homeDir string) CheckResult {
 					return CheckResult{
 						Name:   id,
 						Status: CheckStatusWarn,
-						Detail: fmt.Sprintf("managed config path %s could not be inspected: %v; inspect or repair it manually, then re-run 'gentle-ai doctor'", dir, ancestorErr),
+						Detail: fmt.Sprintf("managed config path %s could not be inspected: %v; inspect or repair it manually, then re-run 'gentle-claude doctor'", dir, ancestorErr),
 					}
 				}
 				if ancestor != "" {
@@ -650,21 +518,21 @@ func checkStateJSON(homeDir string) CheckResult {
 				return CheckResult{
 					Name:   id,
 					Status: CheckStatusWarn,
-					Detail: fmt.Sprintf("managed config path %s could not be inspected: %v; inspect or repair it manually, then re-run 'gentle-ai doctor'", dir, lstatErr),
+					Detail: fmt.Sprintf("managed config path %s could not be inspected: %v; inspect or repair it manually, then re-run 'gentle-claude doctor'", dir, lstatErr),
 				}
 			}
 			if info.Mode()&os.ModeSymlink != 0 {
 				if _, statErr := os.Stat(dir); os.IsNotExist(statErr) {
 					dangling = append(dangling, dir)
 				} else if statErr != nil {
-					return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("managed config symlink target %s could not be inspected: %v; inspect or repair it manually, then re-run 'gentle-ai doctor'", dir, statErr)}
+					return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("managed config symlink target %s could not be inspected: %v; inspect or repair it manually, then re-run 'gentle-claude doctor'", dir, statErr)}
 				}
 			}
 		}
 	}
 
 	if len(dangling) > 0 {
-		detail := fmt.Sprintf("state lists %d agent(s) whose managed config paths are dangling symlinks: %s; inspect or repair these paths manually, then re-run 'gentle-ai doctor'", len(dangling), strings.Join(dangling, ", "))
+		detail := fmt.Sprintf("state lists %d agent(s) whose managed config paths are dangling symlinks: %s; inspect or repair these paths manually, then re-run 'gentle-claude doctor'", len(dangling), strings.Join(dangling, ", "))
 		if len(missing) > 0 {
 			detail += "; genuinely absent config dirs: " + strings.Join(missing, ", ")
 		}
@@ -675,11 +543,11 @@ func checkStateJSON(homeDir string) CheckResult {
 	}
 
 	if len(unknown) > 0 {
-		detail := fmt.Sprintf("state lists unrecognized agent IDs: %s; inspect or repair the state file, then re-run 'gentle-ai doctor'", strings.Join(unknown, ", "))
+		detail := fmt.Sprintf("state lists unrecognized agent IDs: %s; inspect or repair the state file, then re-run 'gentle-claude doctor'", strings.Join(unknown, ", "))
 		result := CheckResult{Name: id, Status: CheckStatusWarn, Detail: detail}
 		if len(missing) > 0 {
 			result.Detail += "; config dirs are missing: " + strings.Join(missing, ", ")
-			result.Remedy = doctor.NewRemedy(doctor.RemedySync, "Run 'gentle-ai sync' to restore missing config files")
+			result.Remedy = doctor.NewRemedy(doctor.RemedySync, "Run 'gentle-claude sync' to restore missing config files")
 		}
 		return result
 	}
@@ -689,7 +557,7 @@ func checkStateJSON(homeDir string) CheckResult {
 			Name:   id,
 			Status: CheckStatusWarn,
 			Detail: fmt.Sprintf("state lists %d agent(s) whose config dirs are missing: %s", len(missing), strings.Join(missing, ", ")),
-			Remedy: doctor.NewRemedy(doctor.RemedySync, "Run 'gentle-ai sync' to restore missing config files"),
+			Remedy: doctor.NewRemedy(doctor.RemedySync, "Run 'gentle-claude sync' to restore missing config files"),
 		}
 	}
 
@@ -726,7 +594,7 @@ func danglingAncestor(homeDir, path string) (string, error) {
 			// sync cannot mkdir below a regular file. POSIX surfaces this as
 			// ENOTDIR at the final lstat, but Windows reports it as not-exist,
 			// which is how the walk gets here.
-			return "", fmt.Errorf("ancestor %s is not a directory", ancestor) // refusal:by-design world-action: the caller embeds this cause in a warn that already names the continuation (inspect or repair the path, re-run 'gentle-ai doctor'); the repair itself happens on the filesystem, not through a command
+			return "", fmt.Errorf("ancestor %s is not a directory", ancestor) // refusal:by-design world-action: the caller embeds this cause in a warn that already names the continuation (inspect or repair the path, re-run 'gentle-claude doctor'); the repair itself happens on the filesystem, not through a command
 		}
 		if _, err := os.Stat(ancestor); os.IsNotExist(err) {
 			return ancestor, nil
@@ -738,17 +606,8 @@ func danglingAncestor(homeDir, path string) (string, error) {
 	return "", nil
 }
 
-// configDirsProvider is implemented by adapters whose configuration may live
-// in one of several known roots, such as Antigravity before and after its
-// shared ~/.gemini/config root.
-type configDirsProvider interface {
-	ConfigDirs(homeDir string) []string
-}
-
 // agentConfigDir uses the same adapter paths as installation and sync. An
-// empty path means a known detection-only agent, not an unrecognized ID. For
-// adapters with several known roots, the first one present wins so a host
-// that predates the preferred root is not reported as missing.
+// empty path means a known detection-only agent, not an unrecognized ID.
 func agentConfigDir(homeDir, agentID string) (string, error) {
 	adapter, err := agents.NewAdapter(model.AgentID(agentID))
 	if err != nil {
@@ -756,13 +615,6 @@ func agentConfigDir(homeDir, agentID string) (string, error) {
 	}
 	if !adapter.SupportsSkills() && !adapter.SupportsSystemPrompt() && !adapter.SupportsMCP() {
 		return "", nil
-	}
-	if provider, ok := adapter.(configDirsProvider); ok {
-		for _, dir := range provider.ConfigDirs(homeDir) {
-			if _, err := os.Lstat(dir); err == nil {
-				return dir, nil
-			}
-		}
 	}
 	return adapter.GlobalConfigDir(homeDir), nil
 }
@@ -784,25 +636,15 @@ func checkEngramReachable(ctx context.Context, homeDir string, installedAgents [
 			Name:   id,
 			Status: CheckStatusFail,
 			Detail: "engram MCP persisted configuration is invalid: " + err.Error(),
-			Remedy: doctor.NewRemedy(doctor.RemedyInspectEngram, "Repair the persisted Engram MCP configuration, then run 'gentle-ai sync'"),
+			Remedy: doctor.NewRemedy(doctor.RemedyInspectEngram, "Repair the persisted Engram MCP configuration, then run 'gentle-claude sync'"),
 		}
 	}
 	if len(commands) == 0 {
-		// Engram on Pi runs through gentle-engram's native tools, not an MCP
-		// server, so a Pi-only host has no Engram MCP entry by design and
-		// 'gentle-ai sync' would never create one.
-		if onlyNativeEngramAgents(installedAgents) {
-			return CheckResult{
-				Name:   id,
-				Status: CheckStatusPass,
-				Detail: "engram MCP not applicable: Pi uses gentle-engram native memory tools",
-			}
-		}
 		return CheckResult{
 			Name:   id,
 			Status: CheckStatusWarn,
 			Detail: "engram MCP not probed: no persisted MCP configuration found for installed agents",
-			Remedy: doctor.NewRemedy(doctor.RemedySync, "Run 'gentle-ai sync' to restore the Engram MCP configuration"),
+			Remedy: doctor.NewRemedy(doctor.RemedySync, "Run 'gentle-claude sync' to restore the Engram MCP configuration"),
 		}
 	}
 
@@ -847,20 +689,6 @@ func checkEngramReachable(ctx context.Context, homeDir string, installedAgents [
 		Status: CheckStatusPass,
 		Detail: "engram MCP (stdio) answered the initialize handshake for persisted configuration: " + strings.Join(sources, ", "),
 	}
-}
-
-// onlyNativeEngramAgents reports whether every installed agent reaches Engram
-// through native tools instead of MCP. Pi is the only such agent.
-func onlyNativeEngramAgents(installedAgents []string) bool {
-	if len(installedAgents) == 0 {
-		return false
-	}
-	for _, agentID := range installedAgents {
-		if agentID != "pi" {
-			return false
-		}
-	}
-	return true
 }
 
 // checkEngramHTTP probes the HTTP deployment the user declared via
@@ -942,7 +770,7 @@ func renderDoctorReport(w io.Writer, report DoctorReport) {
 		}
 	}
 
-	fmt.Fprintln(w, "gentle-ai doctor — system health check")
+	fmt.Fprintln(w, "gentle-claude doctor — system health check")
 	fmt.Fprintln(w, "=======================================")
 	fmt.Fprintln(w)
 
@@ -987,8 +815,8 @@ func doctorAssetSyncRemediation() string {
 		return "cannot determine the absolute invoked executable path; run sync using the absolute path of this running build to update installed assets"
 	}
 	remedy := fmt.Sprintf("run `%s sync` to update installed assets", managedAssetsExecutableToken(invoked))
-	if resolved, _, err := resolveDoctorTool("gentle-ai"); err == nil && !doctorSameExecutable(invoked, resolved) {
-		remedy += fmt.Sprintf("; gentle-ai on PATH resolves to %s, which differs from the running executable; use the invoked path above", resolved)
+	if resolved, _, err := resolveDoctorTool(ExecutableName); err == nil && !doctorSameExecutable(invoked, resolved) {
+		remedy += fmt.Sprintf("; %s on PATH resolves to %s, which differs from the running executable; use the invoked path above", ExecutableName, resolved)
 	}
 	return remedy
 }

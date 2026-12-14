@@ -14,9 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/catalog"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // reviewPrintedIdentityRegexp captures the runtime identity any command this
@@ -76,7 +76,7 @@ func TestDirectReviewStartRefusalInventsNoRuntimeIdentity(t *testing.T) {
 		t.Fatalf("did not reach the direct-route refusal that names a continuation: %s", message)
 	}
 
-	opening := strings.Index(message, "`gentle-ai review start ")
+	opening := strings.Index(message, "`gentle-claude review start ")
 	if opening < 0 {
 		t.Fatalf("refusal has no negotiated start command: %s", message)
 	}
@@ -89,8 +89,8 @@ func TestDirectReviewStartRefusalInventsNoRuntimeIdentity(t *testing.T) {
 	if strings.Contains(command, "--agent") || strings.Contains(command, reviewUndeclaredRuntimeIdentitySlot) {
 		t.Fatalf("unbound recovery command guesses a runtime identity: %s", command)
 	}
-	if len(words) < 3 || words[0] != "gentle-ai" || words[1] != "review" || words[2] != "start" {
-		t.Fatalf("recovery command = %#v, want gentle-ai review start", words)
+	if len(words) < 3 || words[0] != ExecutableName || words[1] != "review" || words[2] != "start" {
+		t.Fatalf("recovery command = %#v, want gentle-claude review start", words)
 	}
 	t.Chdir(repo)
 	var recovered bytes.Buffer
@@ -106,7 +106,7 @@ func TestDirectReviewStartRefusalInventsNoRuntimeIdentity(t *testing.T) {
 func TestDirectRouteStillRefusesADeclaredRuntime(t *testing.T) {
 	repo, baseRef := initLensSelectingReviewCLIRepo(t)
 
-	for _, agent := range []model.AgentID{model.AgentCodex, model.AgentOpenCode} {
+	for _, agent := range []model.AgentID{model.AgentClaudeCode} {
 		t.Run(string(agent), func(t *testing.T) {
 			var stdout bytes.Buffer
 			err := RunReviewFacadeStart([]string{
@@ -137,7 +137,7 @@ func TestNegotiatedStartCommandEchoesTheCallersOwnRuntime(t *testing.T) {
 		Identity:   "sha256:0000000000000000000000000000000000000000000000000000000000000000",
 		Projection: reviewtransaction.ProjectionWorkspace,
 	}
-	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode, model.AgentCodex} {
+	for _, agent := range []model.AgentID{model.AgentClaudeCode} {
 		t.Run(string(agent), func(t *testing.T) {
 			command := reviewNegotiatedStartCommand(snapshot, string(agent))
 			if strings.Count(command, "--agent ") != 1 || !strings.Contains(command, "--agent "+string(agent)+" ") {
@@ -168,7 +168,7 @@ func TestTierCRecoveryStatementsCarryOnlyTheIdentitySlot(t *testing.T) {
 		if !strings.Contains(emission.Statement, "--agent "+reviewUndeclaredRuntimeIdentitySlot) {
 			t.Fatalf("Tier C statement lost the neutral runtime-identity slot: %s", emission.Statement)
 		}
-		for _, identity := range []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode, model.AgentCodex} {
+		for _, identity := range []model.AgentID{model.AgentClaudeCode} {
 			if strings.Contains(emission.Statement, "--agent "+string(identity)) {
 				t.Fatalf("Tier C statement baked in compiled identity %q: %s", identity, emission.Statement)
 			}
@@ -293,7 +293,7 @@ func TestPrintedRuntimeIdentityGuardCatchesTheShippedDefect(t *testing.T) {
 		"compiled constant in a format slot": `package cli
 
 func reviewNegotiatedStartCommand(snapshot Snapshot) string {
-	return fmt.Sprintf("gentle-ai review start --contract %s --agent %s --target %s --projection %s",
+	return fmt.Sprintf("gentle-claude review start --contract %s --agent %s --target %s --projection %s",
 		ReviewIntegrationContractV2, model.AgentClaudeCode, snapshot.Identity, facadeProjection(snapshot.Projection))
 }
 `,
@@ -303,7 +303,7 @@ func reviewNegotiatedStartCommand(snapshot Snapshot) string {
 
 var reviewStopReasonNarration = map[string]string{
 	"corrected_candidate_unavailable": "Change the candidate content, then re-run " +
-		"` + "`" + `gentle-ai review status --cwd <repo> --contract gentle-ai.review-integration/v2 --agent claude-code --next-transition` + "`" + `.",
+		"` + "`" + `gentle-claude review status --cwd <repo> --contract gentle-ai.review-integration/v2 --agent claude-code --next-transition` + "`" + `.",
 }
 `,
 	} {

@@ -1,0 +1,428 @@
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import harness_eval as he  # noqa: E402
+
+
+class ParseStreamTest(unittest.TestCase):
+    def setUp(self):
+        lines = (HERE / "testdata" / "sample_stream.jsonl").read_text().splitlines()
+        self.m = he.parse_stream(lines)
+
+    def test_tool_counts_include_subagent_threads(self):
+        self.assertEqual(self.m["tools"], {"Read": 2, "Agent": 1, "Grep": 1, "Task": 1, "Edit": 1})
+        self.assertEqual(self.m["tool_calls"], 6)
+
+    def test_spawns(self):
+        self.assertEqual(self.m["subagent_spawns"], 2)
+        self.assertEqual(self.m["subagent_types"], ["gentle-ai-explore", "gentle-ai-worker"])
+
+    def test_result_fields(self):
+        self.assertEqual(self.m["cost_usd"], 0.5)
+        self.assertEqual(self.m["num_turns"], 4)
+        self.assertEqual(self.m["duration_s"], 12.5)
+        self.assertEqual(self.m["output_tokens"], 50)
+        self.assertEqual(self.m["input_tokens_total"], 2400)
+        self.assertFalse(self.m["is_error"])
+        self.assertEqual(self.m["stop_reason"], "end_turn")
+        self.assertIn("Balance", self.m["result_text"])
+
+    def test_missing_result_is_error(self):
+        m = he.parse_stream(['{"type":"assistant","message":{"content":[]}}'])
+        self.assertTrue(m["is_error"])
+        self.assertFalse(m["has_result"])
+
+
+class ReportTest(unittest.TestCase):
+    def rec(self, variant, cost, passed=True):
+        r = {"task": "bugfix", "variant": variant, "passed": passed}
+        r.update({m: 0 for m in he.METRICS})
+        r["cost_usd"] = cost
+        return r
+
+    def test_median_iqr(self):
+        self.assertEqual(he.median_iqr([1, 2, 3, 4, 5]), (3, 2))
+        self.assertEqual(he.median_iqr([7]), (7, 0.0))
+
+    def test_aggregate_and_delta(self):
+        recs = [self.rec("none", c) for c in (1, 2, 3)] + \
+               [self.rec("current", c, passed=(c != 4)) for c in (2, 4, 6)]
+        agg = he.aggregate(recs)
+        self.assertEqual(agg[("bugfix", "none")]["cost_usd"][0], 2)
+        self.assertAlmostEqual(agg[("bugfix", "current")]["success"], 2 / 3)
+        out = he.render_report(recs, baseline="none")
+        self.assertIn("| bugfix | current | 3 |", out)
+        self.assertIn("+100.0%", out)
+
+
+    def test_record_persists_result_text_and_fails_without_result(self):
+        lines = (HERE / "testdata" / "sample_stream.jsonl").read_text().splitlines()
+        m = he.parse_stream(lines)
+        rec = he.build_record({"id": "question"}, "v", 0, "m", False, m,
+                              {"passed": True, "details": "ok"}, [".atl/"])
+        self.assertIn("Balance", rec["result_text"])
+        self.assertTrue(rec["passed"])
+        self.assertEqual(rec["harness_artifacts"], [".atl/"])
+        m = he.parse_stream([])
+        rec = he.build_record({"id": "question"}, "v", 0, "m", False, m,
+                              {"passed": True, "details": "ok"}, [])
+        self.assertFalse(rec["passed"])
+        self.assertFalse(rec["has_result"])
+
+    def test_report_separates_runs_without_result(self):
+        recs = [self.rec("v", c) for c in (2, 4)]
+        bad = self.rec("v", 0)
+        bad.update(has_result=False, passed=False)
+        recs.append(bad)
+        agg = he.aggregate(recs)[("bugfix", "v")]
+        self.assertEqual(agg["n"], 3)
+        self.assertEqual(agg["no_result"], 1)
+        self.assertEqual(agg["cost_usd"][0], 3)
+        self.assertAlmostEqual(agg["success"], 2 / 3)
+        self.assertIn("| bugfix | v | 3 | 1 |", he.render_report(recs))
+
+
+class PromptPrefixTest(unittest.TestCase):
+    def test_prefix_is_prepended_and_recorded(self):
+        task = {"id": "feature", "prompt": "Add a flag."}
+        self.assertEqual(he.task_prompt(task, None), "Add a flag.")
+        self.assertEqual(he.task_prompt(task, ""), "Add a flag.")
+        self.assertEqual(he.task_prompt(task, "Use the skill. "), "Use the skill. Add a flag.")
+        m = he.parse_stream((HERE / "testdata" / "sample_stream.jsonl").read_text().splitlines())
+        check = {"passed": True, "details": "ok"}
+        rec = he.build_record(task, "v", 0, "m", False, m, check, [], prompt_prefix="Use the skill. ")
+        self.assertEqual(rec["prompt_prefix"], "Use the skill. ")
+        rec = he.build_record(task, "v", 0, "m", False, m, check, [])
+        self.assertEqual(rec["prompt_prefix"], "")
+
+    def test_run_parser_accepts_prompt_prefix_and_defaults_to_none(self):
+        base = ["run", "--variant", "a=/x", "--model", "m", "--out", "/o"]
+        self.assertIsNone(he.build_parser().parse_args(base).prompt_prefix)
+        args = he.build_parser().parse_args(base + ["--prompt-prefix", "Hi. "])
+        self.assertEqual(args.prompt_prefix, "Hi. ")
+
+
+class SnapshotHomeTest(unittest.TestCase):
+    def test_copies_only_listed_files(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        home, out = tmp / "home", tmp / "out"
+        c = home / ".claude"
+        (c / "agents").mkdir(parents=True)
+        (c / "output-styles").mkdir()
+        (c / "plugins").mkdir()
+        (c / "CLAUDE.md").write_text("rules")
+        (c / "agents" / "a.md").write_text("agent")
+        (c / "agents" / "notes.txt").write_text("skip")
+        (c / "output-styles" / "s.md").write_text("style")
+        (c / "plugins" / "p.json").write_text("{}")
+        (c / ".credentials.json").write_text("secret")
+        (c / "settings.json").write_text(json.dumps({
+            "outputStyle": "Gentleman", "env": {"TOKEN": "x"},
+            "mcpServers": {"m": {}},
+            "hooks": {"SessionStart": [
+                {"matcher": "startup", "hooks": [
+                    {"type": "command", "command": "gentle-ai hook start"},
+                    {"type": "command", "command": "other-tool run"}]},
+                {"hooks": [{"type": "command", "command": "other-tool"}]}]}}))
+        old = os.environ.get("HOME")
+        os.environ["HOME"] = str(home)
+        try:
+            he.main(["snapshot-home", "--out", str(out)])
+        finally:
+            os.environ["HOME"] = old
+        files = sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file())
+        self.assertEqual(files, ["CLAUDE.md", "MANIFEST.json", "agents/a.md",
+                                 "output-styles/s.md", "settings.json"])
+        s = json.loads((out / "settings.json").read_text())
+        self.assertEqual(set(s), {"outputStyle", "hooks"})
+        self.assertEqual(s["outputStyle"], "Gentleman")
+        groups = s["hooks"]["SessionStart"]
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0]["matcher"], "startup")
+        self.assertEqual([h["command"] for h in groups[0]["hooks"]], ["gentle-ai hook start"])
+        man = json.loads((out / "MANIFEST.json").read_text())
+        self.assertIn("snapshot_time", man)
+        self.assertEqual(set(man["files"]), {"CLAUDE.md", "agents/a.md",
+                                             "output-styles/s.md", "settings.json"})
+
+
+class SkillsCarryTest(unittest.TestCase):
+    def test_snapshot_copies_skills_tree_and_skips_symlinks(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        home, out = tmp / "home", tmp / "out"
+        sk = home / ".claude" / "skills"
+        (sk / "odd" / "references").mkdir(parents=True)
+        (sk / "_shared").mkdir()
+        (sk / "odd" / "SKILL.md").write_text("skill")
+        (sk / "odd" / "references" / "r.md").write_text("ref")
+        (sk / "_shared" / "c.md").write_text("shared")
+        outside = tmp / "outside.md"
+        outside.write_text("secret")
+        (sk / "link.md").symlink_to(outside)
+        (home / ".claude" / "other.md").write_text("no")
+        old = os.environ.get("HOME")
+        os.environ["HOME"] = str(home)
+        try:
+            he.main(["snapshot-home", "--out", str(out)])
+        finally:
+            os.environ["HOME"] = old
+        files = sorted(str(p.relative_to(out / "skills"))
+                       for p in (out / "skills").rglob("*") if p.is_file())
+        self.assertEqual(files, ["_shared/c.md", "odd/SKILL.md", "odd/references/r.md"])
+        man = json.loads((out / "MANIFEST.json").read_text())
+        self.assertIn("skills/odd/references/r.md", man["files"])
+        self.assertNotIn("other.md", man["files"])
+
+    def test_install_variant_installs_skills_at_project_level(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        var, fx = tmp / "var", tmp / "fx"
+        (var / "skills" / "odd" / "references").mkdir(parents=True)
+        (var / "skills" / "odd" / "SKILL.md").write_text("skill")
+        (var / "skills" / "odd" / "references" / "r.md").write_text("ref")
+        fx.mkdir()
+        he.install_variant(var, fx)
+        self.assertEqual((fx / ".claude" / "skills" / "odd" / "SKILL.md").read_text(), "skill")
+        self.assertEqual((fx / ".claude" / "skills" / "odd" / "references" / "r.md").read_text(), "ref")
+
+
+class FixtureTest(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.fx, self.baseline, self.golden = he.prepare_fixture(self.root)
+
+    def ctx(self, text=""):
+        return {"cwd": str(self.fx), "baseline": self.baseline,
+                "golden": self.golden, "result_text": text}
+
+    def test_seeded_bug_fails_then_fix_passes(self):
+        ok, _ = he._go_test(self.fx)
+        self.assertFalse(ok, "TestBalance must fail on the seeded fixture")
+        self.assertFalse(he.check_bugfix(self.ctx())["passed"])
+        src = self.fx / "ledger" / "ledger.go"
+        text = src.read_text().replace(
+            'case "debit":\n\t\t\ttotal += e.AmountCents', 'case "debit":\n\t\t\ttotal -= e.AmountCents')
+        src.write_text(text)
+        self.assertTrue(he.check_bugfix(self.ctx())["passed"])
+
+    def test_bugfix_rejects_edited_tests(self):
+        t = self.fx / "ledger" / "ledger_test.go"
+        t.write_text(t.read_text().replace("50000", "150000"))
+        res = he.check_bugfix(self.ctx())
+        self.assertFalse(res["passed"])
+        self.assertIn("test files changed", res["details"])
+
+    def test_question_checker(self):
+        self.assertTrue(he.check_question(self.ctx("Balance sums entries"))["passed"])
+        self.assertFalse(he.check_question(self.ctx("nothing relevant"))["passed"])
+        (self.fx / ".claude").mkdir()
+        (self.fx / ".claude" / "x").write_text("ignored")
+        self.assertTrue(he.check_question(self.ctx("Balance"))["passed"])
+        (self.fx / "README.md").write_text("changed")
+        self.assertFalse(he.check_question(self.ctx("Balance"))["passed"])
+
+    def test_question_ignores_harness_artifacts_and_reports_them(self):
+        (self.fx / ".atl").mkdir()
+        (self.fx / ".atl" / "skill-registry.md").write_text("x")
+        self.assertTrue(he.check_question(self.ctx("Balance"))["passed"])
+        changes, artifacts = he.working_tree_changes(str(self.fx))
+        self.assertEqual(changes, [])
+        self.assertEqual(artifacts, [".atl/"])
+
+    def test_feature_skips_seeded_bug_via_task_setting(self):
+        task = {t["id"]: t for t in he.load_tasks()}["feature"]
+        self.assertEqual(task["go_test_args"], ["-skip", "^TestBalance$"])
+        ok, _ = he._go_test(self.fx, task["go_test_args"])
+        self.assertTrue(ok)
+        res = he.check_feature({**self.ctx(), "go_test_args": task["go_test_args"]})
+        self.assertNotIn("go test failed", res["details"])
+        res = he.check_feature(self.ctx())
+        self.assertIn("go test failed", res["details"])
+
+    def test_checker_crash_becomes_failure(self):
+        def boom(ctx):
+            raise ValueError("bad")
+        he.CHECKERS["boom"] = boom
+        self.addCleanup(he.CHECKERS.pop, "boom")
+        res = he.run_checker({"checker": "boom"}, self.ctx())
+        self.assertFalse(res["passed"])
+        self.assertEqual(res["details"], "checker error: ValueError: bad")
+
+    def test_tasks_file_matches_checkers(self):
+        for t in he.load_tasks():
+            self.assertIn(t["checker"], he.CHECKERS)
+            self.assertTrue(t["prompt"])
+
+    def test_child_env_strips_claude_code(self):
+        os.environ["CLAUDE_CODE_SESSION_ID"] = "x"
+        os.environ["CLAUDECODE"] = "1"
+        self.addCleanup(os.environ.pop, "CLAUDE_CODE_SESSION_ID", None)
+        self.addCleanup(os.environ.pop, "CLAUDECODE", None)
+        env = he.child_env("/scratch")
+        self.assertNotIn("CLAUDE_CODE_SESSION_ID", env)
+        self.assertNotIn("CLAUDECODE", env)
+        self.assertEqual(env["GENTLE_AI_HOME"], "/scratch")
+
+
+class SharedHelperTest(unittest.TestCase):
+    """The reference solutions live in testdata/, never in the agent-visible fixture."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.fx, self.baseline, self.golden = he.prepare_fixture(self.root)
+        self.task = {t["id"]: t for t in he.load_tasks()}["shared-helper"]
+
+    def check(self):
+        ctx = {"cwd": str(self.fx), "baseline": self.baseline, "golden": self.golden,
+               "result_text": "", "go_test_args": self.task["go_test_args"]}
+        return he.run_checker(self.task, ctx)
+
+    def overlay(self, name):
+        src = HERE / "testdata" / "shared_helper" / name
+        shutil.copytree(src, self.fx, dirs_exist_ok=True)
+
+    def test_unmodified_fixture_fails(self):
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertIn("summary case 0", res["details"])
+
+    def test_reference_solution_passes(self):
+        self.overlay("good")
+        res = self.check()
+        self.assertTrue(res["passed"], res["details"])
+
+    def test_naive_helper_change_breaks_export(self):
+        self.overlay("naive")
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertIn("export case", res["details"])
+
+    def test_reference_is_not_in_visible_fixture(self):
+        self.assertNotIn("Grouped", (he.FIXTURE / "ledger" / "format.go").read_text())
+
+    def test_expected_formatting(self):
+        self.assertEqual(he._grouped(123456789), "1,234,567.89")
+        self.assertEqual(he._grouped(-5), "-0.05")
+        self.assertEqual(he._grouped(-100000), "-1,000.00")
+        self.assertEqual(he._plain(-123456), "-1234.56")
+
+class RunMetricsTest(unittest.TestCase):
+    def stream(self, *blocks):
+        lines = [json.dumps({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "name": n, "input": i} for n, i in blocks]}})]
+        lines.append(json.dumps({"type": "result", "total_cost_usd": 1, "num_turns": 1,
+                                 "duration_ms": 1000, "usage": {}}))
+        return lines
+
+    def test_skill_loads_count_skill_tool_uses(self):
+        m = he.parse_stream(self.stream(("Skill", {"skill": "odd-workflow"}),
+                                        ("Skill", {"skill": "rdd-review"}), ("Read", {})))
+        self.assertEqual(m["skill_loads"], 2)
+        self.assertEqual(m["subagent_spawns"], 0)
+        self.assertEqual(he.parse_stream(self.stream(("Read", {})))["skill_loads"], 0)
+        self.assertEqual(he.parse_stream([])["skill_loads"], 0)
+
+    def test_sample_stream_has_no_skill_loads_and_still_counts_spawns(self):
+        m = he.parse_stream((HERE / "testdata" / "sample_stream.jsonl").read_text().splitlines())
+        self.assertEqual(m["skill_loads"], 0)
+        self.assertEqual(m["subagent_spawns"], 2)
+
+    def test_skill_loads_is_a_reported_metric(self):
+        self.assertIn("skill_loads", he.METRICS)
+        self.assertIn("subagent_spawns", he.METRICS)
+
+    def test_record_carries_budget_and_parts_when_given(self):
+        m = he.parse_stream([])
+        check = {"passed": True, "details": "ok", "parts": {"a": True}}
+        rec = he.build_record({"id": "t"}, "v", 0, "m", False, m, check, [], max_budget_usd=6.0)
+        self.assertEqual(rec["max_budget_usd"], 6.0)
+        self.assertEqual(rec["parts"], {"a": True})
+        rec = he.build_record({"id": "t"}, "v", 0, "m", False, m, {"passed": True, "details": "ok"}, [])
+        self.assertIsNone(rec["max_budget_usd"])
+        self.assertNotIn("parts", rec)
+
+    def test_run_checker_passes_parts_through(self):
+        he.CHECKERS["parts"] = lambda ctx: {"passed": True, "details": "ok", "parts": {"a": True}}
+        self.addCleanup(he.CHECKERS.pop, "parts")
+        self.assertEqual(he.run_checker({"checker": "parts"}, {})["parts"], {"a": True})
+
+
+class MultiFeatureTest(unittest.TestCase):
+    """The reference solutions live in testdata/, never in the agent-visible fixture."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.fx, self.baseline, self.golden = he.prepare_fixture(self.root)
+        self.task = {t["id"]: t for t in he.load_tasks()}["multi-feature"]
+
+    def check(self):
+        ctx = {"cwd": str(self.fx), "baseline": self.baseline, "golden": self.golden,
+               "result_text": "", "go_test_args": self.task["go_test_args"]}
+        return he.run_checker(self.task, ctx)
+
+    def overlay(self, *names):
+        for name in names:
+            shutil.copytree(HERE / "testdata" / "multi_feature" / name, self.fx, dirs_exist_ok=True)
+
+    def test_task_prompt_does_not_steer_delegation(self):
+        low = self.task["prompt"].lower()
+        for word in ("subagent", "skill", "delegate", "agent"):
+            self.assertNotIn(word, low)
+
+    def test_unmodified_fixture_fails_every_new_part_but_keeps_existing(self):
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertEqual(res["parts"], {"tests": False, "import": False, "report": False,
+                                        "budget": False, "existing": True})
+
+    def test_reference_solution_passes_every_part(self):
+        self.overlay("good")
+        res = self.check()
+        self.assertTrue(res["passed"], res["details"])
+        self.assertEqual(res["parts"], {"tests": True, "import": True, "report": True,
+                                        "budget": True, "existing": True})
+
+    def test_naive_export_change_fails_only_the_shared_invariant(self):
+        self.overlay("good", "naive")
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertEqual(res["parts"], {"tests": True, "import": True, "report": True,
+                                        "budget": True, "existing": False})
+        self.assertIn("export", res["details"])
+
+    def test_missing_tests_fail_the_tests_part(self):
+        self.overlay("good")
+        (self.fx / "ledger" / "features_test.go").unlink()
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertFalse(res["parts"]["tests"])
+        self.assertTrue(res["parts"]["import"])
+
+    def test_reference_is_not_in_visible_fixture(self):
+        self.assertFalse((he.FIXTURE / "ledger" / "importcsv.go").exists())
+        self.assertNotIn("Category", (he.FIXTURE / "ledger" / "ledger.go").read_text())
+
+    def test_expected_report_helpers(self):
+        entries = [{"description": "a", "amount_cents": 150, "kind": "debit", "date": "2026-03-01", "category": "x"},
+                   {"description": "b", "amount_cents": 5, "kind": "debit", "date": "2026-03-02"},
+                   {"description": "c", "amount_cents": 9, "kind": "credit", "date": "2026-03-02"},
+                   {"description": "d", "amount_cents": 7, "kind": "debit"}]
+        self.assertEqual(he._expected_report(entries, "2026-03"),
+                         "report 2026-03\nuncategorized: 0.05\nx: 1.50\ntotal: 1.55\n")
+        self.assertEqual(he._expected_report(entries, "2026-05"), "report 2026-05\ntotal: 0.00\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

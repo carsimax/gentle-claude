@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/pipeline"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 )
 
 type claudeHooksRollbackFailureStep struct{ run func() error }
@@ -53,7 +53,7 @@ func TestInstallClaudeHooksRollbackWithoutPersona(t *testing.T) {
 					}
 					plan := priorPlan(rt)
 					plan.Apply = append(plan.Apply, claudeHooksRollbackFailureStep{run: func() error {
-						observed = strings.Count(readTextFile(t, settings), "gentle-ai review stop-hook --agent claude-code") == 3
+						observed = strings.Count(readTextFile(t, settings), "gentle-claude review stop-hook --agent claude-code") == 3
 						return failure
 					}})
 					return plan
@@ -136,7 +136,7 @@ func TestInstallClaudeHooksRespectScope(t *testing.T) {
 			for event, entries := range settings.Hooks {
 				for _, entry := range entries {
 					for _, hook := range entry.Hooks {
-						if strings.HasPrefix(hook.Command, "gentle-ai ") || strings.Contains(hook.Command, "gentle-ai skill-registry refresh") {
+						if strings.HasPrefix(hook.Command, "gentle-ai ") || strings.HasPrefix(hook.Command, "gentle-claude ") || strings.Contains(hook.Command, "gentle-claude skill-registry refresh") {
 							got[event]++
 						}
 						if hook.Command == "echo personal" {

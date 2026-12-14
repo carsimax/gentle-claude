@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 type SchemaVersion string
@@ -156,8 +156,8 @@ func ForAgent(agent model.AgentID) (AgentCapabilityManifest, error) {
 
 // reviewTransportExposureByAgent is the closed set of runtimes that can
 // carry the review protocol. Every supported agent is explicitly dormant
-// first, then only the four runtimes with the required native transport and
-// immutable reviewer boundary advertise receipt-driven review. A map miss
+// first, then Claude Code, which has the required native transport and
+// immutable reviewer boundary, advertises receipt-driven review. A map miss
 // (an unknown agent) remains fail-closed.
 var reviewTransportExposureByAgent = func() map[model.AgentID]ContractExposure {
 	exposure := make(map[model.AgentID]ContractExposure, len(featureClaimsByAgent))
@@ -165,37 +165,18 @@ var reviewTransportExposureByAgent = func() map[model.AgentID]ContractExposure {
 		exposure[agent] = ContractExposureDormant
 	}
 	exposure[model.AgentClaudeCode] = ContractExposureAdvertised
-	exposure[model.AgentOpenCode] = ContractExposureAdvertised
-	exposure[model.AgentCodex] = ContractExposureAdvertised
-	exposure[model.AgentPi] = ContractExposureAdvertised
 	return exposure
 }()
 
 // immutableReviewExecutorExposureByAgent declares only providers with an
 // enforceable fresh-reviewer boundary. Claude launches a generated subagent
-// with no live tools and receives only the native prompt-carried evidence;
-// OpenCode relays one host Task through a Go-native transport process, which
-// materializes the bound prompt and captures matching raw output from an
-// ordinary already-running session -- no restart, child process, special
-// user-visible session, or `OPENCODE_DISABLE_*` variable (rdd-advisory-
-// transport SKILL.md). Capability advertisement records the provider contract
-// that can reach Go-owned admission; organic runtime proof is recorded by the
-// provider's own execution tests. Pi advertises through gentle-pi's host
-// relay: the launcher reads the negotiated collection input, spawns a
-// brand-new print-mode pi subprocess in an empty scratch directory with
-// every discovery surface disabled, forwards the Go-issued opaque prompt
-// untouched, and returns raw final bytes (gentle-pi#311, gentle-ai#3249).
-// Kilo and every other runtime remain explicitly dormant until they own an
-// equivalent native boundary.
+// with no live tools and receives only the native prompt-carried evidence.
 var immutableReviewExecutorExposureByAgent = func() map[model.AgentID]ContractExposure {
 	exposure := make(map[model.AgentID]ContractExposure, len(featureClaimsByAgent))
 	for agent := range featureClaimsByAgent {
 		exposure[agent] = ContractExposureDormant
 	}
 	exposure[model.AgentClaudeCode] = ContractExposureAdvertised
-	exposure[model.AgentOpenCode] = ContractExposureAdvertised
-	exposure[model.AgentCodex] = ContractExposureAdvertised
-	exposure[model.AgentPi] = ContractExposureAdvertised
 	return exposure
 }()
 
@@ -308,60 +289,8 @@ func digest(domain string, payload []byte) string {
 }
 
 var featureClaimsByAgent = map[model.AgentID]AgentFeatureClaims{
-	model.AgentAntigravity: {
-		FileSubAgents: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	// Conductor inherits Claude Code configuration and is managed through Claude
-	// Code's own adapter surface, so Gentle AI claims no write capabilities for
-	// it: no skills, MCP, system prompt, or other managed file writes.
-	model.AgentConductor: {},
 	model.AgentClaudeCode: {
 		OutputStyles: true, SlashCommands: true,
 		FileSubAgents: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentCodex: {
-		Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentCursor: {
-		FileSubAgents: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentGeminiCLI: {
-		Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentGitHubCopilotCLI: {
-		Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentHermes: {
-		Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentKilocode: {
-		SlashCommands: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentKimi: {
-		FileSubAgents: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentKiroIDE: {
-		FileSubAgents: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentOpenClaw: {
-		Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentOpenCode: {
-		SlashCommands: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentPi: {
-		SystemPrompt: false, MCP: true,
-	},
-	model.AgentQwenCode: {
-		SlashCommands: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentTrae: {
-		Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentVSCodeCopilot: {
-		Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentWindsurf: {
-		Skills: true, SystemPrompt: true, MCP: true, Workflows: true,
 	},
 }

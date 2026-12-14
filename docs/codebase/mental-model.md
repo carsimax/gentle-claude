@@ -5,16 +5,16 @@
 
 [Back to Codebase Guide](../CODEBASE-GUIDE.md)
 
-Gentle-AI is an ecosystem configurator for AI coding agents. It owns the installer, sync flows, adapters, and managed asset injection; it does not own the runtime behavior of external agents or Engram internals.
+Gentle Claude is an ecosystem configurator for AI coding agents. It owns the installer, sync flows, adapters, and managed asset injection; it does not own the runtime behavior of external agents or Engram internals.
 
 ## What this project is
 
 | It is | Evidence in this repo |
 |---|---|
-| Go CLI and Bubbletea TUI | `cmd/gentle-ai/main.go`, `internal/app/`, `internal/tui/` |
+| Go CLI and Bubbletea TUI | `cmd/gentle-claude/main.go`, `internal/app/`, `internal/tui/` |
 | Agent configuration orchestrator | `internal/agents/`, `internal/components/`, `internal/planner/`, `internal/pipeline/` |
 | Asset distributor | `internal/assets/`, `internal/components/agentguidance/`, `internal/components/skills/` |
-| External tool integrator | `internal/components/engram/`, `internal/components/gga/`, `internal/components/mcp/` |
+| External tool integrator | `internal/components/engram/`, `internal/components/mcp/` |
 
 ## What this project is not
 
@@ -22,13 +22,13 @@ Gentle-AI is an ecosystem configurator for AI coding agents. It owns the install
 |---|---|
 | Engram's memory database implementation | This repo installs and configures Engram, then documents commands in `docs/engram.md`. |
 | A local dashboard server | No dashboard or HTMX server files are present in the repository. |
-| A generic package manager | Dependency hints and installs support Gentle-AI components only. |
-| The AI agent runtime | Claude Code, OpenCode, Cursor, and other agents consume generated config outside this repo. |
+| A generic package manager | Dependency hints and installs support Gentle Claude components only. |
+| The AI agent runtime | Claude Code consumes generated config outside this repo. |
 
 ## 90-second architecture model
 
 ```text
-cmd/gentle-ai/main.go
+cmd/gentle-claude/main.go
   -> internal/app          command dispatch, version wiring, help
   -> internal/cli          non-interactive install/sync/uninstall/restore flows
   -> internal/tui          interactive Bubbletea screens and async messages
@@ -48,7 +48,7 @@ install/sync path
 
 - **Backups before mutation**: managed installs, syncs, and uninstalls must preserve a rollback path.
 - **Adapters own paths**: per-agent config roots and strategy decisions stay in `internal/agents/<agent>/`.
-- **Components own behavior**: Engram, ODD guidance, review assets, skills, MCP, persona, permissions, GGA, and plugins stay in `internal/components/<component>/`.
+- **Components own behavior**: Engram, ODD guidance, review assets, skills, MCP, persona, permissions, and plugins stay in `internal/components/<component>/`.
 - **Planner owns ordering**: do not hand-sort component dependencies in CLI or TUI flows.
 - **Sync stays idempotent**: running sync twice should not rewrite already-current managed assets.
 - **External internals stay external**: do not document or change Engram cloud/dashboard/store internals as if they live here.

@@ -8,21 +8,21 @@ import (
 // ─── ModelConfigOptions ────────────────────────────────────────────────────
 
 // TestModelConfigOptions_Count verifies that ModelConfigOptions returns exactly
-// 6 items: Claude, OpenCode, Kiro, Codex, Antigravity, and Back.
+// 2 items: Claude and Back.
 func TestModelConfigOptions_Count(t *testing.T) {
 	opts := ModelConfigOptions()
-	if len(opts) != 6 {
-		t.Fatalf("ModelConfigOptions() len = %d, want 6; got %v", len(opts), opts)
+	if len(opts) != 2 {
+		t.Fatalf("ModelConfigOptions() len = %d, want 2; got %v", len(opts), opts)
 	}
 }
 
 // TestModelConfigOptions_Order verifies the exact order of options:
-// Claude → OpenCode → Kiro → Codex → Antigravity → Back.
+// Claude → Back.
 func TestModelConfigOptions_Order(t *testing.T) {
 	opts := ModelConfigOptions()
 
 	// wantKeywords defines the expected order by a unique keyword per option.
-	wantKeywords := []string{"Claude", "OpenCode", "Kiro", "Codex", "Antigravity", "Back"}
+	wantKeywords := []string{"Claude", "Back"}
 
 	if len(opts) != len(wantKeywords) {
 		t.Fatalf("ModelConfigOptions() len = %d, want %d; got %v", len(opts), len(wantKeywords), opts)
@@ -32,20 +32,6 @@ func TestModelConfigOptions_Order(t *testing.T) {
 		if !strings.Contains(opts[i], keyword) {
 			t.Errorf("ModelConfigOptions()[%d] = %q, want option containing %q", i, opts[i], keyword)
 		}
-	}
-}
-
-// TestModelConfigOptions_ContainsCodex verifies Codex is at index 3 and Antigravity at index 4.
-func TestModelConfigOptions_ContainsCodex(t *testing.T) {
-	opts := ModelConfigOptions()
-	if len(opts) < 5 {
-		t.Fatalf("ModelConfigOptions() len = %d, want at least 5", len(opts))
-	}
-	if !strings.Contains(opts[3], "Codex") {
-		t.Errorf("ModelConfigOptions()[3] = %q, want option containing 'Codex'", opts[3])
-	}
-	if !strings.Contains(opts[4], "Antigravity") {
-		t.Errorf("ModelConfigOptions()[4] = %q, want 'Antigravity'", opts[4])
 	}
 }
 

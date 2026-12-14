@@ -63,7 +63,7 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
-          marker="$RUNNER_TEMP/gentle-ai-release-policy-snapshot-start"
+          marker="$RUNNER_TEMP/gentle-claude-release-policy-snapshot-start"
           umask 077
           printf '%s:%s:%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB" >"$marker"
           printf 'RELEASE_POLICY_SNAPSHOT_MARKER=%s\n' "$marker" >>"$GITHUB_ENV"
@@ -104,7 +104,7 @@ jobs:
         run: ./scripts/verify-release-distribution-policy.sh
       - name: Verify source provider contract bundle
         working-directory: source
-        run: go run ./internal/providercontractbundlecmd verify --archive "dist/gentle-ai-review-provider-contract-${PROVIDER_CONTRACT_SEMVER}.tar.gz"
+        run: go run ./internal/providercontractbundlecmd verify --archive "dist/gentle-claude-review-provider-contract-${PROVIDER_CONTRACT_SEMVER}.tar.gz"
   release:
     needs: preflight
     runs-on: ubuntu-24.04
@@ -132,7 +132,7 @@ jobs:
             const stableTag = process.env.STABLE_TAG;
             const recovery = process.env.RECOVERY_STATE;
             const contractSemver = process.env.PROVIDER_CONTRACT_SEMVER;
-            const expectedAssets = [`gentle-ai_${stableTag.slice(1)}_darwin_amd64.tar.gz`, `gentle-ai_${stableTag.slice(1)}_darwin_arm64.tar.gz`, `gentle-ai_${stableTag.slice(1)}_linux_amd64.tar.gz`, `gentle-ai_${stableTag.slice(1)}_linux_arm64.tar.gz`, `gentle-ai-review-provider-contract-${contractSemver}.tar.gz`, 'checksums.txt', 'checksums.txt.minisig'].sort().join('\n');
+            const expectedAssets = [`gentle-claude_${stableTag.slice(1)}_darwin_amd64.tar.gz`, `gentle-claude_${stableTag.slice(1)}_darwin_arm64.tar.gz`, `gentle-claude_${stableTag.slice(1)}_linux_amd64.tar.gz`, `gentle-claude_${stableTag.slice(1)}_linux_arm64.tar.gz`, `gentle-claude-review-provider-contract-${contractSemver}.tar.gz`, 'checksums.txt', 'checksums.txt.minisig'].sort().join('\n');
             const optional = async (request) => {
               try { return await request(); } catch (error) {
                 if (error.status === 404) return null;
@@ -201,7 +201,7 @@ jobs:
           canonical=$(./scripts/canonicalize-release-public-keys.sh)
           printf 'canonical=%s\n' "$canonical" >>"$GITHUB_OUTPUT"
       - name: Configure ephemeral signing paths
-        run: printf 'MINISIGN_SECRET_KEY_FILE=%s/gentle-ai-release.key\n' "$RUNNER_TEMP" >>"$GITHUB_ENV"; printf 'MINISIGN_SIGNING_PUBLIC_KEY_FILE=%s/gentle-ai-release-signing.pub\n' "$RUNNER_TEMP" >>"$GITHUB_ENV"
+        run: printf 'MINISIGN_SECRET_KEY_FILE=%s/gentle-claude-release.key\n' "$RUNNER_TEMP" >>"$GITHUB_ENV"; printf 'MINISIGN_SIGNING_PUBLIC_KEY_FILE=%s/gentle-claude-release-signing.pub\n' "$RUNNER_TEMP" >>"$GITHUB_ENV"
       - name: Install Minisign
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y minisign
       - name: Materialize signing key

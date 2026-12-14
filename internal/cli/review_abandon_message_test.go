@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // reviewAbandonAuthorizationLines is the number of lines the abandon
@@ -76,7 +76,7 @@ func runReviewCommandNamedBy(t *testing.T, message string) map[string]any {
 	t.Helper()
 	named := []string{}
 	for _, line := range strings.Split(message, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "gentle-ai review ") {
+		if strings.HasPrefix(strings.TrimSpace(line), "gentle-claude review ") {
 			named = append(named, strings.TrimSpace(line))
 		}
 	}

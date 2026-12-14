@@ -105,7 +105,7 @@ test_stable_v3_current() {
     CHANNEL="stable"; LATEST_VERSION=""
     install_go
     assert_eq "install target" \
-        "github.com/gentleman-programming/gentle-ai/v3/cmd/gentle-ai@v3.7.0" \
+        "github.com/gentleman-programming/gentle-ai/v3/cmd/gentle-claude@v3.7.0 github.com/gentleman-programming/gentle-ai/v3/cmd/gentle-ai@v3.7.0" \
         "${INSTALL_LOG}"
 }
 
@@ -117,7 +117,7 @@ test_stable_v4_regression() {
     CHANNEL="stable"; LATEST_VERSION=""
     install_go
     assert_eq "install target follows the new /v4 path" \
-        "github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-ai@v4.0.0" \
+        "github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-claude@v4.0.0 github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-ai@v4.0.0" \
         "${INSTALL_LOG}"
 }
 
@@ -125,17 +125,17 @@ test_stable_v4_regression() {
 # and export env patterns carrying the derived path (never a /v3 literal).
 test_beta_v5_derives_module_and_env() {
     reset_mocks; EXPECTED_SHA="abcdef1234567890abcdef1234567890abcdef12"
-    GOMOD_MODULE="github.com/gentleman-programming/gentle-ai/v5"
+    GOMOD_MODULE="github.com/carsimax/gentle-claude/v5"
     unset GONOSUMDB GOPRIVATE GONOPROXY 2>/dev/null || true
     curl() { mock_curl "$@"; }; go() { mock_go "$@"; }
     CHANNEL="beta"; LATEST_VERSION=""
     install_go
     assert_eq "install target uses derived /v5 path and SHA" \
-        "github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@abcdef1234567890abcdef1234567890abcdef12" \
+        "github.com/carsimax/gentle-claude/v5/cmd/gentle-claude@abcdef1234567890abcdef1234567890abcdef12 github.com/carsimax/gentle-claude/v5/cmd/gentle-ai@abcdef1234567890abcdef1234567890abcdef12" \
         "${INSTALL_LOG}" || return 1
-    assert_eq "GONOSUMDB" "github.com/gentleman-programming/gentle-ai/v5" "${GONOSUMDB:-}" || return 1
-    assert_eq "GOPRIVATE" "github.com/gentleman-programming/gentle-ai/v5" "${GOPRIVATE:-}" || return 1
-    assert_eq "GONOPROXY" "github.com/gentleman-programming/gentle-ai/v5" "${GONOPROXY:-}" || return 1
+    assert_eq "GONOSUMDB" "github.com/carsimax/gentle-claude/v5" "${GONOSUMDB:-}" || return 1
+    assert_eq "GOPRIVATE" "github.com/carsimax/gentle-claude/v5" "${GOPRIVATE:-}" || return 1
+    assert_eq "GONOPROXY" "github.com/carsimax/gentle-claude/v5" "${GONOPROXY:-}" || return 1
     assert_not_contains "env pattern" "${GONOSUMDB:-}" "/v3"
 }
 

@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // reviewStopHookSchema identifies the reminder envelope this hook prints to
@@ -75,7 +75,7 @@ type reviewStopHookReminderRecord struct {
 	LastSeenTargetIdentity string `json:"last_seen_target_identity,omitempty"`
 }
 
-// RunReviewStopHook is the `gentle-ai review stop-hook` entry point. Claude
+// RunReviewStopHook is the `gentle-claude review stop-hook` entry point. Claude
 // Code runs it as both a SessionStart and a Stop hook. On SessionStart it
 // records the repository's current unreviewed-candidate identity (if any) as
 // this session's baseline, with zero output. On Stop it prints one reminder,
@@ -332,10 +332,10 @@ func reviewStopHookAuthorityUnsupported(err error) bool {
 // (carrying --consent=relay), the lossless-relay instruction for any consent
 // envelope that START returns, and the once-per-candidate scope of this hook.
 func reviewStopHookReasonText(targetIdentity, root, runtimeAgent, startCommand string) string {
-	statusCommand := fmt.Sprintf("gentle-ai review status --cwd %s --contract %s --agent %s --next-transition", root, ReviewIntegrationContractV2, runtimeAgent)
+	statusCommand := fmt.Sprintf("gentle-claude review status --cwd %s --contract %s --agent %s --next-transition", root, ReviewIntegrationContractV2, runtimeAgent)
 	return strings.Join([]string{
 		"Receipt-driven development is enabled for this repository, and it holds an unreviewed candidate (target_identity " + targetIdentity + ").",
-		"By the review contract entry rule, you must run the selectorless STATUS preflight below and route only from its returned next_transition before reporting completion; never infer a command from prose or a stale reply.",
+		"By the rdd-review skill's entry rule (use the `rdd-review` skill), you must run the selectorless STATUS preflight below and route only from its returned next_transition before reporting completion; never infer a command from prose or a stale reply.",
 		"Run: " + statusCommand,
 		"STATUS returned this exact provider-issued START (carrying --consent=relay); run it unchanged: " + startCommand,
 		"If that START returns a consent envelope, relay it to the human losslessly and never answer it on the human's behalf.",

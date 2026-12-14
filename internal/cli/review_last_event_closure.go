@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 const reviewLastEventClosureSchema = "gentle-ai.review-last-event-closure/v1"
@@ -216,7 +216,7 @@ func reviewRejectedValidatorPreflightGuidance(repo, bindingFields string) string
 	delimiter := strings.Repeat("`", longest+1)
 	return "For read-only maintainer inspection, run " + delimiter + preflight + delimiter + ". " +
 		"Compare a successor-only disposition selector's successor_lineage_id and successor_expected_revision to " + bindingFields + ". " +
-		"Only on an exact match, consult `gentle-ai review repair --help`. Preflight neither authorizes nor performs release."
+		"Only on an exact match, consult `gentle-claude review repair --help`. Preflight neither authorizes nor performs release."
 }
 
 // reviewLastCapturedLensClosureSuperseded recognizes a sibling capture that
@@ -267,7 +267,7 @@ func closeReviewOnLastCapturedLens(
 			if _, captured, err := reviewProviderCaptureRefuter(ctx, repo, store, state, state.CapturePhaseRevision, runtime); err != nil {
 				return nil, err
 			} else if !captured {
-				return nil, errors.New("compiled provider refuter was required but no result was captured; rerun `gentle-ai review status --cwd <repo> --contract gentle-ai.review-integration/v2 --next-transition` and follow its capture route")
+				return nil, errors.New("compiled provider refuter was required but no result was captured; rerun `gentle-claude review status --cwd <repo> --contract gentle-ai.review-integration/v2 --next-transition` and follow its capture route")
 			}
 			current, err := store.LoadContext(ctx)
 			if err != nil {

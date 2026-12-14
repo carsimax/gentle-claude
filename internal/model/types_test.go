@@ -2,8 +2,8 @@ package model
 
 import "testing"
 
-func TestAgentAntigravity(t *testing.T) {
-	if AgentAntigravity != "antigravity" {
-		t.Errorf("AgentAntigravity = %q, want %q", AgentAntigravity, "antigravity")
+func TestAgentClaudeCode(t *testing.T) {
+	if AgentClaudeCode != "claude-code" {
+		t.Errorf("AgentClaudeCode = %q, want %q", AgentClaudeCode, "claude-code")
 	}
 }

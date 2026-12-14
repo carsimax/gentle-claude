@@ -23,7 +23,7 @@ func TestSignPathFixturesExcludedFromModuleZip(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("export module source: %v: %s", err, out)
 	}
-	m := module.Version{Path: "github.com/gentleman-programming/gentle-ai/v5", Version: "v5.0.0"}
+	m := module.Version{Path: "github.com/carsimax/gentle-claude/v5", Version: "v5.0.0"}
 	file, err := os.Create(filepath.Join(t.TempDir(), "module.zip"))
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +41,7 @@ func TestSignPathFixturesExcludedFromModuleZip(t *testing.T) {
 		t.Fatal(err)
 	}
 	prefix := m.Path + "@" + m.Version + "/"
-	if _, err := fs.Stat(archive, prefix+"cmd/gentle-ai/main.go"); err != nil {
+	if _, err := fs.Stat(archive, prefix+"cmd/gentle-claude/main.go"); err != nil {
 		t.Fatalf("CLI entry point missing from module ZIP: %v", err)
 	}
 	for _, entry := range archive.File {

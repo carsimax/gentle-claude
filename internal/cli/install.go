@@ -6,7 +6,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 type InstallFlags struct {
@@ -22,20 +22,6 @@ type InstallFlags struct {
 
 	ForceCommunityTools bool
 
-	OpenCodeBackgroundSubagents    string
-	OpenCodeBackgroundSubagentsSet bool
-
-	PiBackgroundSubagents    string
-	PiBackgroundSubagentsSet bool
-
-	PiExcludePackages []string
-
-	ClaudeOrchestratorModules bool
-
-	// ClaudeOrchestratorMode is the validated --orchestrator-mode value
-	// ("" when the flag was not passed).
-	ClaudeOrchestratorMode string
-
 	// ClaudePermissionMode is the validated --permission-mode value
 	// ("" when the flag was not passed).
 	ClaudePermissionMode string
@@ -45,7 +31,7 @@ const installChannelHelp = "Gentle AI channel: stable (default), beta, or nightl
 
 func PrintInstallHelp(w io.Writer) {
 	fmt.Fprint(w, `USAGE
-  gentle-ai install [flags]
+  gentle-claude install [flags]
 
 FLAGS
   --agent, --agents <list>           Agents to install
@@ -55,23 +41,12 @@ FLAGS
   --preset <name>                    Preset to apply
   --scope global|workspace           Install scope (env: GENTLE_AI_INSTALL_SCOPE)
   --channel stable|beta|nightly      Release channel; nightly is an alias for beta (env: GENTLE_AI_CHANNEL)
-  --opencode-background-subagents=auto|on|off
-                                     Resolve OpenCode capability and manage a launcher when eligible; env: GENTLE_AI_OPENCODE_BACKGROUND_SUBAGENTS
-                                     auto inherits managed on/off, unsupported/unknown stays foreground, off removes only owned launchers
-  --pi-background-subagents=auto|on|off
-                                     Project the resolved Pi background-subagent policy for gentle-pi; env: GENTLE_AI_PI_BACKGROUND_SUBAGENTS
-                                     auto inherits a saved on/off; with none saved, gentle-pi's default (on) applies and no file is written
-                                     a saved off from before the default became on switches to on once; a later explicit off sticks
-                                     only managed policy files are ever overwritten
-  --pi-exclude-package <list>        Skip these managed Pi packages (exact sources, e.g. npm:gentle-pi; not npm:gentle-engram)
-                                     during the pi install (env: GENTLE_AI_PI_EXCLUDE_PACKAGES); not saved in state
   --force-community-tools            Reinstall the selected community tools at @latest and re-run their reconcile
                                      even when the installed CLI is already current and reconciled; nothing is uninstalled first
-  --claude-orchestrator-modules      Global Claude only: install the orchestrator as a core plus on-demand modules
-                                     under ~/.claude/gentle-ai/orchestrator/ (default off; see docs/rollback.md)
+  --claude-orchestrator-modules      Deprecated and ignored: the orchestrator is one minimal block, and install and
+                                     sync retire any module pilot under ~/.claude/gentle-ai/orchestrator/
   --orchestrator-mode organic|full-delegation
-                                     Claude Code workflow mode (default organic; saved in state, sync keeps it)
-                                     full-delegation routes every authorized change to a bounded writer agent
+                                     Deprecated and ignored: organic is the only orchestrator workflow
   --permission-mode yolo|super-yolo|chuck-norris
                                      Claude Code permission mode (default super-yolo; saved in state, sync keeps it)
                                      yolo adds a destructive-command guard; chuck-norris removes the gentle-ai deny list
@@ -81,17 +56,11 @@ FLAGS
 
 ISOLATED INSTALLS (absolute paths; all unset by default)
   GENTLE_AI_HOME=<dir>               Gentle AI state, backups and telemetry state instead of ~/.gentle-ai
-  GENTLE_AI_PI_CONFIG_DIR=<dir>      gentle-pi config folder for persona.json and background-subagents.json
-                                     instead of ~/.pi/gentle-ai (same folder as gentle-pi's GENTLE_PI_CONFIG_HOME)
   GENTLE_AI_ENGRAM_BIN=<file>        Use this Engram executable: no brew, download, go install or PATH change,
                                      and dependency detection runs no git, curl, node, npm, brew or go command
 
-PI ENGRAM
-  If the local Engram core lacks instance-id, install keeps the managed files
-  but exits with a verification error. Upgrade the named core before retrying.
-
 ORPHAN MODIFIERS
-  Rerun gentle-ai install with the required consumer added to your existing
+  Rerun gentle-claude install with the required consumer added to your existing
   component list, or remove the modifier. Components are not added automatically.
 `)
 }
@@ -99,6 +68,8 @@ ORPHAN MODIFIERS
 func ParseInstallFlags(args []string) (InstallFlags, error) {
 	var opts InstallFlags
 	orchestratorModeSet := false
+	var orchestratorMode string
+	var claudeOrchestratorModules bool
 	permissionModeSet := false
 
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
@@ -113,12 +84,9 @@ func ParseInstallFlags(args []string) (InstallFlags, error) {
 	fs.StringVar(&opts.Preset, "preset", "", "preset to apply")
 	fs.StringVar(&opts.Scope, "scope", "", "install scope: global (default) or workspace — env: GENTLE_AI_INSTALL_SCOPE")
 	fs.StringVar(&opts.Channel, "channel", "", installChannelHelp)
-	fs.StringVar(&opts.OpenCodeBackgroundSubagents, "opencode-background-subagents", "", "--opencode-background-subagents=auto|on|off; env: GENTLE_AI_OPENCODE_BACKGROUND_SUBAGENTS; eligible versions use a managed launcher")
-	fs.StringVar(&opts.PiBackgroundSubagents, "pi-background-subagents", "", "--pi-background-subagents=auto|on|off; env: GENTLE_AI_PI_BACKGROUND_SUBAGENTS; the resolved policy is projected for gentle-pi")
-	registerListFlag(fs, "pi-exclude-package", &opts.PiExcludePackages)
-	fs.StringVar(&opts.ClaudeOrchestratorMode, "orchestrator-mode", "", "--orchestrator-mode organic|full-delegation; Claude Code orchestrator workflow mode (saved in state)")
+	fs.StringVar(&orchestratorMode, "orchestrator-mode", "", "--orchestrator-mode organic|full-delegation; deprecated and ignored: organic is the only orchestrator workflow")
 	fs.StringVar(&opts.ClaudePermissionMode, "permission-mode", "", "--permission-mode yolo|super-yolo|chuck-norris; Claude Code permission mode (saved in state)")
-	fs.BoolVar(&opts.ClaudeOrchestratorModules, "claude-orchestrator-modules", false, "global Claude only: install the orchestrator as a core plus on-demand modules")
+	fs.BoolVar(&claudeOrchestratorModules, "claude-orchestrator-modules", false, "deprecated and ignored: the orchestrator is now one minimal block and an install retires any module pilot")
 	fs.BoolVar(&opts.ForceCommunityTools, "force-community-tools", false, "reinstall the selected community tools at @latest and re-run their reconcile even when the installed CLI is current")
 	fs.BoolVar(&opts.DryRun, "dry-run", false, "preview plan without executing")
 
@@ -131,10 +99,6 @@ func ParseInstallFlags(args []string) (InstallFlags, error) {
 	}
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
-		case "opencode-background-subagents":
-			opts.OpenCodeBackgroundSubagentsSet = true
-		case "pi-background-subagents":
-			opts.PiBackgroundSubagentsSet = true
 		case "orchestrator-mode":
 			orchestratorModeSet = true
 		case "permission-mode":
@@ -142,9 +106,12 @@ func ParseInstallFlags(args []string) (InstallFlags, error) {
 		}
 	})
 	if orchestratorModeSet {
-		if _, err := model.ParseClaudeOrchestratorMode(opts.ClaudeOrchestratorMode); err != nil {
+		if err := acceptDeprecatedOrchestratorMode(orchestratorMode); err != nil {
 			return InstallFlags{}, err
 		}
+	}
+	if claudeOrchestratorModules {
+		warnDeprecatedClaudeOrchestratorModules()
 	}
 
 	if permissionModeSet {

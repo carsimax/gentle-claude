@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 // versionPattern mirrors event.schema.json's `version` pattern: a numeric
@@ -36,20 +36,13 @@ func sanitizeVersion(v string) string {
 // needs updating by hand when a new agent or component ships (a schema
 // cannot import Go constants).
 var knownAgents = map[string]bool{
-	string(model.AgentClaudeCode): true, string(model.AgentOpenCode): true, string(model.AgentKilocode): true,
-	string(model.AgentGeminiCLI): true, string(model.AgentCursor): true, string(model.AgentVSCodeCopilot): true,
-	string(model.AgentCodex): true, string(model.AgentAntigravity): true, string(model.AgentWindsurf): true,
-	string(model.AgentKimi): true, string(model.AgentQwenCode): true, string(model.AgentKiroIDE): true,
-	string(model.AgentOpenClaw): true, string(model.AgentPi): true, string(model.AgentTrae): true,
-	string(model.AgentHermes): true, string(model.AgentConductor): true,
-	string(model.AgentGitHubCopilotCLI): true,
+	string(model.AgentClaudeCode): true,
 }
 
 var knownComponents = map[string]bool{
 	string(model.ComponentEngram): true, string(model.ComponentSDD): true, string(model.ComponentSkills): true,
 	string(model.ComponentContext7): true, string(model.ComponentPersona): true, string(model.ComponentPermission): true,
-	string(model.ComponentGGA): true, string(model.ComponentTheme): true, string(model.ComponentClaudeTheme): true,
-	string(model.ComponentOpenCodeGentleLogo): true,
+	string(model.ComponentTheme): true, string(model.ComponentClaudeTheme): true,
 }
 
 // filterKnown drops any value not present in known, rather than sending an

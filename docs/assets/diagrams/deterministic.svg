@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 680" width="1240" height="680" role="img" aria-labelledby="detTitle detDesc" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
   <title id="detTitle">Why the next step is deterministic</title>
-  <desc id="detDesc">A different agent, a different model, and a brand-new session all converge on the same thing: the gentle-ai binary. It reads the change state from files on disk and returns the only valid next transition, so no model votes on what comes next. The answer is always one of four public states — Working, Checking, Ready, or Needs your decision — and asking again tomorrow from another agent returns the same answer, because it was derived rather than improvised.</desc>
+  <desc id="detDesc">A different model, a different model, and a brand-new session all converge on the same thing: the gentle-ai binary. It reads the change state from files on disk and returns the only valid next transition, so no model votes on what comes next. The answer is always one of four public states — Working, Checking, Ready, or Needs your decision — and asking again tomorrow from another agent returns the same answer, because it was derived rather than improvised.</desc>
 
   <defs>
     <radialGradient id="detAmbient" cx="12%" cy="0%" r="70%">
@@ -24,8 +24,8 @@
 
   <!-- ============ 01 the askers ============ -->
   <rect x="40" y="182" width="250" height="92" rx="16" fill="#221820" stroke="#392A33"/>
-  <text x="64" y="220" font-size="15" font-weight="600" fill="#F7ECF2">A different agent</text>
-  <text x="64" y="244" font-size="11.5" fill="#9C8391">Pi, Codex, OpenCode, Claude Code</text>
+  <text x="64" y="220" font-size="15" font-weight="600" fill="#F7ECF2">A different model</text>
+  <text x="64" y="244" font-size="11.5" fill="#9C8391">Claude Code, any model</text>
 
   <rect x="40" y="292" width="250" height="92" rx="16" fill="#221820" stroke="#392A33"/>
   <text x="64" y="330" font-size="15" font-weight="600" fill="#F7ECF2">A different model</text>

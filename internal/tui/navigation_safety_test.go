@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/carsimax/gentle-claude/v5/internal/backup"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/tui/screens"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/screens"
 )
 
 func screenName(s Screen) string { return fmt.Sprintf("Screen#%d", int(s)) }
@@ -43,40 +43,6 @@ func TestResultScreensDoNotExposePhantomCursorRows(t *testing.T) {
 		if got := m.optionCount(); got != 0 {
 			t.Errorf("%s optionCount() = %d, want 0", screenName(screen), got)
 		}
-	}
-}
-
-func TestConditionalPickerNavigationResetsState(t *testing.T) {
-	t.Run("empty model picker back returns to configuration", func(t *testing.T) {
-		m := NewModel(system.DetectionResult{}, "dev")
-		m.Screen, m.ModelConfigMode, m.Cursor = ScreenModelPicker, true, 1
-		updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-		if got := updated.(Model).Screen; got != ScreenModelConfig {
-			t.Fatalf("screen = %v, want %v", got, ScreenModelConfig)
-		}
-	})
-
-	for _, tc := range []struct {
-		name   string
-		screen Screen
-	}{
-		{"Kiro", ScreenKiroModelPicker},
-		{"Codex", ScreenCodexModelPicker},
-	} {
-		t.Run(tc.name+" custom starts at first phase", func(t *testing.T) {
-			m := NewModel(system.DetectionResult{}, "dev")
-			m.Screen, m.Cursor = tc.screen, 3
-			if tc.screen == ScreenKiroModelPicker {
-				m.Cursor = 4 // Kiro has an additional Open Weight preset before Custom.
-				m.KiroModelPicker = screens.NewKiroModelPickerState()
-			} else {
-				m.CodexModelPicker = screens.NewCodexModelPickerState()
-			}
-			updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-			if got := updated.(Model).Cursor; got != 0 {
-				t.Fatalf("cursor = %d, want 0", got)
-			}
-		})
 	}
 }
 

@@ -10,23 +10,22 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/carsimax/gentle-claude/v5/internal/backup"
+	"github.com/carsimax/gentle-claude/v5/internal/cli"
+	componentuninstall "github.com/carsimax/gentle-claude/v5/internal/components/uninstall"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/pipeline"
+	"github.com/carsimax/gentle-claude/v5/internal/planner"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/skillregistry"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/statecoord"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/tui"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
+	"github.com/carsimax/gentle-claude/v5/internal/update/upgrade"
+	"github.com/carsimax/gentle-claude/v5/internal/verify"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/cli"
-	componentuninstall "github.com/gentleman-programming/gentle-ai/v5/internal/components/uninstall"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/shellinstaller"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/skillregistry"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/statecoord"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update/upgrade"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/verify"
 )
 
 // Version is set from main via ldflags at build time.
@@ -40,11 +39,7 @@ var (
 	selfUpdateFn              = selfUpdate
 	ensureCurrentOSSupported  = system.EnsureCurrentOSSupported
 	detectSystem              = system.Detect
-	runShellInstallSelection  = cli.RunShellInstallSelectionProcess
-	runInlineShellInstall     = func(ctx context.Context, request shellinstaller.UserInstallRequest, report func(shellinstaller.UserInstallProgress)) error {
-		return cli.RunShellInstallInline(ctx, cli.ShellInstallSelection{Request: request, Confirmed: true, Executed: true}, report, io.Discard)
-	}
-	runTUI = func(m tea.Model, opts ...tea.ProgramOption) (tea.Model, error) {
+	runTUI                    = func(m tea.Model, opts ...tea.ProgramOption) (tea.Model, error) {
 		p := tea.NewProgram(m, opts...)
 		return p.Run()
 	}
@@ -66,7 +61,7 @@ func Run() error {
 	return RunArgs(os.Args[1:], os.Stdout)
 }
 
-const nonInteractiveTUIError = "gentle-ai requires both stdin and stdout to be terminals (TTYs); use --version, gentle-ai update, or --help for non-interactive use"
+const nonInteractiveTUIError = "gentle-claude requires both stdin and stdout to be terminals (TTYs); use --version, gentle-claude update, or --help for non-interactive use"
 
 // clearPendingSyncAfterDeferredSync clears PendingSync under the canonical
 // install-state lock. It re-reads the latest state inside the lock so changes
@@ -89,12 +84,6 @@ func clearPendingSyncAfterDeferredSync(homeDir string, fallback state.InstallSta
 }
 
 func RunArgs(args []string, stdout io.Writer) error {
-	// Shell installation and ordinary owned launches bypass generic setup,
-	// detection, self-update and gates; each platform backend (Linux supervisor,
-	// Windows worker) validates its own physical limits.
-	if len(args) > 0 && args[0] == "shell" {
-		return cli.RunShell(args[1:], stdout)
-	}
 	if len(args) == 0 && (!isattyFn(os.Stdin.Fd()) || !isattyFn(os.Stdout.Fd())) {
 		return errors.New(nonInteractiveTUIError)
 	}
@@ -112,20 +101,12 @@ func RunArgs(args []string, stdout io.Writer) error {
 	if len(args) > 0 {
 		switch args[0] {
 		case "version", "--version", "-v":
-			_, _ = fmt.Fprintf(stdout, "gentle-ai %s\n", Version)
+			_, _ = fmt.Fprintf(stdout, "%s %s\n", cli.ExecutableName, Version)
 			return nil
 		case "help", "--help", "-h":
 			printHelp(stdout, Version)
 			return nil
-		case "bench-model-picker":
-			if handled, err := runBenchModelPickerCommand(args[1:], stdout); handled {
-				return err
-			}
 		case "uninstall":
-			if len(args) >= 2 && args[1] == "opencode-plugin" {
-				_, err := cli.RunUninstallOpenCodePlugin(args[2:], stdout)
-				return err
-			}
 			return runUninstall(args[1:], stdout)
 		case "skill-registry":
 			return runSkillRegistry(args[1:], stdout)
@@ -277,9 +258,8 @@ func RunArgs(args []string, stdout io.Writer) error {
 			printPostUpgradeDoctorAdvisory(stdout)
 		}
 
-		m := tui.NewModel(result, Version, installedState).WithShellInstaller().WithShellInstallRunner(runInlineShellInstall)
-		m.ExecuteFn = tuiExecuteWithBackground
-		m.ExecuteSDKFn = tuiExecuteWithSDK
+		m := tui.NewModel(result, Version, installedState)
+		m.ExecuteFn = tuiExecute
 		m.RestoreFn = tuiRestore
 		m.DeleteBackupFn = func(manifest backup.Manifest) error {
 			return backup.DeleteBackup(manifest)
@@ -307,14 +287,6 @@ func RunArgs(args []string, stdout io.Writer) error {
 		finalModel, err := runTUI(m, tea.WithAltScreen())
 		if err != nil {
 			return err
-		}
-		// Bubble Tea has restored the terminal before any installer runs.
-		if selector, ok := finalModel.(interface {
-			ShellInstallSelection() cli.ShellInstallSelection
-		}); ok {
-			if selection := selector.ShellInstallSelection(); selection.Confirmed && !selection.Executed {
-				return runShellInstallSelection(selection, stdout)
-			}
 		}
 		if latestVersion, ok := gentleAIUpgradeVersionFromTUI(finalModel); ok {
 			return restartAfterGentleAIUpgrade(latestVersion, stdout)
@@ -357,7 +329,7 @@ func RunArgs(args []string, stdout io.Writer) error {
 	case "doctor":
 		return cli.RunDoctor(context.Background(), stdout)
 	default:
-		return fmt.Errorf("unknown command %q — run 'gentle-ai help' for available commands", args[0])
+		return fmt.Errorf("unknown command %q — run 'gentle-claude help' for available commands", args[0])
 	}
 }
 
@@ -398,7 +370,7 @@ func gentleAIUpgradeVersionFromTUI(finalModel tea.Model) (string, bool) {
 
 func runSkillRegistry(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: gentle-ai skill-registry <refresh|list> [flags]")
+		return fmt.Errorf("usage: gentle-claude skill-registry <refresh|list> [flags]")
 	}
 	switch args[0] {
 	case "refresh":
@@ -559,10 +531,10 @@ func runUpdate(ctx context.Context, currentVersion string, profile system.Platfo
 	return nil
 }
 
-// runUpgrade handles the `gentle-ai upgrade [--dry-run] [tool...]` command.
+// runUpgrade handles the `gentle-claude upgrade [--dry-run] [tool...]` command.
 //
 // This command:
-//   - Checks for available updates for managed tools (gentle-ai, engram, gga)
+//   - Checks for available updates for managed tools (gentle-ai, engram)
 //   - Snapshots agent config paths before execution (config preservation by design)
 //   - Executes binary-only upgrades; does NOT invoke install or sync pipelines
 //   - Skips gentle-ai itself when running as a dev build (version="dev")
@@ -649,29 +621,11 @@ func updateCheckError(results []update.UpdateResult) error {
 var appUserHomeDir = os.UserHomeDir
 var appStateWriteReconciled = state.WriteReconciled
 
-func tuiExecuteWithBackground(
+func tuiExecute(
 	selection model.Selection,
 	resolved planner.ResolvedPlan,
 	detection system.DetectionResult,
-	background model.OpenCodeBackgroundIntent,
-	backgroundPersist model.OpenCodeBackgroundIntent,
-	piBackground model.PiBackgroundIntent,
-	piBackgroundPersist model.PiBackgroundIntent,
 	onProgress pipeline.ProgressFunc,
-) pipeline.ExecutionResult {
-	return tuiExecuteWithSDK(selection, resolved, detection, background, backgroundPersist, piBackground, piBackgroundPersist, onProgress, nil)
-}
-
-func tuiExecuteWithSDK(
-	selection model.Selection,
-	resolved planner.ResolvedPlan,
-	detection system.DetectionResult,
-	background model.OpenCodeBackgroundIntent,
-	backgroundPersist model.OpenCodeBackgroundIntent,
-	piBackground model.PiBackgroundIntent,
-	piBackgroundPersist model.PiBackgroundIntent,
-	onProgress pipeline.ProgressFunc,
-	consent *cli.OpenCodeSDKConsent,
 ) pipeline.ExecutionResult {
 	restoreCommandOutput := cli.SetCommandOutputStreaming(false)
 	defer restoreCommandOutput()
@@ -684,16 +638,11 @@ func tuiExecuteWithSDK(
 	profile := cli.ResolveInstallProfile(detection)
 	resolved.PlatformDecision = planner.PlatformDecisionFromProfile(profile)
 
-	// The TUI never chooses the Claude workflow mode, so a saved one must keep
-	// applying to what this install renders and persists.
-	if persisted, readErr := state.Read(homeDir); readErr == nil && selection.ClaudeOrchestratorMode == "" {
-		selection.ClaudeOrchestratorMode = persisted.ClaudeOrchestratorMode
-	}
 	if persisted, readErr := state.Read(homeDir); readErr == nil && selection.ClaudePermissionMode == "" {
 		selection.ClaudePermissionMode = persisted.ClaudePermissionMode
 	}
 
-	execResult, orchestrator, codexServiceTier := cli.ExecuteTUIInstallRecordingCodexServiceTier(homeDir, selection, resolved, profile, background, piBackground, onProgress, consent)
+	execResult, orchestrator := cli.ExecuteTUIInstall(homeDir, selection, resolved, profile, onProgress)
 	// The TUI settles asynchronously: keep its deduplicated rollback snapshot
 	// until state persistence succeeds or the failure has been compensated.
 	if orchestrator != nil {
@@ -719,24 +668,9 @@ func tuiExecuteWithSDK(
 			installState.CommunityToolsConfigured = true
 			installState.ClaudeModelAssignments = claudeLegacyAssignmentsForState(selection.ClaudeModelAssignments, claudePhaseState)
 			installState.ClaudePhaseAssignments = claudePhaseState
-			installState.KiroModelAssignments = kiroAliasesToStrings(selection.KiroModelAssignments)
-			installState.AntigravityModelAssignments = model.AntigravityModelTiersToStrings(selection.AntigravityModelAssignments)
-			installState.CodexModelAssignments = codexEffortsToStrings(selection.CodexModelAssignments)
-			installState.CodexOrchestratorAssignment = codexOrchestratorToState(selection.CodexOrchestratorAssignment)
-			if codexServiceTier != nil { // only what engram actually left in config.toml
-				installState.CodexServiceTier = *codexServiceTier
-			}
-			installState.CodexCarrilModelAssignments = selection.CodexCarrilModelAssignments
-			installState.CodexPhaseModelAssignments = selection.CodexPhaseModelAssignments
-			installState.ModelAssignments = modelAssignmentsToState(selection.ModelAssignments)
 			installState.Persona = string(selection.Persona)
-			installState.RecordClaudeOrchestratorMode(selection.ClaudeOrchestratorMode)
 			installState.RecordClaudePermissionMode(selection.ClaudePermissionMode)
 			installState.SetSelection(cli.PersistableSelection(selection))
-			if backgroundPersist != "" {
-				installState.BackgroundIntent = backgroundPersist
-			}
-			installState.RecordPiBackground(piBackgroundPersist)
 			if writeErr := appStateWriteReconciled(homeDir, installState); writeErr != nil {
 				return fmt.Errorf("persist install state: %w", writeErr)
 			}
@@ -825,7 +759,7 @@ func tuiSyncDetailed(homeDir string) tui.SyncDetailedFunc {
 // when some selected agent was skipped.
 func runTUISync(homeDir string, overrides *model.SyncOverrides) ([]string, []string, error) {
 	agentIDs := syncAgentIDs(homeDir, overrides)
-	syncFlags := cli.SyncFlags{IncludePermissions: syncShouldIncludePermissions(agentIDs)}
+	syncFlags := cli.SyncFlags{}
 	selection := cli.BuildSyncSelection(syncFlags, agentIDs)
 
 	// Load persisted model assignments so a plain sync (no overrides)
@@ -889,24 +823,12 @@ func syncAgentIDs(homeDir string, overrides *model.SyncOverrides) []model.AgentI
 	return ids
 }
 
-func syncShouldIncludePermissions(agentIDs []model.AgentID) bool {
-	for _, id := range agentIDs {
-		if id == model.AgentCodex {
-			return true
-		}
-	}
-	return false
-}
-
 func syncArgsForDiscoveredAgents(homeDir string) []string {
 	if persisted, err := state.Read(homeDir); err == nil && persisted.SelectionConfigured {
 		if (model.Selection{Components: persisted.Components}).HasComponent(model.ComponentPermission) {
 			return []string{"--include-permissions"}
 		}
 		return nil
-	}
-	if syncShouldIncludePermissions(cli.DiscoverAgents(homeDir)) {
-		return []string{"--include-permissions"}
 	}
 	return nil
 }
@@ -917,18 +839,12 @@ func applyOverrides(selection *model.Selection, overrides *model.SyncOverrides) 
 	if overrides == nil {
 		return
 	}
-	if overrides.ModelAssignments != nil {
-		selection.ModelAssignments = overrides.ModelAssignments
-	}
 	if overrides.ClaudeModelAssignments != nil {
 		selection.ClaudeModelAssignments = overrides.ClaudeModelAssignments
 	}
 	if overrides.ClaudePhaseAssignments != nil {
 		selection.ClaudePhaseAssignments = overrides.ClaudePhaseAssignments
 		selection.ClaudeModelAssignments = nil
-	}
-	if overrides.ClaudeOrchestratorMode != "" {
-		selection.ClaudeOrchestratorMode = overrides.ClaudeOrchestratorMode
 	}
 	if overrides.ClaudePermissionMode != "" {
 		selection.ClaudePermissionMode = overrides.ClaudePermissionMode
@@ -939,43 +855,11 @@ func applyOverrides(selection *model.Selection, overrides *model.SyncOverrides) 
 			selection.PermissionClaudeOnly = true
 		}
 	}
-	if overrides.KiroModelAssignments != nil {
-		selection.KiroModelAssignments = overrides.KiroModelAssignments
-	}
-	if overrides.AntigravityModelAssignments != nil {
-		selection.AntigravityModelAssignments = overrides.AntigravityModelAssignments
-	}
-	if overrides.ClearCodexOrchestratorAssignment {
-		selection.CodexOrchestratorAssignment = nil
-		selection.ClearCodexOrchestratorAssignment = true
-	} else if overrides.CodexOrchestratorAssignment != nil {
-		selection.CodexOrchestratorAssignment = overrides.CodexOrchestratorAssignment
-		selection.ClearCodexOrchestratorAssignment = false
-	}
-	if overrides.CodexServiceTier != nil {
-		selection.CodexServiceTier = *overrides.CodexServiceTier
-	}
-	if overrides.CodexModelAssignments != nil {
-		selection.CodexModelAssignments = overrides.CodexModelAssignments
-	}
-	if overrides.CodexCarrilModelAssignments != nil {
-		selection.CodexCarrilModelAssignments = overrides.CodexCarrilModelAssignments
-	}
-	if overrides.CodexPhaseModelAssignments != nil {
-		selection.CodexPhaseModelAssignments = overrides.CodexPhaseModelAssignments
-	}
 	if overrides.SDDMode != "" {
 		selection.SDDMode = overrides.SDDMode
 	}
 	if overrides.StrictTDD != nil {
 		selection.StrictTDD = *overrides.StrictTDD
-	}
-	// A persisted component selection loaded earlier via loadPersistedAssignments
-	// may omit the SDD component. When the caller explicitly asked for model
-	// assignment work through this override, that request must not be silently
-	// dropped — see issue #3430.
-	if model.CarriesSDDWork(overrides.ModelAssignments) {
-		selection.EnsureComponent(model.ComponentSDD)
 	}
 }
 
@@ -989,9 +873,6 @@ func loadPersistedAssignments(homeDir string, selection *model.Selection) {
 		return
 	}
 	cli.RestorePersistedSelection(selection, s, cli.SyncFlags{})
-	if selection.ClaudeOrchestratorMode == "" {
-		selection.ClaudeOrchestratorMode = s.ClaudeOrchestratorMode
-	}
 	if selection.ClaudePermissionMode == "" {
 		selection.ClaudePermissionMode = s.ClaudePermissionMode
 	}
@@ -1012,68 +893,15 @@ func loadPersistedAssignments(homeDir string, selection *model.Selection) {
 		}
 		selection.ClaudeModelAssignments = m
 	}
-	if len(selection.KiroModelAssignments) == 0 && len(s.KiroModelAssignments) > 0 {
-		m := make(map[string]model.KiroModelAlias, len(s.KiroModelAssignments))
-		for k, v := range s.KiroModelAssignments {
-			m[k] = model.KiroModelAlias(v)
-		}
-		selection.KiroModelAssignments = m
-	}
-	if len(selection.AntigravityModelAssignments) == 0 {
-		selection.AntigravityModelAssignments = model.AntigravityModelTiersFromStrings(s.AntigravityModelAssignments)
-	}
-	if len(selection.CodexModelAssignments) == 0 && len(s.CodexModelAssignments) > 0 {
-		m := make(map[string]model.CodexEffort, len(s.CodexModelAssignments))
-		for k, v := range s.CodexModelAssignments {
-			m[k] = model.CodexEffort(v)
-		}
-		selection.CodexModelAssignments = m
-	}
-	if len(selection.CodexCarrilModelAssignments) == 0 && len(s.CodexCarrilModelAssignments) > 0 {
-		selection.CodexCarrilModelAssignments = model.MigrateLegacyCodexCarrilDefaults(s.CodexCarrilModelAssignments)
-	}
-	if len(selection.CodexPhaseModelAssignments) == 0 && len(s.CodexPhaseModelAssignments) > 0 {
-		m := make(map[string]string, len(s.CodexPhaseModelAssignments))
-		for k, v := range s.CodexPhaseModelAssignments {
-			m[k] = v
-		}
-		selection.CodexPhaseModelAssignments = m
-	}
-	if !selection.ClearCodexOrchestratorAssignment && selection.CodexOrchestratorAssignment == nil && s.CodexOrchestratorAssignment != nil {
-		selection.CodexOrchestratorAssignment = codexOrchestratorFromState(s.CodexOrchestratorAssignment)
-	}
-	if model.ValidCodexServiceTier(s.CodexServiceTier) {
-		selection.CodexServiceTier, selection.CodexManagedServiceTier = s.CodexServiceTier, s.CodexServiceTier
-	}
-	if len(selection.ModelAssignments) == 0 && len(s.ModelAssignments) > 0 {
-		m := make(map[string]model.ModelAssignment, len(s.ModelAssignments))
-		for k, v := range s.ModelAssignments {
-			m[k] = model.ModelAssignment{ProviderID: v.ProviderID, ModelID: v.ModelID, Effort: v.Effort}
-		}
-		selection.ModelAssignments = m
-	}
 }
 
 // persistAssignments writes the model assignments from selection back to
 // state.json using a read-merge-write pattern so that other fields
 // (InstalledAgents) are not lost.
-//
-// For CodexPhaseModelAssignments the function distinguishes three states:
-//   - nil: not provided (partial sync) — leave the existing state value untouched.
-//   - non-nil, len > 0: new per-phase assignments — write them.
-//   - non-nil, len == 0: explicit clear signal (preset selected) — delete the key.
 func persistAssignments(homeDir string, selection model.Selection) error {
 	hasAssignmentSignal := selection.ClaudeModelAssignments != nil ||
-		selection.ClaudePhaseAssignments != nil ||
-		selection.KiroModelAssignments != nil ||
-		selection.AntigravityModelAssignments != nil ||
-		selection.ModelAssignments != nil ||
-		selection.CodexModelAssignments != nil ||
-		selection.CodexOrchestratorAssignment != nil ||
-		selection.ClearCodexOrchestratorAssignment ||
-		selection.CodexCarrilModelAssignments != nil ||
-		selection.CodexPhaseModelAssignments != nil
-	if len(selection.ClaudeModelAssignments) == 0 && len(selection.ClaudePhaseAssignments) == 0 && len(selection.KiroModelAssignments) == 0 && len(selection.ModelAssignments) == 0 && len(selection.CodexModelAssignments) == 0 && len(selection.CodexCarrilModelAssignments) == 0 && len(selection.CodexPhaseModelAssignments) == 0 && !hasAssignmentSignal {
+		selection.ClaudePhaseAssignments != nil
+	if len(selection.ClaudeModelAssignments) == 0 && len(selection.ClaudePhaseAssignments) == 0 && !hasAssignmentSignal {
 		return nil
 	}
 	// The whole read-modify-write runs under the canonical install-state lock:
@@ -1103,50 +931,6 @@ func persistAssignments(homeDir string, selection model.Selection) error {
 				current.ClaudePhaseAssignments = nil
 			}
 			current.ClaudeModelAssignments = nil
-		}
-		if selection.KiroModelAssignments != nil {
-			if len(selection.KiroModelAssignments) > 0 {
-				current.KiroModelAssignments = kiroAliasesToStrings(selection.KiroModelAssignments)
-			} else {
-				current.KiroModelAssignments = nil
-			}
-		}
-		if selection.AntigravityModelAssignments != nil {
-			current.AntigravityModelAssignments = model.AntigravityModelTiersToStrings(selection.AntigravityModelAssignments)
-		}
-		if selection.ClearCodexOrchestratorAssignment {
-			current.CodexOrchestratorAssignment = nil
-		} else if selection.CodexOrchestratorAssignment != nil {
-			current.CodexOrchestratorAssignment = codexOrchestratorToState(selection.CodexOrchestratorAssignment)
-		}
-		if selection.CodexModelAssignments != nil {
-			if len(selection.CodexModelAssignments) > 0 {
-				current.CodexModelAssignments = codexEffortsToStrings(selection.CodexModelAssignments)
-			} else {
-				current.CodexModelAssignments = nil
-			}
-		}
-		if selection.CodexCarrilModelAssignments != nil {
-			if len(selection.CodexCarrilModelAssignments) > 0 {
-				current.CodexCarrilModelAssignments = selection.CodexCarrilModelAssignments
-			} else {
-				current.CodexCarrilModelAssignments = nil
-			}
-		}
-		// non-nil, len > 0 → write; non-nil, len == 0 → clear (explicit preset signal); nil → leave untouched.
-		if selection.CodexPhaseModelAssignments != nil {
-			if len(selection.CodexPhaseModelAssignments) > 0 {
-				current.CodexPhaseModelAssignments = selection.CodexPhaseModelAssignments
-			} else {
-				current.CodexPhaseModelAssignments = nil
-			}
-		}
-		if selection.ModelAssignments != nil {
-			if len(selection.ModelAssignments) > 0 {
-				current.ModelAssignments = modelAssignmentsToState(selection.ModelAssignments)
-			} else {
-				current.ModelAssignments = nil
-			}
 		}
 		return state.Write(homeDir, current)
 	})
@@ -1187,43 +971,6 @@ func claudePhaseAssignmentsToState(m map[string]model.ClaudePhaseAssignment) map
 			continue
 		}
 		out[k] = state.ClaudePhaseAssignmentState{Model: string(v.Model), Effort: string(v.Effort)}
-	}
-	return out
-}
-
-func kiroAliasesToStrings(m map[string]model.KiroModelAlias) map[string]string {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make(map[string]string, len(m))
-	for k, v := range m {
-		out[k] = string(v)
-	}
-	return out
-}
-
-// codexEffortsToStrings converts a typed CodexEffort map to plain strings
-// for JSON serialisation in state.json.
-func codexEffortsToStrings(m map[string]model.CodexEffort) map[string]string {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make(map[string]string, len(m))
-	for k, v := range m {
-		out[k] = string(v)
-	}
-	return out
-}
-
-// modelAssignmentsToState converts model.ModelAssignment maps to the
-// state-serialisable form.
-func modelAssignmentsToState(m map[string]model.ModelAssignment) map[string]state.ModelAssignmentState {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make(map[string]state.ModelAssignmentState, len(m))
-	for k, v := range m {
-		out[k] = state.ModelAssignmentState{ProviderID: v.ProviderID, ModelID: v.ModelID, Effort: v.Effort}
 	}
 	return out
 }
@@ -1275,20 +1022,6 @@ func isExplicitUpdateFlow(args []string) bool {
 		return false
 	}
 	return args[0] == "update" || args[0] == "upgrade"
-}
-
-func codexOrchestratorToState(a *model.CodexOrchestratorAssignment) *state.CodexOrchestratorAssignmentState {
-	if a == nil {
-		return nil
-	}
-	return &state.CodexOrchestratorAssignmentState{Model: a.Model, Effort: string(a.Effort)}
-}
-
-func codexOrchestratorFromState(a *state.CodexOrchestratorAssignmentState) *model.CodexOrchestratorAssignment {
-	if a == nil {
-		return nil
-	}
-	return &model.CodexOrchestratorAssignment{Model: a.Model, Effort: model.CodexEffort(a.Effort)}
 }
 
 // tuiReviewStoreSurvey reports what a review store reset would remove for the

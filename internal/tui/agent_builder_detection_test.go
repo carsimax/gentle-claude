@@ -3,9 +3,9 @@ package tui
 import (
 	"testing"
 
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 // Issue #268: View and optionCount run on every frame and keypress, so they
@@ -43,7 +43,7 @@ func TestCreateAgentRefreshesAgentBuilderEngines(t *testing.T) {
 	available := false
 	original := agentBuilderEngineAvailableFn
 	agentBuilderEngineAvailableFn = func(id model.AgentID) bool {
-		return available && id == model.AgentCodex
+		return available && id == model.AgentClaudeCode
 	}
 	t.Cleanup(func() { agentBuilderEngineAvailableFn = original })
 
@@ -61,7 +61,7 @@ func TestCreateAgentRefreshesAgentBuilderEngines(t *testing.T) {
 	if got.Screen != ScreenAgentBuilderEngine {
 		t.Fatalf("screen = %v, want ScreenAgentBuilderEngine after refresh", got.Screen)
 	}
-	if len(got.AgentBuilder.AvailableEngines) != 1 || got.AgentBuilder.AvailableEngines[0] != model.AgentCodex {
-		t.Fatalf("AvailableEngines = %v, want [codex]", got.AgentBuilder.AvailableEngines)
+	if len(got.AgentBuilder.AvailableEngines) != 1 || got.AgentBuilder.AvailableEngines[0] != model.AgentClaudeCode {
+		t.Fatalf("AvailableEngines = %v, want [claude-code]", got.AgentBuilder.AvailableEngines)
 	}
 }

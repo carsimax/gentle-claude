@@ -76,8 +76,8 @@ try {
     if ($ExpectedCertificateSha256 -cnotmatch '^[0-9a-fA-F]{64}$') { throw 'Invalid expected certificate SHA256' }
     $expected = $ExpectedCertificateSha256.ToUpperInvariant()
     $machines = [ordered]@{
-        'gentle-ai-windows-amd64.exe' = 0x8664
-        'gentle-ai-windows-arm64.exe' = 0xAA64
+        'gentle-claude-windows-amd64.exe' = 0x8664
+        'gentle-claude-windows-arm64.exe' = 0xAA64
     }
     $items = @(Get-ChildItem -LiteralPath $Directory -Force)
     if ($items.Count -ne 2) { throw 'Expected exactly two files' }

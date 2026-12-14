@@ -24,7 +24,7 @@ func TestReleasedSDDAgentDigestsMatchGenerator(t *testing.T) {
 		}
 		t.Fatalf("generator failed: %v\n%s", err, output)
 	}
-	for _, name := range []string{"sdd_agent_digests.go", "opencode_sdd_digests.go", "sdd_asset_digests.go"} {
+	for _, name := range []string{"sdd_agent_digests.go", "sdd_asset_digests.go"} {
 		want, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
@@ -75,7 +75,7 @@ func runDigestGenerator(t *testing.T, dir string, env ...string) ([]byte, error)
 	if output, err := exec.Command("go", "build", "-o", bin, "../../../scripts/gen-sdd-agent-digests").CombinedOutput(); err != nil {
 		t.Fatalf("build generator: %v\n%s", err, output)
 	}
-	cmd := exec.Command(bin, filepath.Join(dir, "sdd_agent_digests.go"), filepath.Join(dir, "opencode_sdd_digests.go"), filepath.Join(dir, "sdd_asset_digests.go"))
+	cmd := exec.Command(bin, filepath.Join(dir, "sdd_agent_digests.go"), filepath.Join(dir, "sdd_asset_digests.go"))
 	cmd.Env = append(os.Environ(), env...)
 	return cmd.CombinedOutput()
 }
@@ -106,11 +106,10 @@ func (r genSDDRepo) git(args ...string) {
 func (r genSDDRepo) release(tag, apply string) {
 	r.t.Helper()
 	for name, content := range map[string]string{
-		"gentleman.yaml":                  "version: \"1\"\nagent:\n  name: gentleman\n  subagents:\n    sdd-apply:\n      path: ./sdd-apply.yaml\n",
-		"sdd-apply.yaml":                  apply,
+		"sdd-apply.md":                    apply,
 		"../../skills/sdd-apply/SKILL.md": apply,
 	} {
-		path := filepath.Join(r.dir, "internal", "assets", "kimi", "agents", name)
+		path := filepath.Join(r.dir, "internal", "assets", "claude", "agents", name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			r.t.Fatal(err)
 		}
@@ -148,10 +147,9 @@ func TestSDDAgentDigestGeneratorRefusesMissingIntermediateTags(t *testing.T) {
 	repo.release("v3.7.0", "name: sdd-apply\n")
 	repo.git("tag", "v4.0.0")
 	registry := filepath.Join(t.TempDir(), "sdd_agent_digests.go")
-	openCodeRegistry := filepath.Join(t.TempDir(), "opencode_sdd_digests.go")
 	assetRegistry := filepath.Join(t.TempDir(), "sdd_asset_digests.go")
 	run := func() (string, error) {
-		cmd := exec.Command(generator, registry, openCodeRegistry, assetRegistry)
+		cmd := exec.Command(generator, registry, assetRegistry)
 		cmd.Dir, cmd.Env = repo.dir, repo.env
 		out, err := cmd.CombinedOutput()
 		return string(out), err
@@ -177,7 +175,7 @@ func TestSDDAgentDigestGeneratorRefusesMissingIntermediateTags(t *testing.T) {
 	if err := os.WriteFile(registry, []byte(edited), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{openCodeRegistry, assetRegistry} {
+	for _, file := range []string{assetRegistry} {
 		recorded, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)

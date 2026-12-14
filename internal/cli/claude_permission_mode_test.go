@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
 )
 
 func claudeSettingsPath(home string) string { return filepath.Join(home, ".claude", "settings.json") }
@@ -130,51 +130,5 @@ func TestPlainInstallDoesNotApplyPermissionsOrPersistMode(t *testing.T) {
 	}
 	if got := persistedPermissionMode(t, home); got != "" {
 		t.Fatalf("persisted = %q", got)
-	}
-}
-
-func geminiSettings(home string) string {
-	raw, _ := os.ReadFile(filepath.Join(home, ".gemini", "settings.json"))
-	return string(raw)
-}
-
-func TestExplicitPermissionModeAppliesPermissionsOnlyToClaude(t *testing.T) {
-	home := stubClaudeModeHome(t)
-	args := []string{"--agent", "claude-code,gemini-cli", "--component", "persona", "--scope", "global", "--permission-mode", "chuck-norris"}
-	if _, err := RunInstall(args, macOSDetectionResult()); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(readClaudeSettings(t, home), "bypassPermissions") {
-		t.Fatal("Claude must get the permission mode")
-	}
-	if strings.Contains(geminiSettings(home), "auto_edit") {
-		t.Fatalf("install: forced mode leaked into Gemini settings:\n%s", geminiSettings(home))
-	}
-
-	if _, err := RunSync([]string{"--agent", "claude-code,gemini-cli", "--scope", "global", "--permission-mode", "yolo"}); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(geminiSettings(home), "auto_edit") {
-		t.Fatalf("sync: forced mode leaked into Gemini settings:\n%s", geminiSettings(home))
-	}
-	if !strings.Contains(readClaudeSettings(t, home), "claude-guard") {
-		t.Fatal("sync yolo must still reach Claude")
-	}
-}
-
-func TestExplicitPermissionsComponentStillAppliesToOtherAgents(t *testing.T) {
-	home := stubClaudeModeHome(t)
-	args := []string{"--agent", "claude-code,gemini-cli", "--component", "persona,permissions", "--scope", "global", "--permission-mode", "chuck-norris"}
-	if _, err := RunInstall(args, macOSDetectionResult()); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(geminiSettings(home), "auto_edit") {
-		t.Fatalf("explicit permissions component must still configure Gemini:\n%s", geminiSettings(home))
-	}
-	if _, err := RunSync([]string{"--agent", "claude-code,gemini-cli", "--scope", "global", "--include-permissions", "--permission-mode", "yolo"}); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(geminiSettings(home), "auto_edit") {
-		t.Fatal("sync --include-permissions must still configure Gemini")
 	}
 }

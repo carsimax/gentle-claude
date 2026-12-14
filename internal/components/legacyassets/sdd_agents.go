@@ -1,6 +1,6 @@
 package legacyassets
 
-//go:generate go run ../../../scripts/gen-sdd-agent-digests sdd_agent_digests.go opencode_sdd_digests.go sdd_asset_digests.go
+//go:generate go run ../../../scripts/gen-sdd-agent-digests sdd_agent_digests.go sdd_asset_digests.go
 
 import (
 	"crypto/sha256"
@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 	"gopkg.in/yaml.v3"
 )
 
@@ -21,9 +21,6 @@ import (
 // rendered them from. Every release installed them in adapter.SubAgentsDir.
 var SDDAgentFamilies = map[model.AgentID]string{
 	model.AgentClaudeCode: "claude",
-	model.AgentKiroIDE:    "kiro",
-	model.AgentCursor:     "cursor",
-	model.AgentKimi:       "kimi",
 }
 
 var (
@@ -141,19 +138,6 @@ func OwnsRetiredSDDAgent(agent model.AgentID, name string, content []byte) bool 
 		return false
 	}
 	return slices.Contains(releasedSDDAgentDigests[family+"/"+name], SDDAgentDigest(string(content)))
-}
-
-// OwnsPreLedgerNativeAgent reports whether content is a retained native agent
-// file exactly as a release before the v4.0.0 ownership ledger shipped it.
-// Kimi's v3 gentleman.yaml is the only such file: it declared every SDD
-// subagent by path, and without this proof a v3-inherited copy could never
-// be rewritten, so its SDD subagents could never be retired.
-func OwnsPreLedgerNativeAgent(agent model.AgentID, name string, content []byte) bool {
-	family, ok := SDDAgentFamilies[agent]
-	if !ok || len(content) == 0 {
-		return false
-	}
-	return slices.Contains(releasedPreLedgerNativeAgentDigests[family+"/"+name], SDDAgentDigest(string(content)))
 }
 
 // PreserveReason says why retirement kept an inventory file.
@@ -388,7 +372,7 @@ func (r RetireResult) ManualActions() []string {
 		}
 	}
 	for _, reference := range r.Referenced {
-		actions = append(actions, fmt.Sprintf("%s still references retired SDD agent files %s, so they were kept to avoid breaking it. SDD was retired in v4.0.0: remove those subagent entries from it (or move or delete it), then rerun `gentle-ai sync` to retire them.", reference.Parent, strings.Join(reference.Agents, ", ")))
+		actions = append(actions, fmt.Sprintf("%s still references retired SDD agent files %s, so they were kept to avoid breaking it. SDD was retired in v4.0.0: remove those subagent entries from it (or move or delete it), then rerun `gentle-claude sync` to retire them.", reference.Parent, strings.Join(reference.Agents, ", ")))
 	}
 	return actions
 }

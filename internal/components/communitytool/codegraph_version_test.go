@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 func TestParseCodeGraphVersion(t *testing.T) {
@@ -67,24 +67,22 @@ func stubCodeGraphVersion(t *testing.T, version string, ok bool) {
 	t.Cleanup(func() { codeGraphInstalledVersion = previous })
 }
 
-// installHomeWithTwoNativeTargets mirrors the reporter's machine: an already
+// installHomeWithClaudeTarget mirrors the reporter's machine: an already
 // available CodeGraph CLI plus two detected native-target agents, one of which
 // is not yet wired.
-func installHomeWithTwoNativeTargets(t *testing.T) string {
+func installHomeWithClaudeTarget(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	mustWrite(t, filepath.Join(home, ".claude", "settings.json"), `{}`)
-	mustWrite(t, filepath.Join(home, ".cursor", "mcp.json"), `{}`)
 	return home
 }
 
 func TestInstallDropsBlindTargetsWhenInstalledCodeGraphPredatesTheContract(t *testing.T) {
-	home := installHomeWithTwoNativeTargets(t)
+	home := installHomeWithClaudeTarget(t)
 	stubCodeGraphVersion(t, "0.9.3", true)
 
 	result, err := InstallWithHome(model.CommunityToolCodeGraph, "/work/project", home, RunnerFunc(func(string, ...string) error {
 		mustWrite(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"codegraph":{"command":"codegraph","args":["serve","--mcp"]}}}`)
-		mustWrite(t, filepath.Join(home, ".cursor", "mcp.json"), `{"mcpServers":{"codegraph":{"command":"codegraph"}}}`)
 		return nil
 	}), DetectorFunc(func(string) (string, error) { return "/bin/codegraph", nil }))
 	if err != nil {
@@ -107,19 +105,18 @@ func TestInstallDropsBlindTargetsWhenInstalledCodeGraphPredatesTheContract(t *te
 }
 
 func TestInstallKeepsExplicitTargetsWhenInstalledCodeGraphMeetsTheContract(t *testing.T) {
-	home := installHomeWithTwoNativeTargets(t)
+	home := installHomeWithClaudeTarget(t)
 	stubCodeGraphVersion(t, codeGraphUpstreamVersion, true)
 
 	result, err := InstallWithHome(model.CommunityToolCodeGraph, "/work/project", home, RunnerFunc(func(string, ...string) error {
 		mustWrite(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"codegraph":{"command":"codegraph","args":["serve","--mcp"]}}}`)
-		mustWrite(t, filepath.Join(home, ".cursor", "mcp.json"), `{"mcpServers":{"codegraph":{"command":"codegraph"}}}`)
 		return nil
 	}), DetectorFunc(func(string) (string, error) { return "/bin/codegraph", nil }))
 	if err != nil {
 		t.Fatalf("InstallWithHome() error = %v", err)
 	}
 
-	want := []string{"codegraph install --target claude,cursor --location global --yes"}
+	want := []string{"codegraph install --target claude --location global --yes"}
 	if !reflect.DeepEqual(result.CommandsRun, want) {
 		t.Fatalf("CommandsRun = %#v, want %#v", result.CommandsRun, want)
 	}
@@ -129,26 +126,25 @@ func TestInstallKeepsExplicitTargetsWhenInstalledCodeGraphMeetsTheContract(t *te
 }
 
 func TestInstallKeepsExplicitTargetsWhenVersionProbeCannotDetermineAVersion(t *testing.T) {
-	home := installHomeWithTwoNativeTargets(t)
+	home := installHomeWithClaudeTarget(t)
 	stubCodeGraphVersion(t, "", false)
 
 	result, err := InstallWithHome(model.CommunityToolCodeGraph, "/work/project", home, RunnerFunc(func(string, ...string) error {
 		mustWrite(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"codegraph":{"command":"codegraph","args":["serve","--mcp"]}}}`)
-		mustWrite(t, filepath.Join(home, ".cursor", "mcp.json"), `{"mcpServers":{"codegraph":{"command":"codegraph"}}}`)
 		return nil
 	}), DetectorFunc(func(string) (string, error) { return "/bin/codegraph", nil }))
 	if err != nil {
 		t.Fatalf("InstallWithHome() error = %v", err)
 	}
 
-	want := []string{"codegraph install --target claude,cursor --location global --yes"}
+	want := []string{"codegraph install --target claude --location global --yes"}
 	if !reflect.DeepEqual(result.CommandsRun, want) {
 		t.Fatalf("CommandsRun = %#v, want unchanged behaviour when the probe is inconclusive", result.CommandsRun)
 	}
 }
 
 func TestInstallProbesTheResolvedCLIPathNotABareName(t *testing.T) {
-	home := installHomeWithTwoNativeTargets(t)
+	home := installHomeWithClaudeTarget(t)
 	previous := codeGraphInstalledVersion
 	probed := make([]string, 0, 1)
 	codeGraphInstalledVersion = func(cliPath string) (string, bool) {
@@ -159,7 +155,6 @@ func TestInstallProbesTheResolvedCLIPathNotABareName(t *testing.T) {
 
 	if _, err := InstallWithHome(model.CommunityToolCodeGraph, "/work/project", home, RunnerFunc(func(string, ...string) error {
 		mustWrite(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"codegraph":{"command":"codegraph","args":["serve","--mcp"]}}}`)
-		mustWrite(t, filepath.Join(home, ".cursor", "mcp.json"), `{"mcpServers":{"codegraph":{"command":"codegraph"}}}`)
 		return nil
 	}), DetectorFunc(func(string) (string, error) { return "/opt/tools/codegraph", nil })); err != nil {
 		t.Fatalf("InstallWithHome() error = %v", err)
@@ -175,7 +170,7 @@ func TestInstallProbesTheResolvedCLIPathNotABareName(t *testing.T) {
 // returns the Result, so the reason and the resolving command survive the
 // rollback rather than being replaced by a raw upstream error.
 func TestInstallCarriesTheVersionGapNoteThroughTheRollbackPath(t *testing.T) {
-	home := installHomeWithTwoNativeTargets(t)
+	home := installHomeWithClaudeTarget(t)
 	stubCodeGraphVersion(t, "0.9.3", true)
 
 	result, err := InstallWithHome(model.CommunityToolCodeGraph, "/work/project", home, RunnerFunc(func(string, ...string) error {

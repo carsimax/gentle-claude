@@ -1,8 +1,8 @@
 {
-  "name": "gentleman-ai-installer",
+  "name": "gentle-claude-installer",
   "version": "1.0.0",
   "private": true,
-  "description": "Gentle-AI — ecosystem, frameworks, and workflows for AI coding agents.",
+  "description": "Gentle-Claude — ecosystem, frameworks, and workflows for Claude Code.",
   "main": "index.js",
   "directories": {
     "doc": "docs"

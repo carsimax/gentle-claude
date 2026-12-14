@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
+	"github.com/carsimax/gentle-claude/v5/internal/telemetry"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -18,7 +18,7 @@ func runtimeFixture() []byte {
 		row += `"` + key + `":` + token + `,`
 	}
 	row += `"error_category":"none","duration":{"kind":"message","measured_count":2,"sum_ms":1.25}}`
-	return []byte(`{"schema":"gentle-ai.telemetry-runtime-event/v1","registry":1,"delivery_id":"0123456789abcdef0123456789abcdef","host":"pi","rows":[` + row + `]}`)
+	return []byte(`{"schema":"gentle-ai.telemetry-runtime-event/v1","registry":1,"delivery_id":"0123456789abcdef0123456789abcdef","host":"claude-code","rows":[` + row + `]}`)
 }
 
 func TestRuntimeEventContract(t *testing.T) {
@@ -61,7 +61,8 @@ func TestRuntimeEventContract(t *testing.T) {
 		valid     bool
 	}{
 		{"valid", valid, true},
-		{"opencode sanitized", strings.Replace(valid, `{"provider":"openai","id":"gpt-5.4"}`, `{"provider":"opencode","id":"custom"}`, 1), true},
+		{"opencode sanitized is no longer a carve-out", strings.Replace(valid, `{"provider":"openai","id":"gpt-5.4"}`, `{"provider":"opencode","id":"custom"}`, 1), false},
+		{"retired host", strings.Replace(valid, `"host":"claude-code"`, `"host":"pi"`, 1), false},
 		{"opencode raw model", strings.Replace(valid, `{"provider":"openai","id":"gpt-5.4"}`, `{"provider":"opencode","id":"PRIVATE_MODEL"}`, 1), false},
 		// The family-pattern registry has no host-specific carve-out: any provider
 		// paired with a publicly recognized model family id is valid on the wire.
@@ -79,7 +80,7 @@ func TestRuntimeEventContract(t *testing.T) {
 		{"local identity", strings.Replace(valid, "delivery_id", "batch_id", 1), false},
 		{"wrong registry", strings.Replace(valid, `"registry":1`, `"registry":2`, 1), false},
 		{"uppercase identity", strings.Replace(valid, "0123456789abcdef0123456789abcdef", "0123456789ABCDEF0123456789ABCDEF", 1), false},
-		{"unknown host", strings.Replace(valid, `"host":"pi"`, `"host":"private-host"`, 1), false},
+		{"unknown host", strings.Replace(valid, `"host":"claude-code"`, `"host":"private-host"`, 1), false},
 		{"missing class", strings.Replace(valid, `"agent_class":"sdd-apply",`, "", 1), false},
 		{"unknown effort", strings.Replace(valid, `"minimal"`, `"private-effort"`, 1), false},
 		{"raw error", strings.Replace(valid, `"error_category":"none"`, `"error_category":"/private/canary"`, 1), false},
@@ -94,7 +95,7 @@ func TestRuntimeEventContract(t *testing.T) {
 		cases = append(cases, struct {
 			name, raw string
 			valid     bool
-		}{key, strings.Replace(valid, `"host":"pi"`, `"host":"pi","`+key+`":"/private/canary"`, 1), false})
+		}{key, strings.Replace(valid, `"host":"claude-code"`, `"host":"claude-code","`+key+`":"/private/canary"`, 1), false})
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -118,7 +119,7 @@ func TestRuntimeEventContract(t *testing.T) {
 		})
 	}
 	for _, raw := range []string{
-		strings.Replace(valid, `"host":"pi"`, `"host":"pi","host":"pi"`, 1),
+		strings.Replace(valid, `"host":"claude-code"`, `"host":"claude-code","host":"claude-code"`, 1),
 		strings.Replace(valid, `"reported":1`, `"reported":1,"reported":1`, 1),
 		valid + ` {}`, strings.Repeat(" ", telemetry.RuntimeMaxBytes) + valid,
 	} {

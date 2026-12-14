@@ -18,7 +18,6 @@ This appendix maps main docs and source files to responsibilities. Use it to mak
 | `docs/engram.md` | Engram command and MCP tool reference. |
 | `docs/agents.md` | Supported agents, delegation model, and per-agent notes. |
 | `docs/components.md` | Components, skills, and presets. |
-| `docs/opencode-profiles.md` | Native OpenCode background-subagent preference and limitations. |
 | `docs/rollback.md` | Backup, restore, and managed uninstall recovery behavior. |
 | `docs/platforms.md` | Platform support and path notes. |
 | `docs/skill-registry.md` | Skill registry refresh/list behavior and generated index expectations. |
@@ -28,7 +27,7 @@ This appendix maps main docs and source files to responsibilities. Use it to mak
 
 | Source path | Responsibility |
 |---|---|
-| `cmd/gentle-ai/main.go` | Binary entrypoint and version handoff. |
+| `cmd/gentle-claude/main.go` | Binary entrypoint and version handoff. |
 | `internal/app/` | Command dispatch, help, app-level version/update routing. |
 | `internal/cli/run.go` | Install flow orchestration. |
 | `internal/cli/sync.go` | Managed config sync flow and agent selection. |
@@ -44,7 +43,6 @@ This appendix maps main docs and source files to responsibilities. Use it to mak
 | `internal/components/agentguidance/` | Shared ODD guidance and runtime-specific policy injection. |
 | `internal/components/reviewassets/` | Managed reviewer contracts and native review agents. |
 | `internal/components/communitytool/` | Community tool installation orchestration plus managed guidance/config/MCP reconciliation, including CodeGraph. |
-| `internal/components/opencodeplugin/` | Optional OpenCode TUI plugin registration, including external package names and the managed Gentle Logo local plugin. |
 | `internal/components/uninstall/` | Managed component cleanup services for uninstall flows. |
 | `internal/skillregistry/` | Skill registry scanning, cache behavior, and markdown generation. |
 | `internal/agents/` | Per-agent adapter strategies and paths. |
@@ -61,7 +59,7 @@ This appendix maps main docs and source files to responsibilities. Use it to mak
 |---|---|
 | Dashboard | No dashboard, HTMX, or HTTP server package was found in this repository. |
 | Cloud sync | No cloud server/cloud store implementation was found in this repository. |
-| Engram store schema | Sessions, observations, prompts, relations, and sync mutations are external Engram runtime concepts, not Gentle-AI source files. |
+| Engram store schema | Sessions, observations, prompts, relations, and sync mutations are external Engram runtime concepts, not Gentle Claude source files. |
 | Full API reference | No `DOCS.md` exists in this repository; use existing focused docs and external Engram docs when needed. |
 
 ## Review checklist

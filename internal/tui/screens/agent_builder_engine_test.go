@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
 )
 
 func TestRenderABEngine_NonEmpty(t *testing.T) {
-	engines := []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode}
+	engines := []model.AgentID{model.AgentClaudeCode, model.AgentID("opencode")}
 	out := RenderABEngine(engines, 0)
 	if out == "" {
 		t.Fatal("RenderABEngine returned empty string")
@@ -24,12 +24,12 @@ func TestRenderABEngine_HeadingPresent(t *testing.T) {
 }
 
 func TestRenderABEngine_EngineLabelsPresent(t *testing.T) {
-	engines := []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI}
+	engines := []model.AgentID{model.AgentClaudeCode, model.AgentID("gemini-cli")}
 	out := RenderABEngine(engines, 0)
 	if !strings.Contains(out, string(model.AgentClaudeCode)) {
 		t.Errorf("claude-code label not found; output:\n%s", out)
 	}
-	if !strings.Contains(out, string(model.AgentGeminiCLI)) {
+	if !strings.Contains(out, string(model.AgentID("gemini-cli"))) {
 		t.Errorf("gemini-cli label not found; output:\n%s", out)
 	}
 }
@@ -50,12 +50,24 @@ func TestRenderABEngine_EmptyEngines_ShowsWarning(t *testing.T) {
 }
 
 func TestABEngineOptions_IncludesBack(t *testing.T) {
-	engines := []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode}
+	engines := []model.AgentID{model.AgentClaudeCode, model.AgentID("opencode")}
 	opts := ABEngineOptions(engines)
 	if len(opts) != 3 { // 2 engines + Back
 		t.Errorf("len(opts) = %d, want 3", len(opts))
 	}
 	if opts[len(opts)-1] != "Back" {
 		t.Errorf("last option = %q, want 'Back'", opts[len(opts)-1])
+	}
+}
+
+func TestRenderABEngine_EmptyEngines_MentionsOnlyClaude(t *testing.T) {
+	out := strings.ToLower(RenderABEngine(nil, 0))
+	for _, retired := range []string{"opencode", "gemini", "codex"} {
+		if strings.Contains(out, retired) {
+			t.Errorf("empty engine screen mentions retired runtime %q:\n%s", retired, out)
+		}
+	}
+	if !strings.Contains(out, "claude") {
+		t.Errorf("empty engine screen does not mention claude:\n%s", out)
 	}
 }

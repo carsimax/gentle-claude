@@ -18,19 +18,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/carsimax/gentle-claude/v5/internal/backup"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/pipeline"
+	"github.com/carsimax/gentle-claude/v5/internal/planner"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/tui"
+	"github.com/carsimax/gentle-claude/v5/internal/tui/screens"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
+	"github.com/carsimax/gentle-claude/v5/internal/update/upgrade"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	opencodeactivation "github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/screens"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update/upgrade"
 )
 
 func TestClaudeNativeReviewAssignmentsPersistThroughAppStateConversion(t *testing.T) {
@@ -140,7 +138,7 @@ func TestListBackupsWithSourceMetadata(t *testing.T) {
 	}
 }
 
-// TestRunArgsRestoreListIsDispatched verifies that `gentle-ai restore --list`
+// TestRunArgsRestoreListIsDispatched verifies that `gentle-claude restore --list`
 // is correctly dispatched through RunArgs and produces a meaningful response
 // (either a backup list or a "no backups" message — never "unknown command").
 func TestRunArgsRestoreListIsDispatched(t *testing.T) {
@@ -264,7 +262,7 @@ func TestRunArgsUninstallReportsBackupOnFailure(t *testing.T) {
 	}
 
 	var output bytes.Buffer
-	err := RunArgs([]string{"uninstall", "--agent", "codex", "--yes"}, &output)
+	err := RunArgs([]string{"uninstall", "--agent", "claude-code", "--yes"}, &output)
 	if err == nil || !strings.Contains(err.Error(), "read install state") {
 		t.Fatalf("RunArgs(uninstall) error = %v, want install state read failure", err)
 	}
@@ -321,7 +319,7 @@ func TestRunArgsRestoreHelpBypassesSystemDetection(t *testing.T) {
 			}
 			out := buf.String()
 			for _, want := range []string{
-				"gentle-ai restore [--list | latest | <id>] [--yes]",
+				"gentle-claude restore [--list | latest | <id>] [--yes]",
 				"list available backups without restoring",
 				"skip confirmation prompt",
 			} {
@@ -404,7 +402,7 @@ func TestRunArgsReviewSubcommandHelpExitsSuccessfully(t *testing.T) {
 			if err := RunArgs([]string{command, "--help"}, &output); err != nil {
 				t.Fatalf("RunArgs(%s --help) error = %v", command, err)
 			}
-			if !strings.Contains(output.String(), "Usage: gentle-ai "+command+" [flags]") {
+			if !strings.Contains(output.String(), "Usage: gentle-claude "+command+" [flags]") {
 				t.Fatalf("RunArgs(%s --help) output:\n%s", command, output.String())
 			}
 		})
@@ -420,7 +418,7 @@ func TestRunArgsDispatchesCompactReviewFacadeBeforePlatformValidation(t *testing
 	if err := RunArgs([]string{"review", "--help"}, &output); err != nil {
 		t.Fatalf("RunArgs(review --help) error = %v", err)
 	}
-	if !strings.Contains(output.String(), "review <acknowledge-approved|capture-result|capture-correction-plan|capture-refuter|capture-unachievable|capture-validation|lens-context|capabilities|assess|start|validate|status|repair|invalidate|abandon|recover|reclaim|store-reset|inspect-authority|inspect-candidate|reopen-results|schema|opencode-transport>") {
+	if !strings.Contains(output.String(), "review <acknowledge-approved|capture-result|capture-correction-plan|capture-refuter|capture-unachievable|capture-validation|lens-context|capabilities|assess|start|validate|status|repair|invalidate|abandon|recover|reclaim|store-reset|inspect-authority|inspect-candidate|reopen-results|schema>") {
 		t.Fatalf("compact review help missing:\n%s", output.String())
 	}
 	for _, retired := range []string{"preserve-result", "dispose-result"} {
@@ -443,7 +441,7 @@ func TestRunArgsDispatchesReviewModeBeforePlatformValidation(t *testing.T) {
 	if err := RunArgs([]string{"review", "mode", "--help"}, &output); err != nil {
 		t.Fatalf("RunArgs(review mode --help) error = %v", err)
 	}
-	if !strings.Contains(output.String(), "gentle-ai review mode <enable|disable|status|forget-session>") {
+	if !strings.Contains(output.String(), "gentle-claude review mode <enable|disable|status|forget-session>") {
 		t.Fatalf("review mode help missing:\n%s", output.String())
 	}
 
@@ -542,7 +540,7 @@ func boolPtr(b bool) *bool { return &b }
 
 func TestTuiSyncTargetAgentsOverridePersistedInstallState(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentOpenCode)}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentID("opencode"))}}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
@@ -557,14 +555,14 @@ func TestTuiSyncTargetAgentsOverridePersistedInstallState(t *testing.T) {
 
 func TestTuiSyncTargetAgentsFallsBackToDiscoveredAgents(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentOpenCode)}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentClaudeCode)}}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
 	got := syncAgentIDs(home, nil)
 
-	if len(got) != 1 || got[0] != model.AgentOpenCode {
-		t.Fatalf("syncAgentIDs(nil) = %v, want [%s]", got, model.AgentOpenCode)
+	if len(got) != 1 || got[0] != model.AgentClaudeCode {
+		t.Fatalf("syncAgentIDs(nil) = %v, want [%s]", got, model.AgentClaudeCode)
 	}
 }
 
@@ -573,7 +571,7 @@ func TestTuiSyncSelectionPreservesCustomPermissionExclusion(t *testing.T) {
 	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"opencode"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentSkills}, Skills: []model.SkillID{model.SkillCommentWriter}, Preset: model.PresetCustom}); err != nil {
 		t.Fatal(err)
 	}
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, Components: []model.ComponentID{model.ComponentPermission}, Preset: model.PresetFullGentleman}
+	selection := model.Selection{Agents: []model.AgentID{model.AgentID("opencode")}, Components: []model.ComponentID{model.ComponentPermission}, Preset: model.PresetFullGentleman}
 	loadPersistedAssignments(home, &selection)
 	if selection.HasComponent(model.ComponentPermission) || !reflect.DeepEqual(selection.Skills, []model.SkillID{model.SkillCommentWriter}) || selection.Preset != model.PresetCustom {
 		t.Fatalf("TUI sync replaced custom selection: %#v", selection)
@@ -587,7 +585,7 @@ func TestTUIExecutePersistsConfiguredSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, Preset: model.PresetCustom, Components: []model.ComponentID{}, Skills: []model.SkillID{}, StrictTDD: true}
-	result := tuiExecuteWithBackground(selection, planner.ResolvedPlan{}, system.DetectionResult{}, "", "", "", "", nil)
+	result := tuiExecute(selection, planner.ResolvedPlan{}, system.DetectionResult{}, nil)
 	got, err := state.Read(home)
 	if result.Err != nil || err != nil || !got.SelectionConfigured || got.Preset != model.PresetCustom || got.StrictTDD || got.RDDMode != "off" || !slices.Equal(got.InstalledAgents, []string{string(model.AgentClaudeCode)}) || len(got.Components) != 0 || len(got.Skills) != 0 {
 		t.Fatalf("persisted selection = %#v, execute err = %v, read err = %v", got, result.Err, err)
@@ -601,61 +599,7 @@ func TestTUIExecutePersistsConfiguredSelection(t *testing.T) {
 	}
 }
 
-func TestTUIExecuteWithBackgroundPublishesChoiceAndPreservesState(t *testing.T) {
-	home := t.TempDir()
-	setupMockHome(t, home)
-	lastCheck := time.Now().UTC().Add(-time.Hour)
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents:    []string{"claude-code"},
-		ManagedAssetDigest: "existing-writer",
-		LastUpdateCheck:    &lastCheck,
-		PendingSync:        true,
-		RDDMode:            "off",
-		BackgroundIntent:   model.OpenCodeBackgroundOff,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentOpenCode},
-		Components: []model.ComponentID{},
-		Preset:     model.PresetCustom,
-	}
-	result := tuiExecuteWithBackground(selection, planner.ResolvedPlan{}, system.DetectionResult{}, model.OpenCodeBackgroundOn, model.OpenCodeBackgroundOn, "", "", nil)
-	if result.Err != nil {
-		t.Fatalf("tuiExecuteWithBackground() error = %v", result.Err)
-	}
-
-	got, err := state.Read(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.BackgroundIntent != model.OpenCodeBackgroundOn {
-		t.Fatalf("BackgroundIntent = %q, want on", got.BackgroundIntent)
-	}
-	if got.ManagedAssetDigest != "existing-writer" || got.LastUpdateCheck == nil || !got.LastUpdateCheck.Equal(lastCheck) || !got.PendingSync || got.RDDMode != "off" {
-		t.Fatalf("unrelated state was not preserved: %#v", got)
-	}
-}
-
-func TestTUIExecutePiBackgroundChoiceRecordsDefaultOnMarker(t *testing.T) {
-	home := t.TempDir()
-	setupMockHome(t, home)
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"claude-code"}, PiBackgroundIntent: model.PiBackgroundOff}); err != nil {
-		t.Fatal(err)
-	}
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, Components: []model.ComponentID{}, Preset: model.PresetCustom}
-	result := tuiExecuteWithBackground(selection, planner.ResolvedPlan{}, system.DetectionResult{}, model.OpenCodeBackgroundOff, "", model.PiBackgroundOff, model.PiBackgroundOff, nil)
-	if result.Err != nil {
-		t.Fatalf("tuiExecuteWithBackground() error = %v", result.Err)
-	}
-	got, err := state.Read(home)
-	if err != nil || got.PiBackgroundIntent != model.PiBackgroundOff || !got.PiBackgroundDefaultOnApplied {
-		t.Fatalf("persisted pi background = %q/%v, error = %v, want off with the applied flag", got.PiBackgroundIntent, got.PiBackgroundDefaultOnApplied, err)
-	}
-}
-
-func TestTUIExecuteWithBackgroundPreservesConcurrentCLIStateMutation(t *testing.T) {
+func TestTUIExecutePreservesConcurrentCLIStateMutation(t *testing.T) {
 	home := t.TempDir()
 	candidate := buildAppCandidateBinary(t)
 	setupMockHome(t, home)
@@ -664,7 +608,6 @@ func TestTUIExecuteWithBackgroundPreservesConcurrentCLIStateMutation(t *testing.
 	if err := state.Write(home, state.InstallState{
 		RDDMode:           "off",
 		RDDModeRecordedAt: &initialRecordedAt,
-		BackgroundIntent:  model.OpenCodeBackgroundOff,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -683,13 +626,13 @@ func TestTUIExecuteWithBackgroundPreservesConcurrentCLIStateMutation(t *testing.
 	t.Cleanup(func() { appStateWriteReconciled = previousWriteReconciled })
 
 	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentOpenCode},
+		Agents:     []model.AgentID{model.AgentClaudeCode},
 		Components: []model.ComponentID{},
 		Preset:     model.PresetCustom,
 	}
 	resultCh := make(chan pipeline.ExecutionResult, 1)
 	go func() {
-		resultCh <- tuiExecuteWithBackground(selection, planner.ResolvedPlan{}, system.DetectionResult{}, model.OpenCodeBackgroundOn, model.OpenCodeBackgroundOn, "", "", nil)
+		resultCh <- tuiExecute(selection, planner.ResolvedPlan{}, system.DetectionResult{}, nil)
 	}()
 
 	select {
@@ -718,7 +661,7 @@ func TestTUIExecuteWithBackgroundPreservesConcurrentCLIStateMutation(t *testing.
 	select {
 	case result := <-resultCh:
 		if result.Err != nil {
-			t.Fatalf("tuiExecuteWithBackground() error = %v", result.Err)
+			t.Fatalf("tuiExecute() error = %v", result.Err)
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("TUI did not finish final state publication")
@@ -735,7 +678,7 @@ func TestTUIExecuteWithBackgroundPreservesConcurrentCLIStateMutation(t *testing.
 	if err != nil {
 		t.Fatalf("read final install state: %v", err)
 	}
-	if final.RDDMode != "on" || final.RDDModeRecordedAt == nil || !final.RDDModeRecordedAt.After(initialRecordedAt) || final.BackgroundIntent != model.OpenCodeBackgroundOn || !final.SelectionConfigured || final.Preset != model.PresetCustom || !slices.Equal(final.InstalledAgents, []string{string(model.AgentOpenCode)}) {
+	if final.RDDMode != "on" || final.RDDModeRecordedAt == nil || !final.RDDModeRecordedAt.After(initialRecordedAt) || !final.SelectionConfigured || final.Preset != model.PresetCustom || !slices.Equal(final.InstalledAgents, []string{string(model.AgentClaudeCode)}) {
 		t.Fatalf("final install state lost retried CLI review-mode mutation or TUI-owned fields: %#v", final)
 	}
 }
@@ -752,112 +695,11 @@ func buildAppCandidateBinary(t *testing.T) string {
 	defer cancel()
 	// This fixture tests runtime state, not VCS metadata. Avoid consulting
 	// ambient repository ancestry when building from a linked worktree.
-	command := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-o", binary, "../../cmd/gentle-ai")
+	command := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-o", binary, "../../cmd/gentle-claude")
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("build candidate binary: %v\n%s", err, output)
 	}
 	return binary
-}
-
-func TestTuiInstallOnThenSyncRefreshesCanonicalAndRefusesTamperedOpenCodeActivation(t *testing.T) {
-	home := t.TempDir()
-	previousUserHomeDir := appUserHomeDir
-	appUserHomeDir = func() (string, error) { return home, nil }
-	t.Cleanup(func() { appUserHomeDir = previousUserHomeDir })
-	binDir := writeFakeOpenCodeRuntime(t)
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, Components: []model.ComponentID{model.ComponentPersona, model.ComponentSDD}, SDDMode: model.SDDModeSingle}
-	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentOpenCode}, OrderedComponents: []model.ComponentID{model.ComponentPersona, model.ComponentSDD}}
-	installResult := tuiExecuteWithBackground(selection, resolved, system.DetectionResult{}, model.OpenCodeBackgroundOn, model.OpenCodeBackgroundOn, "", "", nil)
-	if installResult.Err != nil {
-		t.Fatalf("TUI install error = %v", installResult.Err)
-	}
-
-	// Issue #3209: the managed launcher name is host-dependent.
-	launcher := opencodeactivation.ManagedLauncherPaths(home, runtime.GOOS)[0]
-	before, err := os.ReadFile(launcher)
-	if err != nil {
-		t.Fatalf("ReadFile(launcher): %v", err)
-	}
-	if !strings.Contains(string(before), "OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS") {
-		t.Fatalf("TUI install launcher missing background environment: %s", before)
-	}
-	// Issue #3451: a generated launcher for an older OpenCode target is still
-	// managed and refreshed in place. The old target must stay runnable because
-	// sync probes the runtime through the launcher already on process PATH.
-	resolvedBinDir, err := filepath.EvalSymlinks(binDir)
-	if err != nil {
-		t.Fatalf("EvalSymlinks(OpenCode bin): %v", err)
-	}
-	oldBinDir, err := filepath.EvalSymlinks(writeFakeOpenCodeRuntime(t))
-	if err != nil {
-		t.Fatalf("EvalSymlinks(old OpenCode bin): %v", err)
-	}
-	if !strings.Contains(string(before), resolvedBinDir) {
-		t.Fatalf("TUI install launcher does not target %q: %s", resolvedBinDir, before)
-	}
-	staleTarget := strings.ReplaceAll(string(before), resolvedBinDir, oldBinDir)
-	if err := os.WriteFile(launcher, []byte(staleTarget), 0o755); err != nil {
-		t.Fatalf("WriteFile(stale-target launcher): %v", err)
-	}
-
-	changed, err := tuiSync(home)(nil)
-	if err != nil {
-		t.Fatalf("TUI sync error = %v", err)
-	}
-	after, err := os.ReadFile(launcher)
-	if err != nil {
-		t.Fatalf("ReadFile(refreshed launcher): %v", err)
-	}
-	if string(after) != string(before) || !slices.Contains(changed, launcher) {
-		t.Fatalf("TUI sync launcher/changed files = %q/%v, want refreshed launcher and changed path", after, changed)
-	}
-
-	// A hand-edited launcher is no longer the generated one: sync refuses it
-	// and leaves the user's bytes in place.
-	tampered := strings.Replace(string(before), "=true", "=stale", 1)
-	if err := os.WriteFile(launcher, []byte(tampered), 0o755); err != nil {
-		t.Fatalf("WriteFile(tampered launcher): %v", err)
-	}
-	if _, err := tuiSync(home)(nil); err == nil || !strings.Contains(err.Error(), "user-owned OpenCode launcher collision") {
-		t.Fatalf("TUI sync error = %v, want user-owned launcher refusal", err)
-	}
-	if preserved, err := os.ReadFile(launcher); err != nil || string(preserved) != tampered {
-		t.Fatalf("tampered launcher after refused sync = %q, %v; want preserved", preserved, err)
-	}
-	settingsPath := filepath.Join(home, ".config", "opencode", "opencode.json")
-	settings, err := os.ReadFile(settingsPath)
-	if err != nil {
-		t.Fatalf("ReadFile(OpenCode settings): %v", err)
-	}
-	if !strings.Contains(string(settings), `\u003c!-- gentle-ai:opencode-background-subagents --\u003e`) {
-		t.Fatalf("TUI sync did not preserve OpenCode background policy in SDD settings")
-	}
-	persisted, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read: %v", err)
-	}
-	if persisted.BackgroundIntent != model.OpenCodeBackgroundOn {
-		t.Fatalf("BackgroundIntent = %q, want on after TUI install and sync", persisted.BackgroundIntent)
-	}
-}
-
-func TestDeferredSyncIncludesCodexPermissionsArgs(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentCodex)}}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-	if args := syncArgsForDiscoveredAgents(home); len(args) != 1 || args[0] != "--include-permissions" {
-		t.Fatalf("legacy sync args = %v, want permissions", args)
-	}
-	configured := t.TempDir()
-	if err := state.Write(configured, state.InstallState{InstalledAgents: []string{"codex"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentEngram}}); err != nil {
-		t.Fatal(err)
-	}
-	if args := syncArgsForDiscoveredAgents(configured); len(args) != 0 {
-		t.Fatalf("configured Custom sync args = %v, want none", args)
-	}
 }
 
 func TestTuiSyncPreservesClaudeBalancedPreset(t *testing.T) {
@@ -916,7 +758,7 @@ func TestTuiSyncPreservesClaudeBalancedPreset(t *testing.T) {
 
 func TestTuiSyncClaudeModelConfigWritesSelectedAssignments(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentPi)}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentID("pi"))}}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
@@ -1008,7 +850,7 @@ func TestTuiSyncModelConfigPropagatesAssignmentWriteFailure(t *testing.T) {
 
 func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentPi)}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentID("pi"))}}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
@@ -1117,9 +959,6 @@ func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 	}
 }
 
-// TestApplyOverrides_KiroModelAssignments verifies that a non-nil KiroModelAssignments
-// override replaces the entire KiroModelAssignments map in the selection (same
-// replacement semantics as ClaudeModelAssignments — not a key-level merge).
 func filesUnder(t *testing.T, root string) []string {
 	t.Helper()
 
@@ -1144,25 +983,6 @@ func filesUnder(t *testing.T, root string) []string {
 	return files
 }
 
-func TestApplyOverrides_KiroModelAssignments(t *testing.T) {
-	selection := model.Selection{
-		KiroModelAssignments: map[string]model.KiroModelAlias{"sdd-apply": model.KiroModelSonnet},
-	}
-	overrides := &model.SyncOverrides{
-		KiroModelAssignments: map[string]model.KiroModelAlias{"sdd-design": model.KiroModelOpus},
-	}
-
-	applyOverrides(&selection, overrides)
-
-	// The whole map is replaced — prior entries (sdd-apply) are gone.
-	if got := selection.KiroModelAssignments["sdd-design"]; got != model.KiroModelOpus {
-		t.Fatalf("KiroModelAssignments[sdd-design] = %q, want %q", got, model.KiroModelOpus)
-	}
-	if _, exists := selection.KiroModelAssignments["sdd-apply"]; exists {
-		t.Fatal("KiroModelAssignments[sdd-apply] should not exist after full-map replacement")
-	}
-}
-
 // ─── Persist model assignments (TUI path) ───────────────────────────────────
 
 // TestLoadPersistedAssignmentsPopulatesEmptySelection verifies that when
@@ -1171,19 +991,12 @@ func TestApplyOverrides_KiroModelAssignments(t *testing.T) {
 func TestLoadPersistedAssignmentsPopulatesEmptySelection(t *testing.T) {
 	home := t.TempDir()
 
-	// Seed state with assignments including Kiro.
+	// Seed state with Claude assignments.
 	err := state.Write(home, state.InstallState{
 		InstalledAgents: []string{"opencode"},
 		ClaudeModelAssignments: map[string]string{
 			"orchestrator": "opus",
 			"sdd-apply":    "sonnet",
-		},
-		KiroModelAssignments: map[string]string{
-			"sdd-design":  "opus",
-			"sdd-archive": "haiku",
-		},
-		ModelAssignments: map[string]state.ModelAssignmentState{
-			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
 		},
 	})
 	if err != nil {
@@ -1199,16 +1012,6 @@ func TestLoadPersistedAssignmentsPopulatesEmptySelection(t *testing.T) {
 	if got := selection.ClaudeModelAssignments["sdd-apply"]; got != "sonnet" {
 		t.Errorf("ClaudeModelAssignments[sdd-apply] = %q, want %q", got, "sonnet")
 	}
-	if got := selection.KiroModelAssignments["sdd-design"]; got != model.KiroModelOpus {
-		t.Errorf("KiroModelAssignments[sdd-design] = %q, want %q", got, model.KiroModelOpus)
-	}
-	if got := selection.KiroModelAssignments["sdd-archive"]; got != model.KiroModelHaiku {
-		t.Errorf("KiroModelAssignments[sdd-archive] = %q, want %q", got, model.KiroModelHaiku)
-	}
-	ma := selection.ModelAssignments["sdd-init"]
-	if ma.ProviderID != "anthropic" || ma.ModelID != "claude-sonnet-4" {
-		t.Errorf("ModelAssignments[sdd-init] = %+v, want anthropic/claude-sonnet-4", ma)
-	}
 }
 
 // TestLoadPersistedAssignmentsDoesNotOverrideExisting verifies that when the
@@ -1220,9 +1023,6 @@ func TestLoadPersistedAssignmentsDoesNotOverrideExisting(t *testing.T) {
 	// Seed state with "old" assignments.
 	err := state.Write(home, state.InstallState{
 		ClaudeModelAssignments: map[string]string{"sdd-apply": "haiku"},
-		ModelAssignments: map[string]state.ModelAssignmentState{
-			"sdd-init": {ProviderID: "google", ModelID: "gemini-pro"},
-		},
 	})
 	if err != nil {
 		t.Fatalf("state.Write: %v", err)
@@ -1233,19 +1033,12 @@ func TestLoadPersistedAssignmentsDoesNotOverrideExisting(t *testing.T) {
 		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{
 			"sdd-apply": "opus",
 		},
-		ModelAssignments: map[string]model.ModelAssignment{
-			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
-		},
 	}
 	loadPersistedAssignments(home, &selection)
 
 	// Existing values must be preserved, NOT overwritten.
 	if got := selection.ClaudeModelAssignments["sdd-apply"]; got != "opus" {
 		t.Errorf("ClaudeModelAssignments[sdd-apply] = %q, want %q (should not be overwritten)", got, "opus")
-	}
-	ma := selection.ModelAssignments["sdd-init"]
-	if ma.ProviderID != "anthropic" {
-		t.Errorf("ModelAssignments[sdd-init].ProviderID = %q, want %q (should not be overwritten)", ma.ProviderID, "anthropic")
 	}
 }
 
@@ -1293,28 +1086,12 @@ func TestPersistAssignmentsClearsNonPhaseAssignmentMaps(t *testing.T) {
 		ClaudeModelAssignments: map[string]string{
 			"sdd-apply": "sonnet",
 		},
-		KiroModelAssignments: map[string]string{
-			"sdd-design": "auto",
-		},
-		CodexModelAssignments: map[string]string{
-			"sdd-apply": "high",
-		},
-		CodexCarrilModelAssignments: map[string]string{
-			"sdd-strong": "gpt-5.4",
-		},
-		ModelAssignments: map[string]state.ModelAssignmentState{
-			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
-		},
 	}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
 	persistAssignments(home, model.Selection{
-		ClaudeModelAssignments:      map[string]model.ClaudeModelAlias{},
-		KiroModelAssignments:        map[string]model.KiroModelAlias{},
-		CodexModelAssignments:       map[string]model.CodexEffort{},
-		CodexCarrilModelAssignments: map[string]string{},
-		ModelAssignments:            map[string]model.ModelAssignment{},
+		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{},
 	})
 
 	got, err := state.Read(home)
@@ -1323,18 +1100,6 @@ func TestPersistAssignmentsClearsNonPhaseAssignmentMaps(t *testing.T) {
 	}
 	if got.ClaudeModelAssignments != nil {
 		t.Fatalf("ClaudeModelAssignments = %#v, want nil", got.ClaudeModelAssignments)
-	}
-	if got.KiroModelAssignments != nil {
-		t.Fatalf("KiroModelAssignments = %#v, want nil", got.KiroModelAssignments)
-	}
-	if got.CodexModelAssignments != nil {
-		t.Fatalf("CodexModelAssignments = %#v, want nil", got.CodexModelAssignments)
-	}
-	if got.CodexCarrilModelAssignments != nil {
-		t.Fatalf("CodexCarrilModelAssignments = %#v, want nil", got.CodexCarrilModelAssignments)
-	}
-	if got.ModelAssignments != nil {
-		t.Fatalf("ModelAssignments = %#v, want nil", got.ModelAssignments)
 	}
 	if len(got.InstalledAgents) != 4 {
 		t.Fatalf("InstalledAgents = %#v, want preserved agents", got.InstalledAgents)
@@ -1373,7 +1138,7 @@ func TestPersistAssignmentsSkipsCorruptState(t *testing.T) {
 	}
 
 	persistAssignments(home, model.Selection{
-		CodexPhaseModelAssignments: map[string]string{},
+		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{},
 	})
 
 	got, err := os.ReadFile(statePath)
@@ -1418,34 +1183,6 @@ func TestPersistAssignmentsClearsClaudePhaseAssignments(t *testing.T) {
 	}
 }
 
-// TestPersistAndLoadKiroModelAssignments verifies that KiroModelAssignments
-// survive a persist/load round-trip via state.json.
-func TestPersistAndLoadKiroModelAssignments(t *testing.T) {
-	home := t.TempDir()
-
-	selection := model.Selection{
-		KiroModelAssignments: map[string]model.KiroModelAlias{
-			"sdd-design":  model.KiroModelGLM,
-			"sdd-archive": model.KiroModelQwen,
-			"default":     model.KiroModelAuto,
-		},
-	}
-	persistAssignments(home, selection)
-
-	loaded := model.Selection{}
-	loadPersistedAssignments(home, &loaded)
-
-	if got := loaded.KiroModelAssignments["sdd-design"]; got != model.KiroModelGLM {
-		t.Errorf("round-trip KiroModelAssignments[sdd-design] = %q, want %q", got, model.KiroModelGLM)
-	}
-	if got := loaded.KiroModelAssignments["sdd-archive"]; got != model.KiroModelQwen {
-		t.Errorf("round-trip KiroModelAssignments[sdd-archive] = %q, want %q", got, model.KiroModelQwen)
-	}
-	if got := loaded.KiroModelAssignments["default"]; got != model.KiroModelAuto {
-		t.Errorf("round-trip KiroModelAssignments[default] = %q, want %q", got, model.KiroModelAuto)
-	}
-}
-
 // TestPersistAssignmentsNoOpWhenEmpty verifies that persistAssignments does
 // not write to state.json when the selection has no assignments.
 func TestPersistAssignmentsNoOpWhenEmpty(t *testing.T) {
@@ -1471,44 +1208,7 @@ func TestPersistAssignmentsNoOpWhenEmpty(t *testing.T) {
 	}
 }
 
-// TestModelAssignmentsToStateWiresEffort verifies that modelAssignmentsToState
-// includes the Effort field in the serialisable output.
-func TestModelAssignmentsToStateWiresEffort(t *testing.T) {
-	input := map[string]model.ModelAssignment{
-		"sdd-apply": {ProviderID: "anthropic", ModelID: "claude-opus-4", Effort: "medium"},
-	}
-	got := modelAssignmentsToState(input)
-	s := got["sdd-apply"]
-	if s.Effort != "medium" {
-		t.Errorf("modelAssignmentsToState Effort = %q, want %q", s.Effort, "medium")
-	}
-}
-
-// TestLoadPersistedAssignmentsWiresEffort verifies that loadPersistedAssignments
-// populates the Effort field on the model.ModelAssignment when Effort is stored
-// in state.json.
-func TestLoadPersistedAssignmentsWiresEffort(t *testing.T) {
-	home := t.TempDir()
-
-	err := state.Write(home, state.InstallState{
-		ModelAssignments: map[string]state.ModelAssignmentState{
-			"sdd-apply": {ProviderID: "anthropic", ModelID: "claude-opus-4", Effort: "medium"},
-		},
-	})
-	if err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-
-	sel := model.Selection{}
-	loadPersistedAssignments(home, &sel)
-
-	a := sel.ModelAssignments["sdd-apply"]
-	if a.Effort != "medium" {
-		t.Errorf("loadPersistedAssignments Effort = %q, want %q", a.Effort, "medium")
-	}
-}
-
-// TestVersionBeforeSystemGuards verifies that `gentle-ai version` returns the
+// TestVersionBeforeSystemGuards verifies that `gentle-claude version` returns the
 // version string without going through system detection or platform guards.
 func TestVersionBeforeSystemGuards(t *testing.T) {
 	var buf bytes.Buffer
@@ -1516,8 +1216,8 @@ func TestVersionBeforeSystemGuards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("version should not fail: %v", err)
 	}
-	if !strings.Contains(buf.String(), "gentle-ai") {
-		t.Error("version output should contain 'gentle-ai'")
+	if !strings.Contains(buf.String(), "gentle-claude") {
+		t.Error("version output should contain gentle-claude")
 	}
 }
 
@@ -1542,15 +1242,15 @@ func TestHelpCommand(t *testing.T) {
 }
 
 // TestUnknownCommandSuggestsHelp verifies that an unrecognised command returns
-// an error whose message suggests running 'gentle-ai help'.
+// an error whose message suggests running 'gentle-claude help'.
 func TestUnknownCommandSuggestsHelp(t *testing.T) {
 	var buf bytes.Buffer
 	err := RunArgs([]string{"notacommand"}, &buf)
 	if err == nil {
 		t.Fatal("unknown command should return error")
 	}
-	if !strings.Contains(err.Error(), "gentle-ai help") {
-		t.Error("unknown command error should suggest 'gentle-ai help'")
+	if !strings.Contains(err.Error(), "gentle-claude help") {
+		t.Error("unknown command error should suggest 'gentle-claude help'")
 	}
 }
 
@@ -1616,7 +1316,7 @@ func TestRunArgs_UpdateSkipsSelfUpdate(t *testing.T) {
 	updateCheckAll = func(context.Context, string, system.PlatformProfile) []update.UpdateResult {
 		return []update.UpdateResult{
 			{
-				Tool:             update.ToolInfo{Name: "gentle-ai"},
+				Tool:             update.ToolInfo{Name: "gentle-claude"},
 				InstalledVersion: "1.0.0",
 				LatestVersion:    "1.0.0",
 				Status:           update.UpToDate,
@@ -1662,7 +1362,7 @@ func TestRunArgs_UpgradeSkipsSelfUpdate(t *testing.T) {
 	updateCheckFiltered = func(context.Context, string, system.PlatformProfile, []string) []update.UpdateResult {
 		return []update.UpdateResult{
 			{
-				Tool:             update.ToolInfo{Name: "gentle-ai", InstallMethod: update.InstallBinary},
+				Tool:             update.ToolInfo{Name: "gentle-claude", InstallMethod: update.InstallBinary},
 				InstalledVersion: "1.0.0",
 				LatestVersion:    "1.0.0",
 				Status:           update.UpToDate,
@@ -1809,7 +1509,7 @@ func TestTUIExecuteReturnsStatePersistenceFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	configPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	configPath := filepath.Join(home, ".claude", "settings.json")
 	if _, err := os.ReadFile(configPath); !os.IsNotExist(err) {
 		t.Fatalf("pre-install config read error = %v, want absent", err)
 	}
@@ -1821,20 +1521,14 @@ func TestTUIExecuteReturnsStatePersistenceFailure(t *testing.T) {
 	if err := os.Symlink(target, statePath); err != nil {
 		t.Skipf("state symlink unavailable: %v", err)
 	}
-	binDir := writeFakeOpenCodeRuntime(t)
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, CommunityTools: []model.CommunityToolID{}}
-	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentOpenCode}}
-	result := tuiExecuteWithBackground(selection, resolved, system.DetectionResult{}, model.OpenCodeBackgroundOn, model.OpenCodeBackgroundOn, "", "", nil)
+	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, CommunityTools: []model.CommunityToolID{}}
+	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentClaudeCode}}
+	result := tuiExecute(selection, resolved, system.DetectionResult{}, nil)
 	if result.Err == nil || !strings.Contains(result.Err.Error(), "persist install state") {
 		t.Fatalf("tuiExecute() error = %v, want state persistence failure", result.Err)
 	}
 	if _, readErr := os.ReadFile(configPath); !os.IsNotExist(readErr) {
 		t.Fatalf("config after failed TUI install read error = %v, want absent", readErr)
-	}
-	if _, readErr := os.Stat(filepath.Join(home, ".gentle-ai", "bin", "opencode")); !os.IsNotExist(readErr) {
-		t.Fatalf("launcher after failed TUI install stat error = %v, want absent", readErr)
 	}
 	finalState, readErr := os.ReadFile(target)
 	if readErr != nil {
@@ -1857,21 +1551,15 @@ func TestTUIExecuteRollsBackOnMalformedState(t *testing.T) {
 	if err := os.WriteFile(state.Path(home), malformedState, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	binDir := writeFakeOpenCodeRuntime(t)
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	selection := model.Selection{Agents: []model.AgentID{model.AgentOpenCode}, CommunityTools: []model.CommunityToolID{}}
-	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentOpenCode}}
-	result := tuiExecuteWithBackground(selection, resolved, system.DetectionResult{}, model.OpenCodeBackgroundOn, model.OpenCodeBackgroundOn, "", "", nil)
+	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, CommunityTools: []model.CommunityToolID{}}
+	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentClaudeCode}}
+	result := tuiExecute(selection, resolved, system.DetectionResult{}, nil)
 	if result.Err == nil || !strings.Contains(result.Err.Error(), "read persisted install state") {
 		t.Fatalf("tuiExecute() error = %v, want state read failure", result.Err)
 	}
 
-	if _, err := os.Stat(filepath.Join(home, ".gentle-ai", "bin", "opencode")); !os.IsNotExist(err) {
-		t.Fatalf("launcher after failed TUI install stat error = %v, want absent", err)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".config", "opencode", "opencode.json")); !os.IsNotExist(err) {
-		t.Fatalf("OpenCode settings after failed TUI install stat error = %v, want absent", err)
+	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); !os.IsNotExist(err) {
+		t.Fatalf("Claude settings after failed TUI install stat error = %v, want absent", err)
 	}
 	gotState, err := os.ReadFile(state.Path(home))
 	if err != nil {
@@ -1879,319 +1567,6 @@ func TestTUIExecuteRollsBackOnMalformedState(t *testing.T) {
 	}
 	if string(gotState) != string(malformedState) {
 		t.Fatalf("state after failed TUI install = %q, want original malformed content %q", gotState, malformedState)
-	}
-}
-
-// TestApplyOverrides_CodexModelAssignments verifies that a non-nil
-// CodexModelAssignments override sets the selection.
-func TestApplyOverrides_CodexModelAssignments(t *testing.T) {
-	sel := model.Selection{}
-	assignments := model.CodexModelPresetPowerful()
-	overrides := &model.SyncOverrides{
-		CodexModelAssignments: assignments,
-	}
-	applyOverrides(&sel, overrides)
-	if len(sel.CodexModelAssignments) != len(assignments) {
-		t.Fatalf("CodexModelAssignments len = %d, want %d", len(sel.CodexModelAssignments), len(assignments))
-	}
-	if sel.CodexModelAssignments["sdd-apply"] != model.CodexEffortHigh {
-		t.Errorf("CodexModelAssignments[sdd-apply] = %q, want high", sel.CodexModelAssignments["sdd-apply"])
-	}
-}
-
-// TestLoadPersistedAssignments_Codex verifies that state with codexModelAssignments
-// populates selection.CodexModelAssignments.
-func TestLoadPersistedAssignments_Codex(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{"codex"},
-		CodexModelAssignments: map[string]string{
-			"sdd-apply":   "medium",
-			"sdd-explore": "low",
-			"default":     "medium",
-		},
-	}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-
-	sel := model.Selection{}
-	loadPersistedAssignments(home, &sel)
-
-	if sel.CodexModelAssignments["sdd-apply"] != model.CodexEffortMedium {
-		t.Errorf("CodexModelAssignments[sdd-apply] = %q, want medium", sel.CodexModelAssignments["sdd-apply"])
-	}
-}
-
-// TestLoadPersistedAssignments_CodexMissingKey verifies that a state without
-// codexModelAssignments leaves selection.CodexModelAssignments nil.
-func TestLoadPersistedAssignments_CodexMissingKey(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{"codex"},
-	}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-
-	sel := model.Selection{}
-	loadPersistedAssignments(home, &sel)
-
-	if sel.CodexModelAssignments != nil {
-		t.Errorf("CodexModelAssignments = %v, want nil when key absent", sel.CodexModelAssignments)
-	}
-}
-
-// TestPersistAssignments_Codex verifies that non-empty CodexModelAssignments
-// are persisted to state.json.
-func TestPersistAssignments_Codex(t *testing.T) {
-	home := t.TempDir()
-	// Write initial state so state.Read succeeds.
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"codex"}}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-
-	sel := model.Selection{
-		CodexModelAssignments: model.CodexModelPresetLowCost(),
-	}
-	persistAssignments(home, sel)
-
-	s, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read: %v", err)
-	}
-	if s.CodexModelAssignments["sdd-apply"] != "medium" {
-		t.Errorf("state.CodexModelAssignments[sdd-apply] = %q, want medium", s.CodexModelAssignments["sdd-apply"])
-	}
-}
-
-// ─── Carril model assignment tests (W-3 fix) ─────────────────────────────────
-
-// TestApplyOverrides_CodexCarrilModelAssignments verifies that a non-nil
-// CodexCarrilModelAssignments override sets the selection.
-func TestApplyOverrides_CodexCarrilModelAssignments(t *testing.T) {
-	sel := model.Selection{}
-	carrilModels := model.DefaultCarrilModels()
-	overrides := &model.SyncOverrides{
-		CodexCarrilModelAssignments: carrilModels,
-	}
-	applyOverrides(&sel, overrides)
-	if len(sel.CodexCarrilModelAssignments) != len(carrilModels) {
-		t.Fatalf("CodexCarrilModelAssignments len = %d, want %d", len(sel.CodexCarrilModelAssignments), len(carrilModels))
-	}
-	if sel.CodexCarrilModelAssignments["sdd-cheap"] != "gpt-6.1-luna" {
-		t.Errorf("CodexCarrilModelAssignments[sdd-cheap] = %q, want gpt-6.1-luna", sel.CodexCarrilModelAssignments["sdd-cheap"])
-	}
-	if sel.CodexCarrilModelAssignments["sdd-strong"] != "gpt-6.1-sol" {
-		t.Errorf("CodexCarrilModelAssignments[sdd-strong] = %q, want gpt-6.1-sol", sel.CodexCarrilModelAssignments["sdd-strong"])
-	}
-}
-
-func TestLoadPersistedAssignments_CodexCarrilModels(t *testing.T) {
-	tests := []struct {
-		name      string
-		persisted map[string]string
-		want      map[string]string
-	}{
-		{name: "migrates exact legacy defaults", persisted: map[string]string{"sdd-strong": "gpt-5.5", "sdd-mid": "gpt-5.5", "sdd-cheap": "gpt-5.4-mini"}, want: model.DefaultCarrilModels()},
-		{name: "preserves custom tuple", persisted: map[string]string{"sdd-strong": "gpt-5.5", "sdd-mid": "gpt-5.4", "sdd-cheap": "gpt-5.4-mini"}, want: map[string]string{"sdd-strong": "gpt-5.5", "sdd-mid": "gpt-5.4", "sdd-cheap": "gpt-5.4-mini"}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			if err := state.Write(home, state.InstallState{InstalledAgents: []string{"codex"}, CodexCarrilModelAssignments: tt.persisted}); err != nil {
-				t.Fatalf("state.Write: %v", err)
-			}
-
-			sel := model.Selection{}
-			loadPersistedAssignments(home, &sel)
-			if !reflect.DeepEqual(sel.CodexCarrilModelAssignments, tt.want) {
-				t.Fatalf("CodexCarrilModelAssignments = %#v, want %#v", sel.CodexCarrilModelAssignments, tt.want)
-			}
-		})
-	}
-}
-
-func TestTuiSyncMigratesLegacyCodexCarrilDefaults(t *testing.T) {
-	t.Cleanup(codex.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil))
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents:             []string{"codex"},
-		CodexCarrilModelAssignments: map[string]string{"sdd-strong": "gpt-5.5", "sdd-mid": "gpt-5.5", "sdd-cheap": "gpt-5.4-mini"},
-		CodexModelAssignments:       map[string]string{"sdd-apply": "medium"},
-	}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-
-	changed, err := tuiSync(home)(nil)
-	if err != nil {
-		t.Fatalf("tuiSync() error = %v", err)
-	}
-	changedSet := make(map[string]bool, len(changed))
-	for _, path := range changed {
-		changedSet[path] = true
-	}
-
-	promptPath := filepath.Join(home, ".codex", "AGENTS.md")
-	body, err := os.ReadFile(promptPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range []string{
-		"| `odd-explorer` | `gpt-6.1-luna` | `high` |",
-		"| `odd-worker` | `gpt-6.1-luna` | `high` |",
-		"| `odd-verify` | `gpt-6.1-sol` | `medium` |",
-	} {
-		if !strings.Contains(string(body), row) {
-			t.Errorf("migrated Codex routing missing %q", row)
-		}
-	}
-	if !changedSet[promptPath] {
-		t.Errorf("tuiSync changed files missing %s: %#v", promptPath, changed)
-	}
-	for _, name := range []string{"sdd-strong.config.toml", "sdd-mid.config.toml", "sdd-cheap.config.toml"} {
-		if _, err := os.Stat(filepath.Join(home, ".codex", name)); !os.IsNotExist(err) {
-			t.Errorf("retired profile %s generated: %v", name, err)
-		}
-	}
-
-	persisted, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read after tuiSync: %v", err)
-	}
-	if !reflect.DeepEqual(persisted.CodexCarrilModelAssignments, model.DefaultCarrilModels()) {
-		t.Fatalf("persisted carril assignments = %#v, want %#v", persisted.CodexCarrilModelAssignments, model.DefaultCarrilModels())
-	}
-	if persisted.CodexModelAssignments["sdd-apply"] != "medium" {
-		t.Fatalf("persisted effort assignment = %#v, want sdd-apply medium", persisted.CodexModelAssignments)
-	}
-}
-
-// TestPersistAssignments_CodexCarrilModels verifies that non-empty
-// CodexCarrilModelAssignments are persisted to state.json.
-func TestPersistAssignments_CodexCarrilModels(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"codex"}}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-
-	sel := model.Selection{
-		CodexCarrilModelAssignments: map[string]string{
-			"sdd-strong": "gpt-5.5",
-			"sdd-mid":    "gpt-5.5",
-			"sdd-cheap":  "gpt-5.4-mini",
-		},
-	}
-	persistAssignments(home, sel)
-
-	s, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read: %v", err)
-	}
-	if s.CodexCarrilModelAssignments["sdd-cheap"] != "gpt-5.4-mini" {
-		t.Errorf("state.CodexCarrilModelAssignments[sdd-cheap] = %q, want gpt-5.4-mini", s.CodexCarrilModelAssignments["sdd-cheap"])
-	}
-	if s.CodexCarrilModelAssignments["sdd-strong"] != "gpt-5.5" {
-		t.Errorf("state.CodexCarrilModelAssignments[sdd-strong] = %q, want gpt-5.5", s.CodexCarrilModelAssignments["sdd-strong"])
-	}
-}
-
-// ─── BUG-1: Custom→preset via sync path does not clear CodexPhaseModelAssignments ───
-
-// TestPresetSyncClearsCodexPhaseModelAssignments is the RED→GREEN regression test.
-// It simulates:
-//  1. A previous Custom per-phase sync that persisted CodexPhaseModelAssignments to state.json.
-//  2. The user then picks a preset (e.g. Recommended) — the sync carries an empty-map
-//     clear signal for CodexPhaseModelAssignments.
-//
-// After the fix: state.json must NOT contain codexPhaseModelAssignments (or it must be empty).
-// Against current (unfixed) code this test FAILS (stale value survives).
-func TestPresetSyncClearsCodexPhaseModelAssignments(t *testing.T) {
-	home := t.TempDir()
-
-	// Step 1 — persist stale per-phase assignments (as if a previous Custom sync ran).
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{"codex"},
-		CodexPhaseModelAssignments: map[string]string{
-			"sdd-apply":   "o3",
-			"sdd-explore": "gpt-4o-mini",
-			"default":     "o3",
-		},
-	}); err != nil {
-		t.Fatalf("state.Write (seed): %v", err)
-	}
-
-	// Step 2 — simulate a preset sync: overrides carry an empty-map clear signal.
-	// model.go sets CodexPhaseModelAssignments to map[string]string{} (non-nil empty)
-	// when the user picks a preset. Nil means "not provided"; empty means "clear".
-	presetCarril := model.DefaultCarrilModels()
-	overrides := &model.SyncOverrides{
-		TargetAgents:                []model.AgentID{model.AgentCodex},
-		CodexModelAssignments:       model.CodexModelPresetRecommended(),
-		CodexCarrilModelAssignments: presetCarril,
-		CodexPhaseModelAssignments:  map[string]string{}, // explicit clear signal
-	}
-
-	selection := model.Selection{}
-	loadPersistedAssignments(home, &selection)
-	applyOverrides(&selection, overrides)
-	persistAssignments(home, selection)
-
-	// Assert: state must no longer contain per-phase assignments.
-	s, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read: %v", err)
-	}
-	if len(s.CodexPhaseModelAssignments) > 0 {
-		t.Fatalf("state.CodexPhaseModelAssignments = %v, want empty after preset sync (stale per-phase map was NOT cleared)", s.CodexPhaseModelAssignments)
-	}
-
-	// Assert: selection must also be cleared.
-	if len(selection.CodexPhaseModelAssignments) > 0 {
-		t.Fatalf("selection.CodexPhaseModelAssignments = %v, want empty after preset sync", selection.CodexPhaseModelAssignments)
-	}
-}
-
-// TestPartialSyncDoesNotWipeCodexPhaseModelAssignments is the guard test.
-// A partial sync that does NOT set CodexPhaseModelAssignments on the override
-// (nil = not provided) must NOT wipe an existing per-phase map from state.
-func TestPartialSyncDoesNotWipeCodexPhaseModelAssignments(t *testing.T) {
-	home := t.TempDir()
-
-	// Seed state with per-phase assignments.
-	existingPhaseAssignments := map[string]string{
-		"sdd-apply":   "o3",
-		"sdd-explore": "gpt-4o-mini",
-		"default":     "o3",
-	}
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents:            []string{"codex"},
-		CodexPhaseModelAssignments: existingPhaseAssignments,
-	}); err != nil {
-		t.Fatalf("state.Write (seed): %v", err)
-	}
-
-	// Partial sync that only updates Claude model assignments — no Codex override.
-	overrides := &model.SyncOverrides{
-		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{
-			"sdd-apply": model.ClaudeModelHaiku,
-		},
-	}
-
-	selection := model.Selection{}
-	loadPersistedAssignments(home, &selection)
-	applyOverrides(&selection, overrides)
-	persistAssignments(home, selection)
-
-	// The per-phase assignments must survive an unrelated partial sync.
-	s, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read: %v", err)
-	}
-	if s.CodexPhaseModelAssignments["sdd-apply"] != "o3" {
-		t.Fatalf("state.CodexPhaseModelAssignments[sdd-apply] = %q, want %q (wiped by unrelated partial sync)", s.CodexPhaseModelAssignments["sdd-apply"], "o3")
-	}
-	if s.CodexPhaseModelAssignments["default"] != "o3" {
-		t.Fatalf("state.CodexPhaseModelAssignments[default] = %q, want %q", s.CodexPhaseModelAssignments["default"], "o3")
 	}
 }
 
@@ -2206,7 +1581,7 @@ func writeAppSDDStatusFile(t *testing.T, path string, content string) {
 }
 
 // TestRunArgs_TUIRestartsAfterGentleAIUpgradeResult verifies that when the TUI
-// reports a successful gentle-ai upgrade, RunArgs calls restartAfterGentleAIUpgrade
+// reports a successful gentle-claude upgrade, RunArgs calls restartAfterGentleAIUpgrade
 // which (after task 4.6) prints the restart guidance message instead of re-execing.
 func TestRunArgs_TUIRestartsAfterGentleAIUpgradeResult(t *testing.T) {
 	assumeInteractiveTTY(t)
@@ -2227,7 +1602,7 @@ func TestRunArgs_TUIRestartsAfterGentleAIUpgradeResult(t *testing.T) {
 	}
 
 	report := upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{
-		{ToolName: "gentle-ai", Status: upgrade.UpgradeSucceeded, NewVersion: "v1.40.0"},
+		{ToolName: "gentle-claude", Status: upgrade.UpgradeSucceeded, NewVersion: "v1.40.0"},
 	}}
 	runTUI = func(m tea.Model, _ ...tea.ProgramOption) (tea.Model, error) {
 		model := m.(tui.Model)
@@ -2240,7 +1615,7 @@ func TestRunArgs_TUIRestartsAfterGentleAIUpgradeResult(t *testing.T) {
 		t.Fatalf("RunArgs(TUI) error = %v", err)
 	}
 	// After task 4.6: restart message is printed, no re-exec occurs.
-	if !strings.Contains(buf.String(), "restart gentle-ai") {
+	if !strings.Contains(buf.String(), "restart gentle-claude") {
 		t.Fatalf("output missing restart notice:\n%s", buf.String())
 	}
 }
@@ -2549,7 +1924,7 @@ func TestRunArgs_PendingSync_PrintsDoctorAdvisory(t *testing.T) {
 	}
 
 	out := buf.String()
-	if !strings.Contains(out, "Run 'gentle-ai doctor' to verify ecosystem health after upgrade") {
+	if !strings.Contains(out, "Run 'gentle-claude doctor' to verify ecosystem health after upgrade") {
 		t.Errorf("stdout = %q, want doctor advisory when PendingSync=true on launch", out)
 	}
 }
@@ -2603,7 +1978,7 @@ func TestRunArgs_PendingSync_PrintsDoctorAdvisoryEvenOnSyncFailure(t *testing.T)
 	}
 
 	out := buf.String()
-	if !strings.Contains(out, "Run 'gentle-ai doctor' to verify ecosystem health after upgrade") {
+	if !strings.Contains(out, "Run 'gentle-claude doctor' to verify ecosystem health after upgrade") {
 		t.Errorf("stdout = %q, want doctor advisory even when deferred sync fails", out)
 	}
 }
@@ -2654,142 +2029,6 @@ func TestRunArgs_NoPendingSync_DoesNotPrintDoctorAdvisory(t *testing.T) {
 
 	if strings.Contains(buf.String(), "ecosystem health after upgrade") {
 		t.Errorf("stdout must NOT contain doctor advisory on a normal launch (PendingSync=false):\n%s", buf.String())
-	}
-}
-
-func TestCustomSyncClearsPersistedCodexOrchestratorAssignment(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{"codex"},
-		CodexOrchestratorAssignment: &state.CodexOrchestratorAssignmentState{
-			Model: "gpt-5.6-sol", Effort: "low",
-		},
-	}); err != nil {
-		t.Fatalf("state.Write (seed): %v", err)
-	}
-
-	selection := model.Selection{}
-	loadPersistedAssignments(home, &selection)
-	applyOverrides(&selection, &model.SyncOverrides{ClearCodexOrchestratorAssignment: true})
-	if selection.CodexOrchestratorAssignment != nil {
-		t.Fatalf("same-sync selection retained curated orchestrator: %#v", selection.CodexOrchestratorAssignment)
-	}
-	persistAssignments(home, selection)
-
-	persisted, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read: %v", err)
-	}
-	if persisted.CodexOrchestratorAssignment != nil {
-		t.Fatalf("persisted curated orchestrator was not cleared: %#v", persisted.CodexOrchestratorAssignment)
-	}
-}
-
-func TestCustomClearRoundTripLeavesFutureSyncInPreserveMode(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{"codex"},
-		CodexOrchestratorAssignment: &state.CodexOrchestratorAssignmentState{
-			Model: "gpt-5.6-sol", Effort: "low",
-		},
-	}); err != nil {
-		t.Fatalf("state.Write (seed): %v", err)
-	}
-
-	first := model.Selection{}
-	loadPersistedAssignments(home, &first)
-	applyOverrides(&first, &model.SyncOverrides{ClearCodexOrchestratorAssignment: true})
-	persistAssignments(home, first)
-
-	future := model.Selection{}
-	loadPersistedAssignments(home, &future)
-	if future.CodexOrchestratorAssignment != nil || future.ClearCodexOrchestratorAssignment {
-		t.Fatalf("future sync did not return to preserve mode: assignment=%#v clear=%v", future.CodexOrchestratorAssignment, future.ClearCodexOrchestratorAssignment)
-	}
-}
-
-func TestLoadPersistedCodexServiceTierRestoresOnlyValidValues(t *testing.T) {
-	for _, tt := range []struct{ persisted, want string }{
-		{"priority", "priority"},
-		{"priority\nmodel = \"x\"", ""},
-	} {
-		home := t.TempDir()
-		if err := state.Write(home, state.InstallState{InstalledAgents: []string{"codex"}, CodexServiceTier: tt.persisted}); err != nil {
-			t.Fatalf("state.Write (seed): %v", err)
-		}
-		selection := model.Selection{}
-		loadPersistedAssignments(home, &selection)
-		if selection.CodexServiceTier != tt.want || selection.CodexManagedServiceTier != tt.want {
-			t.Fatalf("restored %q: tier = %q managed = %q, want %q", tt.persisted, selection.CodexServiceTier, selection.CodexManagedServiceTier, tt.want)
-		}
-	}
-}
-
-func TestPersistAssignmentsNeverRecordsTheSelectedCodexServiceTier(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"codex"}, CodexServiceTier: "flex"}); err != nil {
-		t.Fatalf("state.Write (seed): %v", err)
-	}
-	if err := persistAssignments(home, model.Selection{CodexServiceTier: "priority", CodexManagedServiceTier: "flex"}); err != nil {
-		t.Fatal(err)
-	}
-	if persisted, err := state.Read(home); err != nil || persisted.CodexServiceTier != "flex" {
-		t.Fatalf("persisted tier = %q, err = %v; want flex (only engram's write result is recorded)", persisted.CodexServiceTier, err)
-	}
-}
-
-func codexServiceTierInstall(t *testing.T, home string, components []model.ComponentID, desired, managed string) {
-	t.Helper()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentCodex}, Components: components, CodexServiceTier: desired, CodexManagedServiceTier: managed}
-	resolved := planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: components}
-	if result := tuiExecuteWithBackground(selection, resolved, system.DetectionResult{}, "", "", "", "", nil); result.Err != nil {
-		t.Fatalf("TUI install error = %v", result.Err)
-	}
-}
-
-func codexConfigAndStateTier(t *testing.T, home string) (string, string) {
-	t.Helper()
-	config, _ := os.ReadFile(filepath.Join(home, ".codex", "config.toml"))
-	persisted, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read: %v", err)
-	}
-	return string(config), persisted.CodexServiceTier
-}
-
-// TestTUIInstallRecordsOnlyTheCodexServiceTierEngramWrote covers both halves
-// of the managed-tier contract: a tier no engram run wrote is never recorded,
-// and a Standard install in the session that wrote Fast retires exactly it.
-func TestTUIInstallRecordsOnlyTheCodexServiceTierEngramWrote(t *testing.T) {
-	t.Cleanup(codex.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil))
-	if runtime.GOOS == "windows" {
-		t.Skip("fake engram runtime is a POSIX shell script")
-	}
-	home := t.TempDir()
-	previousUserHomeDir := appUserHomeDir
-	appUserHomeDir = func() (string, error) { return home, nil }
-	t.Cleanup(func() { appUserHomeDir = previousUserHomeDir })
-	// A fake engram on PATH keeps the engram component from installing anything.
-	binDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(binDir, "engram"), []byte("#!/bin/sh\nprintf 'engram 1.18.0\\n'\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	codexServiceTierInstall(t, home, []model.ComponentID{model.ComponentPersona}, "priority", "")
-	if config, recorded := codexConfigAndStateTier(t, home); recorded != "" || strings.Contains(config, "service_tier") {
-		t.Fatalf("unwritten tier recorded: state = %q config:\n%s", recorded, config)
-	}
-
-	codexServiceTierInstall(t, home, []model.ComponentID{model.ComponentEngram}, "priority", "")
-	if config, recorded := codexConfigAndStateTier(t, home); recorded != "priority" || !strings.Contains(config, `service_tier = "priority"`) {
-		t.Fatalf("written tier not recorded: state = %q config:\n%s", recorded, config)
-	}
-
-	// Same session, now Standard: the managed value is what state recorded.
-	codexServiceTierInstall(t, home, []model.ComponentID{model.ComponentEngram}, "", "priority")
-	if config, recorded := codexConfigAndStateTier(t, home); recorded != "" || strings.Contains(config, "service_tier") {
-		t.Fatalf("Standard left an orphan: state = %q config:\n%s", recorded, config)
 	}
 }
 
@@ -2870,125 +2109,32 @@ func TestRunArgs_UpgradeUnsupportedOptionStopsBeforeAnyEffect(t *testing.T) {
 	}
 }
 
-// writeFakeOpenCodeRuntime places a fake opencode executable for the host OS
-// on a fresh dir and returns that dir. Windows needs a PATHEXT-visible .cmd
-// (there is no execute bit and sh scripts are not executable); issue #3209.
-func writeFakeOpenCodeRuntime(t *testing.T) string {
-	t.Helper()
-	binDir := t.TempDir()
-	if runtime.GOOS == "windows" {
-		path := filepath.Join(binDir, "opencode.cmd")
-		if err := os.WriteFile(path, []byte("@echo off\r\necho opencode 1.15.11\r\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		return binDir
-	}
-	path := filepath.Join(binDir, "opencode")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nprintf 'opencode 1.15.11\\n'\n"), 0o755); err != nil {
+func TestTuiSyncDropsLegacyClaudeOrchestratorModeFromState(t *testing.T) {
+	home := t.TempDir()
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentID("pi"))}}); err != nil {
 		t.Fatal(err)
 	}
-	return binDir
-}
-
-func TestAntigravityModelAssignmentsOverridePersistAndRestore(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{}
-	applyOverrides(&selection, &model.SyncOverrides{
-		AntigravityModelAssignments: map[string]model.AntigravityModelTier{"jd-judge-a": model.AntigravityModelPro},
-	})
-	if err := persistAssignments(home, selection); err != nil {
-		t.Fatalf("persistAssignments: %v", err)
-	}
-	got, err := state.Read(home)
-	if err != nil || got.AntigravityModelAssignments["jd-judge-a"] != "pro" {
-		t.Fatalf("persisted Antigravity tiers = %#v, err %v", got.AntigravityModelAssignments, err)
-	}
-	restored := model.Selection{}
-	loadPersistedAssignments(home, &restored)
-	if restored.AntigravityModelAssignments["jd-judge-a"] != model.AntigravityModelPro {
-		t.Fatalf("restored Antigravity tiers = %#v", restored.AntigravityModelAssignments)
-	}
-	if err := persistAssignments(home, model.Selection{AntigravityModelAssignments: map[string]model.AntigravityModelTier{}}); err != nil {
-		t.Fatalf("persistAssignments clear: %v", err)
-	}
-	if got, _ := state.Read(home); got.AntigravityModelAssignments != nil {
-		t.Fatalf("empty override must reset Antigravity tiers, got %#v", got.AntigravityModelAssignments)
-	}
-}
-
-func TestApplyOverridesClaudeOrchestratorMode(t *testing.T) {
-	sel := model.Selection{ClaudeOrchestratorMode: model.ClaudeOrchestratorFullDelegation}
-	applyOverrides(&sel, &model.SyncOverrides{})
-	if sel.ClaudeOrchestratorMode != model.ClaudeOrchestratorFullDelegation {
-		t.Fatalf("empty override changed mode to %q", sel.ClaudeOrchestratorMode)
-	}
-	applyOverrides(&sel, &model.SyncOverrides{ClaudeOrchestratorMode: model.ClaudeOrchestratorOrganic})
-	if sel.ClaudeOrchestratorMode != model.ClaudeOrchestratorOrganic {
-		t.Fatalf("mode = %q, want organic", sel.ClaudeOrchestratorMode)
-	}
-}
-
-func TestTuiSyncClaudeWorkflowModeToggleRendersAndPersists(t *testing.T) {
-	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentPi)}}); err != nil {
+	legacy, err := os.ReadFile(state.Path(home))
+	if err != nil {
 		t.Fatal(err)
 	}
-	const marker = "Orchestrator workflow mode: full delegation"
-	claudeMD := filepath.Join(home, ".claude", "CLAUDE.md")
-	run := func(mode model.ClaudeOrchestratorMode) {
-		t.Helper()
-		if _, err := tuiSync(home)(&model.SyncOverrides{
-			TargetAgents:           []model.AgentID{model.AgentClaudeCode},
-			ClaudeModelAssignments: map[string]model.ClaudeModelAlias{"default": model.ClaudeModelSonnet},
-			ClaudeOrchestratorMode: mode,
-		}); err != nil {
-			t.Fatalf("tuiSync: %v", err)
-		}
-	}
-	run(model.ClaudeOrchestratorFullDelegation)
-	body, err := os.ReadFile(claudeMD)
-	if err != nil || !strings.Contains(string(body), marker) {
-		t.Fatalf("CLAUDE.md lacks full delegation section (err=%v)", err)
-	}
-	if s, _ := state.Read(home); s.ClaudeOrchestratorMode != model.ClaudeOrchestratorFullDelegation {
-		t.Fatalf("state mode = %q", s.ClaudeOrchestratorMode)
-	}
-	run("") // no override keeps it
-	if s, _ := state.Read(home); s.ClaudeOrchestratorMode != model.ClaudeOrchestratorFullDelegation {
-		t.Fatalf("state mode after plain sync = %q", s.ClaudeOrchestratorMode)
-	}
-	run(model.ClaudeOrchestratorOrganic)
-	body, _ = os.ReadFile(claudeMD)
-	if strings.Contains(string(body), marker) {
-		t.Fatal("organic left the full delegation section")
-	}
-	if s, _ := state.Read(home); s.ClaudeOrchestratorMode != "" {
-		t.Fatalf("state mode after organic = %q, want cleared", s.ClaudeOrchestratorMode)
-	}
-}
-
-func TestTuiExecuteExplicitClaudeWorkflowModeWinsAndPersists(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	if err := state.Write(home, state.InstallState{ClaudeOrchestratorMode: model.ClaudeOrchestratorFullDelegation}); err != nil {
+	legacy = bytes.Replace(legacy, []byte("{"), []byte("{\"claude_orchestrator_mode\":\"full-delegation\","), 1)
+	if err := os.WriteFile(state.Path(home), legacy, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	selection := model.Selection{
-		Agents:                 []model.AgentID{model.AgentClaudeCode},
-		Components:             []model.ComponentID{model.ComponentSDD},
-		CommunityTools:         []model.CommunityToolID{},
-		ClaudeOrchestratorMode: model.ClaudeOrchestratorOrganic,
+	if _, err := tuiSync(home)(&model.SyncOverrides{
+		TargetAgents:           []model.AgentID{model.AgentClaudeCode},
+		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{"default": model.ClaudeModelSonnet},
+	}); err != nil {
+		t.Fatalf("tuiSync: %v", err)
 	}
-	resolved := planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components}
-	result := tuiExecuteWithBackground(selection, resolved, system.DetectionResult{}, "", "", "", "", nil)
-	if result.Err != nil {
-		t.Fatalf("tuiExecute: %v", result.Err)
+	body, err := os.ReadFile(filepath.Join(home, ".claude", "CLAUDE.md"))
+	if err != nil || strings.Contains(strings.ToLower(string(body)), "full delegation") {
+		t.Fatalf("CLAUDE.md must stay organic (err=%v)", err)
 	}
-	if s, _ := state.Read(home); s.ClaudeOrchestratorMode != "" {
-		t.Fatalf("explicit organic must clear the saved mode, got %q", s.ClaudeOrchestratorMode)
-	}
-	if body, _ := os.ReadFile(filepath.Join(home, ".claude", "CLAUDE.md")); strings.Contains(string(body), "Orchestrator workflow mode: full delegation") {
-		t.Fatal("CLAUDE.md still has the full delegation section")
+	raw, err := os.ReadFile(state.Path(home))
+	if err != nil || strings.Contains(string(raw), "claude_orchestrator_mode") {
+		t.Fatalf("state must drop the legacy key (err=%v):\n%s", err, raw)
 	}
 }
 
@@ -3006,7 +2152,7 @@ func TestApplyOverridesClaudePermissionModeAppliesPermissionsComponent(t *testin
 
 func TestTuiSyncClaudePermissionModeWritesAndPersists(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentPi)}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentID("pi"))}}); err != nil {
 		t.Fatal(err)
 	}
 	run := func(mode model.ClaudePermissionMode) {

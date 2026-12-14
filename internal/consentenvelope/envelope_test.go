@@ -68,3 +68,9 @@ func TestValidateCompletenessAnswersEnforcesTheClosedOrderedSet(t *testing.T) {
 		t.Fatal("accepted a reordered choice set")
 	}
 }
+
+// ValidateCompleteness is the two-token (grant, decline) shorthand the tests
+// use; the product validates through ValidateCompletenessAnswers.
+func (core Core) ValidateCompleteness(grantedAnswer, declinedAnswer string) error {
+	return core.ValidateCompletenessAnswers(grantedAnswer, declinedAnswer)
+}

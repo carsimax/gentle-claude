@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
 )
 
 // OwnedFile is the persisted before-image record. It mirrors what an external
@@ -86,15 +86,7 @@ func (j *Journal) Validate(path string) error {
 	return j.validate(path)
 }
 
-// Write atomically writes data to path. If the file existed before the first
-// Capture/Write call for this path, the journal will have its content
-// captured automatically; otherwise the file's prior absence is recorded.
-// Returns the resulting OwnedFile record (Before/After/Hash populated).
-func (j *Journal) Write(path string, data []byte) (OwnedFile, error) {
-	return j.WriteWithMode(path, data, 0)
-}
-
-// WriteWithMode is like Write but preserves an explicit file mode for new
+// WriteWithMode atomically writes data to path, preserving an explicit file mode for new
 // files. If the file existed before, the prior mode is reused.
 func (j *Journal) WriteWithMode(path string, data []byte, mode os.FileMode) (OwnedFile, error) {
 	if err := j.Capture(path); err != nil {

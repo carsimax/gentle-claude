@@ -212,7 +212,7 @@ func TestInstallScriptsGoInstallPackageMatchesModuleMajor(t *testing.T) {
 		t.Fatal(err)
 	}
 	moduleLine := strings.SplitN(string(goMod), "\n", 2)[0]
-	majorMatch := regexp.MustCompile(`^module github\.com/gentleman-programming/gentle-ai/(v[0-9]+)$`).FindStringSubmatch(strings.TrimSpace(moduleLine))
+	majorMatch := regexp.MustCompile(`^module github\.com/carsimax/gentle-claude/(v[0-9]+)$`).FindStringSubmatch(strings.TrimSpace(moduleLine))
 	if majorMatch == nil {
 		t.Fatalf("go.mod module line %q does not carry a major version suffix", moduleLine)
 	}

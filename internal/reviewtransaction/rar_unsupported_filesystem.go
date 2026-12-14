@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/pathquote"
+	"github.com/carsimax/gentle-claude/v5/internal/pathquote"
 )
 
 // UnsupportedAuthorityFilesystemError reports a review authority path -- the
@@ -50,7 +50,7 @@ func (err *UnsupportedAuthorityFilesystemError) Unwrap() error { return errUnsaf
 // UnsupportedAuthorityFilesystemContinuation is the documented way forward
 // from an UnsupportedAuthorityFilesystemError, shared by every surface that
 // reports one so the continuation cannot drift between them.
-const UnsupportedAuthorityFilesystemContinuation = "run `gentle-ai review mode disable --scope global` to turn receipt-driven development off on this machine, or move the repository to a local NTFS or ReFS volume, then rerun the original command"
+const UnsupportedAuthorityFilesystemContinuation = "run `gentle-claude review mode disable --scope global` to turn receipt-driven development off on this machine, or move the repository to a local NTFS or ReFS volume, then rerun the original command"
 
 // windowsNetworkPath reports whether a Win32 path names a server share: the
 // `\\server\share` form or its `\\?\UNC\` and `\\.\UNC\` namespace spellings.

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/state"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
 )
 
 func TestRunArgsOrphanInstallModifiersBeforeSelfUpdate(t *testing.T) {
@@ -18,9 +18,9 @@ func TestRunArgsOrphanInstallModifiersBeforeSelfUpdate(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"persona", []string{"--persona", "neutral"}, "--persona requires component persona in the resolved install plan; rerun gentle-ai install with --component persona added to your existing component list, or remove --persona"},
-		{"skill", []string{"--skill", "go-testing"}, "--skill/--skills requires component skills in the resolved install plan; rerun gentle-ai install with --component skills added to your existing component list, or remove --skill/--skills"},
-		{"skills", []string{"--skills", "go-testing"}, "--skill/--skills requires component skills in the resolved install plan; rerun gentle-ai install with --component skills added to your existing component list, or remove --skill/--skills"},
+		{"persona", []string{"--persona", "neutral"}, "--persona requires component persona in the resolved install plan; rerun gentle-claude install with --component persona added to your existing component list, or remove --persona"},
+		{"skill", []string{"--skill", "go-testing"}, "--skill/--skills requires component skills in the resolved install plan; rerun gentle-claude install with --component skills added to your existing component list, or remove --skill/--skills"},
+		{"skills", []string{"--skills", "go-testing"}, "--skill/--skills requires component skills in the resolved install plan; rerun gentle-claude install with --component skills added to your existing component list, or remove --skill/--skills"},
 	} {
 		for _, dryRun := range []bool{false, true} {
 			name := tc.name + "/real"

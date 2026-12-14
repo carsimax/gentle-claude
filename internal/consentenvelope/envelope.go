@@ -50,17 +50,11 @@ type Core struct {
 	OffPath  OffPath
 }
 
-// ValidateCompleteness enforces the generic half of the consent-envelope
-// contract: the envelope states why input is required, offers exactly the
-// grant and decline tokens in that order, and every choice is answerable and
-// runnable. Identity validation stays with each consumer.
-func (core Core) ValidateCompleteness(grantedAnswer, declinedAnswer string) error {
-	return core.ValidateCompletenessAnswers(grantedAnswer, declinedAnswer)
-}
-
-// ValidateCompletenessAnswers is ValidateCompleteness for an envelope whose
-// closed choice set is the given answer tokens, in that exact order (consent/v4
-// offers granted, granted-session, declined). Every other rule is identical.
+// ValidateCompletenessAnswers enforces the generic half of the consent-envelope
+// contract: the envelope states why input is required, offers exactly the given
+// answer tokens in that exact order (consent/v4 offers granted,
+// granted-session, declined), and every choice is answerable and runnable.
+// Identity validation stays with each consumer.
 func (core Core) ValidateCompletenessAnswers(answers ...string) error {
 	if core.Headline == "" || core.Reason == "" || core.Value == "" || core.Evidence == nil {
 		return errors.New("consent question must state why input is required") // refusal:by-design world-action: the envelope is built and validated by its producer; the exit is a code fix, not a command

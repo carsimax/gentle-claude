@@ -9,8 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/components/filemerge"
 )
 
 const (
@@ -27,7 +26,7 @@ const (
 // global skill roots and, for a workspace-scoped run, in the workspace ones
 // (<workspace>/.claude/skills, for example). They keep edited copies, copies
 // behind symlinked directories, and everything in roots Gentle AI does not
-// manage (Pi, other project skill directories), so the exclusion keeps those
+// manage (other project skill directories), so the exclusion keeps those
 // leftovers, which call removed commands, out of delegation. NOTE: a user skill whose name collides with these
 // (e.g. any name starting with `sdd-`) is dropped without warning. Revisit as
 // configuration if that collision ever becomes a real constraint.
@@ -51,34 +50,14 @@ type Result struct {
 	Cache       string
 }
 
-// Keep these source roots in sync with the gentle-pi skill-registry extension.
 func UserSkillDirs(home string) []string {
 	return []string{
-		// Gentle AI/Pi and generic Agent Skills locations.
-		filepath.Join(home, ".pi", "agent", "skills"),
+		// Generic Agent Skills locations.
 		filepath.Join(home, ".config", "agents", "skills"),
 		filepath.Join(home, ".agents", "skills"),
-		filepath.Join(home, ".kimi-code", "skills"),
-		filepath.Join(home, ".kimi", "skills"),
 
-		// Agent-specific global skill locations supported by Gentle AI adapters.
-		filepath.Join(home, ".config", "opencode", "skills"),
-		filepath.Join(home, ".config", "kilo", "skills"),
+		// Claude Code global skill location.
 		filepath.Join(home, ".claude", "skills"),
-		filepath.Join(home, ".gemini", "skills"),
-		filepath.Join(home, ".gemini", "config", "skills"),
-		filepath.Join(home, ".gemini", "antigravity", "skills"),
-		filepath.Join(home, ".gemini", "antigravity-desktop", "skills"),
-		filepath.Join(home, ".gemini", "antigravity-cli", "skills"),
-		filepath.Join(home, ".cursor", "skills"),
-		filepath.Join(home, ".copilot", "skills"),
-		filepath.Join(system.CodexConfigDir(home), "skills"),
-		filepath.Join(home, ".codeium", "windsurf", "skills"),
-		filepath.Join(home, ".qwen", "skills"),
-		filepath.Join(home, ".kiro", "skills"),
-		filepath.Join(home, ".openclaw", "skills"),
-		filepath.Join(system.HermesConfigDir(home), "skills"),
-		filepath.Join(home, ".trae", "skills"),
 	}
 }
 
@@ -87,24 +66,13 @@ func ProjectSkillDirs(cwd string) []string {
 		// Generic project skills first: repo-local intent beats user/global skills.
 		filepath.Join(cwd, "skills"),
 
-		// Agent-native workspace skill locations.
-		filepath.Join(cwd, ".opencode", "skills"),
+		// Claude Code workspace skill location.
 		filepath.Join(cwd, ".claude", "skills"),
-		filepath.Join(cwd, ".gemini", "skills"),
-		filepath.Join(cwd, ".trae", "skills"),
-		filepath.Join(cwd, ".cursor", "skills"),
-		filepath.Join(cwd, ".github", "skills"),
-		filepath.Join(cwd, ".codex", "skills"),
-		filepath.Join(cwd, ".qwen", "skills"),
-		filepath.Join(cwd, ".kiro", "skills"),
-		filepath.Join(cwd, ".openclaw", "skills"),
 
-		// Gentle AI/Pi and generic Agent Skills workspace locations.
-		filepath.Join(cwd, ".pi", "skills"),
+		// Generic Agent Skills workspace locations.
 		filepath.Join(cwd, ".agent", "skills"),
 		filepath.Join(cwd, ".agents", "skills"),
 		filepath.Join(cwd, ".atl", "skills"),
-		filepath.Join(cwd, ".hermes", "skills"),
 	}
 }
 
@@ -199,11 +167,12 @@ func EnsureATLIgnored(cwd string) error {
 		prefix = "\n"
 	}
 	header := ""
+	// "# Local Pi runtime state" is the legacy header of an older generated file.
 	if !strings.Contains(existing, "# Local AI runtime state") && !strings.Contains(existing, "# Local Pi runtime state") {
 		header = "# Local AI runtime state\n"
 	}
-	// Atomic write guards against concurrent startup hooks (Codex + OpenCode +
-	// Claude) racing on .gitignore, matching how the registry file is written.
+	// Atomic write guards against concurrent startup hooks (several
+	// Claude sessions) racing on .gitignore, matching how the registry file is written.
 	if _, err := filemerge.WriteFileAtomic(gitignorePath, []byte(existing+prefix+header+atlIgnoreEntry+"\n"), 0o644); err != nil {
 		return fmt.Errorf("write .gitignore: %w", err)
 	}
@@ -235,7 +204,7 @@ func RenderRegistry(cwd string, sources []string, entries []SkillEntry) string {
 		lines = append(lines, "- "+src)
 	}
 	lines = append(lines, "", "## Contract", "")
-	lines = append(lines, "**Delegator use only.** This disk index is not a summary and excludes session-only runtime skills. Pi delegators use their effective session view; other delegators use these rows. Pass exact `SKILL.md` paths to subagents.", "")
+	lines = append(lines, "**Delegator use only.** This disk index is not a summary and excludes session-only runtime skills. Delegators use these rows. Pass exact `SKILL.md` paths to subagents.", "")
 	lines = append(lines, "`SKILL.md` remains the source of truth. Do not inject generated summaries or compact rules by default; pass paths so subagents load the full runtime contract and preserve author intent.", "")
 	lines = append(lines, sectionMarker, "")
 	lines = append(lines, "| Skill | Trigger / description | Scope | Path |")

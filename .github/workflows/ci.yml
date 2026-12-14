@@ -23,24 +23,6 @@ env:
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
 
 jobs:
-  opencode-v2-contracts:
-    name: OpenCode V2 Released SDK Contracts
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout exact event candidate
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd  # v5.0.1
-        with:
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Set up Node
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e  # v6
-        with:
-          node-version: '24'
-      - name: Test bounded V2 host activation polling
-        run: python3 -B -m unittest discover -s scripts -p test_opencode_v2_host_test.py
-      - name: Typecheck V2 assets against released 2.0.4
-        run: bash scripts/test-opencode-v2-contracts.sh
-
   installer-module-path:
     name: Installer Module Path Tests
     runs-on: ubuntu-latest
@@ -139,6 +121,11 @@ jobs:
           test -n "$packages"
           go test $packages
 
+      - name: Check Claude invariance snapshot
+        # Builds the binary itself and installs claude-code into a throwaway
+        # fake HOME (env cleared), so the runner HOME is never touched.
+        run: bash scripts/claude-invariance-snapshot.sh --check odd/evidence/claude-invariance-baseline.txt
+
   unit-tests-bench:
     name: Unit Tests (benchmarks and dead code)
     needs: go-format
@@ -159,14 +146,14 @@ jobs:
       - name: Build, vet, and test benchmark module
         working-directory: bench
         run: |
-          go build -o "$RUNNER_TEMP/gentle-ai-bench" .
+          go build -o "$RUNNER_TEMP/gentle-claude-bench" .
           go vet ./...
           go test ./...
 
       - name: Run benchmark evidence
         run: |
-          go build -trimpath -o "$RUNNER_TEMP/gentle-ai" ./cmd/gentle-ai
-          "$RUNNER_TEMP/gentle-ai-bench" run --binary "$RUNNER_TEMP/gentle-ai" --out "$RUNNER_TEMP/bench-portable.json"
+          go build -trimpath -o "$RUNNER_TEMP/gentle-claude" ./cmd/gentle-claude
+          "$RUNNER_TEMP/gentle-claude-bench" run --binary "$RUNNER_TEMP/gentle-claude" --out "$RUNNER_TEMP/bench-portable.json"
           jq -e '
             def completed_once($id):
               [.journeys[] | select(.id == $id)] as $matches
@@ -182,13 +169,10 @@ jobs:
             completed_once("j111-approved-transaction-burns-and-shipped-gates-are-unmanaged") and
             completed_once("j113-correction-removes-candidate-only-path") and
             completed_once("j114-last-reviewer-capture-closes-and-burns") and
-            completed_once("j116-codex-committed-correction-runs-returned-status-continuation") and
             completed_once("j123-rejected-provider-validator-starts-fresh-high-risk-review") and
-            completed_once("j4435-selected-untracked-correction-continuation-is-selectorless") and
-            completed_once("j4772-committed-correction-dirty-commit") and
-            completed_once("j4773-committed-correction-dirty-amend")
+            completed_once("j4435-selected-untracked-correction-continuation-is-selectorless")
           ' "$RUNNER_TEMP/bench-portable.json"
-          "$RUNNER_TEMP/gentle-ai-bench" run --binary "$RUNNER_TEMP/gentle-ai" --only j105-compiled-provider-capture-retries-same-binding --out "$RUNNER_TEMP/bench-provider-capture.json"
+          "$RUNNER_TEMP/gentle-claude-bench" run --binary "$RUNNER_TEMP/gentle-claude" --only j105-compiled-provider-capture-retries-same-binding --out "$RUNNER_TEMP/bench-provider-capture.json"
           jq -e '
             def completed_once($id):
               [.journeys[] | select(.id == $id)] as $matches
@@ -197,7 +181,7 @@ jobs:
           ' "$RUNNER_TEMP/bench-provider-capture.json"
           # #4612 retires SDD attempt transitions; the standalone review-mode
           # transition must still execute exactly once and complete.
-          "$RUNNER_TEMP/gentle-ai-bench" run --binary "$RUNNER_TEMP/gentle-ai" --axis transition --out "$RUNNER_TEMP/bench-transition.json"
+          "$RUNNER_TEMP/gentle-claude-bench" run --binary "$RUNNER_TEMP/gentle-claude" --axis transition --out "$RUNNER_TEMP/bench-transition.json"
           jq -e '
             def completed_once($id):
               [.journeys[] | select(.id == $id)] as $matches
@@ -206,21 +190,6 @@ jobs:
             ([.journeys[] | select((.id | startswith("tr")) and .status == "completed")] | length) == 1 and
             completed_once("tr09-mode-flip-while-a-review-lineage-is-open")
           ' "$RUNNER_TEMP/bench-transition.json"
-          "$RUNNER_TEMP/gentle-ai-bench" run --binary "$RUNNER_TEMP/gentle-ai" --axis model-picker --only j97-opencode-custom-agent-model-picker-runtime --out "$RUNNER_TEMP/bench-model-picker-untagged.json"
-          jq -e '
-            def unsupported_once($id):
-              [.journeys[] | select(.id == $id)] as $matches
-              | ($matches | length == 1) and ($matches[0].status == "unsupported");
-            unsupported_once("j97-opencode-custom-agent-model-picker-runtime")
-          ' "$RUNNER_TEMP/bench-model-picker-untagged.json"
-          go build -tags bench_fixture -trimpath -o "$RUNNER_TEMP/gentle-ai-bench-fixture" ./cmd/gentle-ai
-          "$RUNNER_TEMP/gentle-ai-bench" run --binary "$RUNNER_TEMP/gentle-ai-bench-fixture" --axis model-picker --only j97-opencode-custom-agent-model-picker-runtime --out "$RUNNER_TEMP/bench-model-picker.json"
-          jq -e '
-            def completed_once($id):
-              [.journeys[] | select(.id == $id)] as $matches
-              | ($matches | length == 1) and ($matches[0].status == "completed");
-            completed_once("j97-opencode-custom-agent-model-picker-runtime")
-          ' "$RUNNER_TEMP/bench-model-picker.json"
 
       # Blocks merges through the Unit Tests gate below, the required status
       # check on main. A guard that cannot block a merge is decoration.
@@ -261,14 +230,14 @@ jobs:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Build pinned Claude runtime proof image
-        run: docker build -f e2e/Dockerfile.claude-network-none -t gentle-ai-claude-network-none:ci .
+        run: docker build -f e2e/Dockerfile.claude-network-none -t gentle-claude-network-none:ci .
       - name: Prove Claude transport without external networking
         run: |
           docker run --rm --pull=never --network none --cap-drop=ALL \
             --security-opt=no-new-privileges --read-only \
             --tmpfs /tmp:rw,noexec,nosuid,nodev,mode=1777 \
             -e GENTLE_AI_PARENT_NETNS="$(stat -Lc %i /proc/self/ns/net)" \
-            gentle-ai-claude-network-none:ci
+            gentle-claude-network-none:ci
 
   windows-runtime:
     name: Windows Runtime
@@ -303,7 +272,7 @@ jobs:
         run: |
           Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE -ErrorAction SilentlyContinue
           Add-MpPreference -ExclusionPath $env:RUNNER_TEMP -ErrorAction SilentlyContinue
-          Add-MpPreference -ExclusionProcess 'git.exe','go.exe','gentle-ai.exe' -ErrorAction SilentlyContinue
+          Add-MpPreference -ExclusionProcess 'git.exe','go.exe','gentle-claude.exe' -ErrorAction SilentlyContinue
 
       - name: Checkout exact event candidate
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd  # v5.0.1
@@ -351,48 +320,15 @@ jobs:
           go test -v ./internal/reviewtransaction -count=1 -run $selector
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # The staged selection.json is the provision helper's six-field ABI; a
-      # scoped update that leaks the Scope field makes the provisioner refuse
-      # the whole update (#5923). This lane is the only PR-time Windows
-      # execution path, so the contract test runs here or the regression is
-      # only caught after merge.
-      - name: Run native Windows staged selection ABI test
-        shell: pwsh
-        timeout-minutes: 4
-        run: |
-          $selector = '^TestUserWindowsStagedSelectionKeepsSixFieldABI$'
-          $selected = @(go test ./internal/shellinstaller -list $selector | Where-Object { $_ -match '^Test' })
-          if ($LASTEXITCODE -ne 0) { throw 'Could not list the staged Windows selection ABI test' }
-          if ($selected.Count -ne 1) { throw "Missing staged Windows selection ABI test: $($selected -join ', ')" }
-          go test -v ./internal/shellinstaller -count=1 -run $selector -timeout=10m
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      # The launch trust boundary reads and hashes the whole supervisor.exe on
-      # every start; the probe below reports what that actually costs on this
-      # runner (cold first read, then warm repeats) so any caching decision is
-      # made from measured cost. It never fails on timing. The Defender
-      # exclusions above cover the workspace, so these numbers are the
-      # compute+IO floor, not the Defender-inclusive user experience.
-      - name: Run native Windows launch boundary timing probe
-        shell: pwsh
-        timeout-minutes: 4
-        run: |
-          $selector = '^TestUserWindowsLaunchBoundaryTiming$'
-          $selected = @(go test ./internal/shellinstaller -list $selector | Where-Object { $_ -match '^Test' })
-          if ($LASTEXITCODE -ne 0) { throw 'Could not list native Windows launch boundary timing probe' }
-          if ($selected.Count -ne 1) { throw "Missing native Windows launch boundary timing probe: $($selected -join ', ')" }
-          go test -v ./internal/shellinstaller -count=1 -run $selector -timeout=10m
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
       - name: Build native test binary
         shell: pwsh
-        run: go build -trimpath -ldflags="-s -w -X main.version=ci" -o "$env:RUNNER_TEMP\gentle-ai.exe" ./cmd/gentle-ai
+        run: go build -trimpath -ldflags="-s -w -X main.version=ci" -o "$env:RUNNER_TEMP\gentle-claude.exe" ./cmd/gentle-claude
 
       - name: Run Windows release-blocker tests
         shell: pwsh
         timeout-minutes: 10
         env:
-          GENTLE_AI_TEST_BINARY: ${{ runner.temp }}\gentle-ai.exe
+          GENTLE_AI_TEST_BINARY: ${{ runner.temp }}\gentle-claude.exe
           GENTLE_AI_REQUIRE_DISTINCT_WINDOWS_TOKEN_OWNER: "1"
         run: |
           $packages = @('./internal/cli', './internal/reviewtransaction', './internal/components/engram')
@@ -526,27 +462,14 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Install pinned OpenCode runtime
-        run: npm install --global opencode-ai@1.18.10
-
       - name: Install Claude Code runtime
         # This suite drives the real install pipeline end to end, so it needs
-        # the real binary the same way it needs OpenCode above — gentle-ai
-        # itself no longer installs this (agentInstallStep in
-        # internal/cli/run.go refuses instead), so CI installs what it needs
-        # to test, same as any other test dependency. No exact-pin test
-        # applies here the way TestOrganicRuntimeE2EUsesInstalledOpenCodePin
-        # asserts for OpenCode: there is no versions.go constant backing this
-        # one, since gentle-ai's own display-only refusal for Claude Code
-        # advises "latest" too (see internal/installcmd/resolver.go).
+        # the real binary — gentle-claude itself no longer installs this
+        # (agentInstallStep in internal/cli/run.go refuses instead), so CI
+        # installs what it needs to test, same as any other test dependency.
+        # There is no pinned version: gentle-claude's own display-only refusal for
+        # Claude Code advises "latest" (see internal/installcmd/resolver.go).
         run: npm install --global @anthropic-ai/claude-code@latest
-
-      - name: Install pinned Codex runtime
-        shell: pwsh
-        run: |
-          if ($env:RUNNER_OS -eq 'Linux') {
-            npm install --global @openai/codex@0.147.0
-          }
 
       - name: Verify real-agent detection E2E is registered
         # organic_runtime_real_agent_detection_test.go is gated behind the
@@ -555,21 +478,12 @@ jobs:
         # that machine's PATH (see the file's own comment). That means this
         # job is its only runner, so a rename or a dropped -tags flag here
         # must fail loudly rather than let the suite silently stop proving
-        # real Claude Code / OpenCode detection.
+        # real Claude Code detection.
         shell: pwsh
         run: |
           $tests = go test -tags real_agent_e2e -list '^TestOrganicConfiguredAgentReceivesRoutingGuidanceRealAgents$' ./e2e/organicruntime
           if ($LASTEXITCODE -ne 0 -or $tests -notcontains 'TestOrganicConfiguredAgentReceivesRoutingGuidanceRealAgents') {
             throw 'Real-agent detection E2E is missing'
-          }
-
-      - name: Verify live OpenCode provider isolation E2E is registered
-        shell: pwsh
-        run: |
-          if ($env:RUNNER_OS -ne 'Linux') { exit 0 }
-          $tests = go test -list '^TestOpenCodeRuntimeIsPinnedForTheLiveProviderTransport$' ./e2e/organicruntime
-          if ($LASTEXITCODE -ne 0 -or $tests -notcontains 'TestOpenCodeRuntimeIsPinnedForTheLiveProviderTransport') {
-            throw 'Live OpenCode provider isolation E2E is missing'
           }
 
       - name: Run organic journeys
@@ -581,12 +495,6 @@ jobs:
         # `go test ./...` never does — see that file's build-tag comment.
         env:
           GENTLE_AI_REAL_AGENT_E2E: "1"
-          # The Linux-only Codex journey invokes the registered adapter through
-          # the product CLI under a process-scoped denying proxy and strace.
-          GENTLE_AI_CODEX_RUNTIME_E2E: ${{ matrix.os == 'ubuntu-latest' && '1' || '0' }}
-          # The live OpenCode transport stays on Ubuntu because its process-scoped
-          # loopback denying proxy and strace proof require Linux.
-          GENTLE_AI_OPENCODE_RUNTIME_E2E: ${{ matrix.os == 'ubuntu-latest' && '1' || '0' }}
           # The large-workspace journey spawns one Git subprocess per intended
           # untracked path, so its cost is dominated by process creation. Linux
           # absorbs it; Windows does not, and gating it here keeps the real
@@ -629,7 +537,7 @@ jobs:
         with:
           context: .
           file: e2e/${{ matrix.platform.dockerfile }}
-          tags: gentle-ai-e2e-${{ matrix.platform.name }}:ci
+          tags: gentle-claude-e2e-${{ matrix.platform.name }}:ci
           load: true
           cache-from: type=gha,scope=e2e-${{ matrix.platform.name }}
           cache-to: type=gha,mode=max,scope=e2e-${{ matrix.platform.name }}
@@ -640,21 +548,6 @@ jobs:
       # and push/schedule already prove they fit the step budget on the same
       # runners. Do not reintroduce per-event tier selection here without
       # renaming the checks to state the reduced scope.
-      - name: Diagnose pinned OpenCode runtime before E2E
-        run: |
-          docker run --rm --pull=never --network none --entrypoint /bin/bash \
-            gentle-ai-e2e-${{ matrix.platform.name }}:ci -c '
-              set -u
-              export HOME=$(mktemp -d)
-              export XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data"
-              export XDG_CACHE_HOME="$HOME/cache" XDG_STATE_HOME="$HOME/state"
-              command -v opencode
-              opencode --version
-              result=$?
-              printf "opencode version exit=%s\n" "$result"
-              exit "$result"
-            '
-
       - name: Run E2E tests
         timeout-minutes: 30
         env:
@@ -666,4 +559,4 @@ jobs:
             -e RUN_FULL_E2E \
             -e RUN_BACKUP_TESTS \
             -e GITHUB_TOKEN \
-            gentle-ai-e2e-${{ matrix.platform.name }}:ci
+            gentle-claude-e2e-${{ matrix.platform.name }}:ci

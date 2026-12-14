@@ -15,9 +15,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/model"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewerprovider"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 // Issues #3942, #2791 and #1867: an in-process reviewer runtime returns free
@@ -205,7 +205,7 @@ func TestProviderCaptureRefusesAfterTwoRejectedResultsAndPreservesBoth(t *testin
 			t.Fatalf("unexpected preserved attempt %#v", envelope)
 		}
 	}
-	for _, want := range []string{`unknown field "lens"`, "no complete JSON object", "gentle-ai review status"} {
+	for _, want := range []string{`unknown field "lens"`, "no complete JSON object", "gentle-claude review status"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("refusal lacks %q: %v", want, err)
 		}
@@ -251,7 +251,7 @@ func TestProviderCaptureSkipsCorrectionOverBudgetAndClassifiesAsRefused(t *testi
 		return "", errors.New(strings.Repeat("x", reviewLensContextByteBudget))
 	}
 	preserve := func(_ context.Context, _ int, _ error, _ []byte) string { return "preserved-clause" }
-	continuation := func() string { return "gentle-ai review status --next-transition" }
+	continuation := func() string { return "gentle-claude review status --next-transition" }
 	reviewCalls := 0
 	adapter := providerTestAdapterFunc(func(_ context.Context, _ reviewerprovider.Invocation) ([]byte, error) {
 		reviewCalls++
@@ -289,7 +289,7 @@ func TestProviderCaptureSkipsCorrectiveRetryAtTheRuntimeBudgetBoundary(t *testin
 	})
 	admit := func(_ context.Context, _ []byte) (string, error) { return "", admission }
 	preserve := func(_ context.Context, _ int, _ error, _ []byte) string { return "preserved-clause" }
-	continuation := func() string { return "gentle-ai review status --next-transition" }
+	continuation := func() string { return "gentle-claude review status --next-transition" }
 
 	_, raw, err := reviewProviderCaptureRetry(context.Background(), adapter, reviewerprovider.NewInvocation(original), string(model.AgentClaudeCode), admit, preserve, continuation, nil)
 	var refused *reviewProviderCaptureRefusedError
@@ -329,7 +329,7 @@ func TestProviderCaptureCorrectiveRetryRunsAtTheRuntimeBudgetCap(t *testing.T) {
 		return "admitted", nil
 	}
 	preserve := func(_ context.Context, _ int, _ error, _ []byte) string { return "preserved-clause" }
-	continuation := func() string { return "gentle-ai review status --next-transition" }
+	continuation := func() string { return "gentle-claude review status --next-transition" }
 
 	admitted, _, err := reviewProviderCaptureRetry(context.Background(), adapter, reviewerprovider.NewInvocation(original), string(model.AgentClaudeCode), admit, preserve, continuation, nil)
 	if err != nil || admitted != "admitted" {
@@ -361,7 +361,7 @@ func TestProviderCaptureNonRetryableErrorSkipsCorrectionBeforeTheBudgetCheck(t *
 		t.Fatal("a non-retryable admission error must not be preserved as a corrective attempt")
 		return ""
 	}
-	continuation := func() string { return "gentle-ai review status --next-transition" }
+	continuation := func() string { return "gentle-claude review status --next-transition" }
 	nonRetryable := reviewProviderCaptureRetryable(func(error) bool { return false })
 
 	_, raw, err := reviewProviderCaptureRetry(context.Background(), adapter, reviewerprovider.NewInvocation([]byte("original prompt")), string(model.AgentClaudeCode), admit, preserve, continuation, nonRetryable)
@@ -483,7 +483,7 @@ func TestProviderCaptureRefusesPreflightBeforeInvocationOrPreservation(t *testin
 
 // TestProviderCaptureCorrectiveRetryKeepsTheProbeWorkspace pins S11 on the
 // corrective attempt: the re-invocation carries the same candidate
-// materializer and source root as the first, so a corrective Codex refuter
+// materializer and source root as the first, so a corrective refuter
 // still runs in the confined candidate copy its prompt describes. An
 // invocation without a probe stays without one.
 func TestProviderCaptureCorrectiveRetryKeepsTheProbeWorkspace(t *testing.T) {
@@ -513,8 +513,8 @@ func TestProviderCaptureCorrectiveRetryKeepsTheProbeWorkspace(t *testing.T) {
 			return "admitted", nil
 		}
 		preserve := func(context.Context, int, error, []byte) string { return "" }
-		continuation := func() string { return "gentle-ai review status --next-transition" }
-		if _, _, err := reviewProviderCaptureRetry(context.Background(), adapter, invocation, string(model.AgentCodex), admit, preserve, continuation, nil); err != nil {
+		continuation := func() string { return "gentle-claude review status --next-transition" }
+		if _, _, err := reviewProviderCaptureRetry(context.Background(), adapter, invocation, string(model.AgentClaudeCode), admit, preserve, continuation, nil); err != nil {
 			t.Fatal(err)
 		}
 		if len(probes) != 2 {

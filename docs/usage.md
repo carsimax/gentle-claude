@@ -9,11 +9,13 @@
 
 ## Organic Driven Development (ODD)
 
+The always-loaded `~/.claude/CLAUDE.md` is deliberately small: the persona, the Engram protocol, one minimal working-guidelines block (safety rules, a few work-approach rules and two pointers) and, when selected, the CodeGraph guidance. The full ODD protocol, delegation guidance and the receipt-driven review lifecycle are on-demand skills the agent loads when a request calls for them: `odd-workflow` (substantial or multi-step implementation, feature tracking, delegation, task size and risk) and `rdd-review` (any `gentle-claude review` command, the RDD switch and the review stop hook).
+
 ODD keeps the existing explore → implement → proportionate checks flow. For substantial, authorized implementation, the agent automatically creates one feature document after exploration; you do not need to request task tracking or choose a storage mode. Small, understood work creates no durable task artifacts. Explanation, investigation, and proposal-only requests remain read-only.
 
 ### The ODD protocol
 
-ODD runs by default on every request, in every configured runtime, without you asking for a workflow, a plan, or task tracking.
+The `odd-workflow` skill carries this protocol; the agent loads it for substantial or multi-step work, without you asking for a workflow, a plan, or task tracking. Small, understood requests need no ceremony.
 
 1. **Authorize** — establish whether the request authorizes a change; read-only work stays read-only.
 2. **Explore** — explore the existing code and requirements first, proportionately to the request.
@@ -28,7 +30,7 @@ ODD runs by default on every request, in every configured runtime, without you a
 - **Task size:** about 400 authored changed lines (additions plus deletions) per task is only a planning heuristic, not a task acceptance criterion, hard cap, counter-trigger, automatic stop, forced split, or RDD trigger. Keep the smallest coherent behavior with its tests and docs. If the correct, clear solution naturally exceeds it, briefly explain why and continue without size-only rework loops. Never delete spaces, blank lines, or comments for cosmetic savings, omit tests, minify, add gratuitous abstractions, or split artificially. Forward the same advisory-only instruction to delegated subagents. Existing repository policy and separate PR size gates remain unchanged.
 - **Changes:** accepted user, review, or verification changes update affected intent and tasks together, preserve valid completed and unrelated work, and add new tasks or reopen invalidated tasks with a reason. Findings alone do not authorize expansion or automatic acceptance; routine corrections stay with their tasks. Checkoffs require observed outcomes and applicable proof; they are not approval or a review receipt. New business scope still needs your authorization.
 - **Tests:** test-first applies by default when a relevant runnable deterministic test and a clear expected outcome exist: observed RED before implementation → GREEN → REFACTOR; otherwise explain the exception and run proportionate functional checks. Write one RED test per requested rule, covering the cases that rule names and asserting its observable effects (output, exit code, persisted data) through the public interface. For every existing command or option the change touches (it shares the changed code), add one test proving its previous behavior still holds; add no other cases. Before finishing, run each existing command that shares the changed code with the new or changed input against the previous code (`git stash` or a copy of HEAD) and against the change, comparing stdout, stderr, and exit code; any difference nobody asked for is a regression to fix and pin with a test. Shared state (a record, list entry, file, or setting other commands also create or read) goes through the existing function that already handles it, keeping its invariants (ordering, uniqueness, validation, normalization); writer prompts name those helpers. Update help text and docs for any changed command, option, or message. Record the runner in the feature document and forward the policy and runner to every implementation worker; never invent a runner.
-- **Checking:** run applicable functional checks per task; a TODO checkbox does not trigger a review cycle. The native review candidate is a work-unit commit or a PR slice, never a TODO checkbox and never the accumulated feature branch. After each work-unit commit, when RDD is enabled, assess it with `gentle-ai review assess --cwd <repo> --agent <runtime> --base-ref <last reviewed boundary> --committed-only --json` and read `review_due` and `review_due_reason` from the returned envelope. When `review_due` is `true` (`high_risk`), execute the returned `next_transition.command` verbatim — it is the exact preflight STATUS invocation for the same `--base-ref`/`--committed-only` selectors — and follow the transitions it returns; the reviewed boundary advances to this commit once that review is acknowledged. When `review_due` is `false`, record the reason (`passive`, `under_budget`, or `already_reviewed`) and continue: a `passive` commit needs no review and the boundary advances immediately, an `under_budget` medium commit (medium risk is not reviewed automatically; the name is a frozen wire spelling, not a size cap) stays pending in the slice until a high-risk commit closes it or the user asks for review, and `already_reviewed` means this exact range is already covered by terminal authority. When a high-risk unit follows pending `under_budget` commits, close the open slice first, assessing and reviewing it as the slice, so the high-risk commit is then reviewed alone against the new boundary. The first boundary is the branch point, and every reviewed boundary becomes the next base. Record the assessed tier and outcome per commit: `review_due`/`review_due_reason`, or the transition's acknowledged/declined/unavailable outcome. Existing risk, consent, and authority stay unchanged; never infer low risk from a failed assessment. Never skip an existing delivery gate.
+- **Checking:** run applicable functional checks per task; a TODO checkbox does not trigger a review cycle. The native review candidate is a work-unit commit or a PR slice, never a TODO checkbox and never the accumulated feature branch. After each work-unit commit, when RDD is enabled, assess it with `gentle-claude review assess --cwd <repo> --agent <runtime> --base-ref <last reviewed boundary> --committed-only --json` and read `review_due` and `review_due_reason` from the returned envelope. When `review_due` is `true` (`high_risk`), execute the returned `next_transition.command` verbatim — it is the exact preflight STATUS invocation for the same `--base-ref`/`--committed-only` selectors — and follow the transitions it returns; the reviewed boundary advances to this commit once that review is acknowledged. When `review_due` is `false`, record the reason (`passive`, `under_budget`, or `already_reviewed`) and continue: a `passive` commit needs no review and the boundary advances immediately, an `under_budget` medium commit (medium risk is not reviewed automatically; the name is a frozen wire spelling, not a size cap) stays pending in the slice until a high-risk commit closes it or the user asks for review, and `already_reviewed` means this exact range is already covered by terminal authority. When a high-risk unit follows pending `under_budget` commits, close the open slice first, assessing and reviewing it as the slice, so the high-risk commit is then reviewed alone against the new boundary. The first boundary is the branch point, and every reviewed boundary becomes the next base. Record the assessed tier and outcome per commit: `review_due`/`review_due_reason`, or the transition's acknowledged/declined/unavailable outcome. Existing risk, consent, and authority stay unchanged; never infer low risk from a failed assessment. Never skip an existing delivery gate.
 - **Delivery:** at feature-document creation, forecast authored changed lines (additions plus deletions, generated files excluded) from the task list, and keep a running count from work-unit commits. Choose one delivery strategy per feature: `ask-on-risk` (default), `auto-chain`, `single-pr`, or `exception-ok`. When the forecast or running count exceeds about 400 authored changed lines, apply the chosen strategy only when you ask to publish (push or PR), never before a local work-unit commit; local commits stay separate from publishing. `ask-on-risk` asks once for the chain strategy (`stacked-to-main` or `feature-branch-chain`); `auto-chain` asks only for a missing chain strategy and slices automatically. Cache both choices, and record slice boundaries (which commits each PR holds) in the feature document. Resolve the `work-unit-commits` and `chained-pr` skills by registry name before planning or creating any PR.
 - **RDD consent:** when enabled, native candidate risk assessment comes first: passive/low stays silent with structural checks, no reviewer, and no consent ceremony; medium/high presents existing candidate consent and runs the native review plan only on grant. Declining uses ordinary policy. Disabled RDD never starts or prompts; ordinary checks remain. This is prospective change risk, not defect severity or a model-selected threshold. Failed assessment never implies low risk; existing native continuations and authority still apply.
 - **Resume:** before implementation or resume, the parent reads the full feature-specific Engram observation and actual task file, reconciles current code and evidence, and passes the locator, task IDs, and linked specs; the worker reads the document until `## Log` before edits. Read back both writes: they are not atomic. If Engram is unavailable, keep local progress and report the pending mirror; preserve conflicting versions rather than silently overwriting one.
@@ -94,8 +96,6 @@ flowchart TD
 
 ODD adds shared agent guidance, not a new CLI, state engine, or mandatory planning phase. Instruction tests establish delivery, not autonomous compliance with every create/update/resume step. Existing risk-based functional checks and the user-owned RDD switch are unchanged; ODD never enables RDD.
 
-Gentle Shell (the `gentle-pi` package) owns its separate ODD prompt delivery. Updating Gentle AI's shared renderer does **not** establish Pi parity; parity requires observing the same file, memory, update, and resume behavior in Pi, not merely matching prompt text.
-
 ---
 
 ## Persona Modes
@@ -104,9 +104,9 @@ Gentle Shell (the `gentle-pi` package) owns its separate ODD prompt delivery. Up
 | --------- | ----------- | --------------------------------------------------------------------------------- |
 | Gentleman | `gentleman` | Teaching-oriented mentor persona — pushes back on bad practices, explains the why |
 | Neutral   | `neutral`   | Same teacher, same philosophy, no regional language — warm and professional       |
-| Custom    | `custom`    | Keep your existing persona/config unmanaged — gentle-ai does not inject a persona |
+| Custom    | `custom`    | Keep your existing persona/config unmanaged — gentle-claude does not inject a persona |
 
-`custom` is a compatibility/ownership choice, not a persona editor. Use it when you already have your own persona instructions and want gentle-ai to leave them alone.
+`custom` is a compatibility/ownership choice, not a persona editor. Use it when you already have your own persona instructions and want gentle-claude to leave them alone.
 
 ---
 
@@ -115,7 +115,7 @@ Gentle Shell (the `gentle-pi` package) owns its separate ODD prompt delivery. Up
 Just run it — the Bubbletea TUI guides you through agent selection, components, skills, presets, and managed uninstall flows:
 
 ```bash
-gentle-ai
+gentle-claude
 ```
 
 Automatic update checks at TUI startup have a six-hour cooldown. A skipped or failed check does not label `Upgrade tools` as `(up to date)`; that label requires a completed successful check. Opening `Upgrade tools` or `Upgrade + Sync` after a skipped or failed check fetches fresh version information without waiting for the cooldown. If you enter either screen while the startup check is still pending, a skipped or failed result triggers one fresh check; a failure of that forced check does not start another automatic retry. Release advisories are fetched independently and do not determine update availability.
@@ -126,20 +126,20 @@ The uninstall flow is also available from the TUI menu. It lets you:
 - select which managed components to remove (for example `persona` or `context7`)
 - confirm the exact uninstall scope before applying changes
 
-Before any managed file is modified, `gentle-ai` creates a backup snapshot so the configuration can be restored later if needed.
+Before any managed file is modified, `gentle-claude` creates a backup snapshot so the configuration can be restored later if needed.
 
 ### Receipt-Driven Development during installation
 
 Before the final installation confirmation, the customizable installer explains Receipt-Driven Development (RDD) and asks you to choose **RDD ON** or **RDD OFF**. RDD records bounded, independent review evidence for a frozen change candidate and supports a bounded correction process. It can add review time and model cost.
 
-The selection defaults to ON when no global preference exists; choose **Disable RDD** to opt out. An existing explicit global OFF remains selected. You can return from the confirmation screen to revise it. Gentle AI saves the selected global setting only after installation succeeds; an interrupted or failed installation leaves it unchanged. Existing clone-local overrides remain unchanged, so a clone's effective mode can differ from the global setting. RDD evidence does not authorize commits, pushes, pull requests, or releases; ordinary repository policy still governs delivery.
+The selection defaults to ON when no global preference exists; choose **Disable RDD** to opt out. An existing explicit global OFF remains selected. You can return from the confirmation screen to revise it. Gentle Claude saves the selected global setting only after installation succeeds; an interrupted or failed installation leaves it unchanged. Existing clone-local overrides remain unchanged, so a clone's effective mode can differ from the global setting. RDD evidence does not authorize commits, pushes, pull requests, or releases; ordinary repository policy still governs delivery.
 
 ### Disable TUI spinner animation
 
 Set `GENTLE_AI_NO_ANIMATION=1` to keep TUI spinner frames static:
 
 ```bash
-GENTLE_AI_NO_ANIMATION=1 gentle-ai
+GENTLE_AI_NO_ANIMATION=1 gentle-claude
 ```
 
 This disables only spinner animation; install, update, sync, and uninstall operations continue normally. Unset the variable, or use any value other than `1`, to keep the default animation behavior.
@@ -150,54 +150,47 @@ This disables only spinner animation; install, update, sync, and uninstall opera
 
 ### install
 
-First-time setup — detects your tools, configures agents, injects all components. When installing a single agent with `--agent X`, gentle-ai **merges** the new agent into the existing `installed_agents` list in `state.json` and **preserves** any existing `model_assignments` — it does not overwrite the full state.
+First-time setup — detects your tools, configures agents, injects all components. When installing a single agent with `--agent X`, gentle-claude **merges** the new agent into the existing `installed_agents` list in `state.json` and **preserves** any existing `model_assignments` — it does not overwrite the full state.
 
 ```bash
-# Full ecosystem for multiple agents
-gentle-ai install \
-  --agent claude-code,opencode,gemini-cli \
+# Full ecosystem
+gentle-claude install \
+  --agent claude-code \
   --preset full-gentleman
 
-# Minimal setup for Cursor
-gentle-ai install \
-  --agent cursor \
+# Minimal setup
+gentle-claude install \
+  --agent claude-code \
   --preset minimal
 
-# OpenClaw setup after installing OpenClaw manually
-gentle-ai install \
-  --agent openclaw \
-  --preset full-gentleman
-
 # Pick specific components and skills
-gentle-ai install \
+gentle-claude install \
   --agent claude-code \
   --component engram,skills,context7,persona,permissions \
   --skill go-testing,skill-creator,branch-pr,issue-creation \
   --persona gentleman
 
 # Dry-run first (preview plan without applying changes)
-gentle-ai install --dry-run \
-  --agent claude-code,opencode \
+gentle-claude install --dry-run \
+  --agent claude-code \
   --preset full-gentleman
 ```
-
-Cursor's managed `gentle-ai.mdc` rule includes YAML frontmatter with `alwaysApply: true`, so its guidance applies to every Agent conversation. Install verification checks this activation metadata as well as file existence, and requires the entire frontmatter to be one valid YAML document (no additional documents or malformed trailing content). Run `gentle-ai sync --agent cursor` to repair rules generated by older versions; sync retains appended managed sections and does not duplicate the frontmatter.
 
 ### skill-registry refresh
 
 Refresh the project-local skill registry used by orchestrators before they delegate work:
 
 ```bash
-gentle-ai skill-registry refresh
-gentle-ai skill-registry refresh --force
-gentle-ai skill-registry refresh --cwd /path/to/project --quiet
+gentle-claude skill-registry refresh
+gentle-claude skill-registry refresh --force
+gentle-claude skill-registry refresh --cwd /path/to/project --quiet
 ```
 
-The command scans project skills first (`skills/`, `.opencode/skills/`, `.claude/skills/`, `.trae/skills/`, and other supported workspace roots), then global agent skill directories. Project-local skills win over same-name global skills; `list` shows the same disk winners without writing.
+The command scans project skills first (`skills/`, `.claude/skills/`, and other supported workspace roots), then global agent skill directories. Project-local skills win over same-name global skills; `list` shows the same disk winners without writing.
 
 Every refresh rescans disk and compares the rendered bytes with `.atl/skill-registry.md`; even `--force` leaves identical bytes untouched. The adjacent `.atl/.skill-registry.cache.json` is a repairable SHA-256 hint, not authority to skip the scan. `--quiet` suppresses output, `--no-gitignore` leaves `.gitignore` alone, and the project-root guard still applies.
 
-Codex, Claude Code, and OpenCode installs wire this command into startup/plugin hooks. Upgraded Pi and Gentle AI share the disk index for the same project, home, and `CODEX_HOME`; Pi adds session-only runtime skills to its own effective view, not the file. Upgrade both writers before expecting convergence: older binaries or different homes can produce different indexes.
+Claude Code installs wire this command into a startup hook.
 
 See [Skill Registry](skill-registry.md) for the full index-first flow and diagrams.
 
@@ -207,112 +200,90 @@ The installer’s **Community Tools** screen offers opt-in integrations that are
 
 ### sync
 
-Refresh managed assets to the current version. Run it after replacing or upgrading the `gentle-ai` binary, including with `brew upgrade`, `gentle-ai upgrade`, or `go install`. It does NOT reinstall binaries (engram, GGA) — only updates managed prompts, skills, MCP configs, and agent guidance.
-
-GGA sync preserves your existing literal provider, even if selected agents change. With only unmapped agents (such as Pi or Cursor), or no selected agents, it also preserves the entire existing config byte-for-byte: custom patterns, timeout, comments and formatting remain intact while the starter `AGENTS.md` can refresh. Mapped selections still regenerate managed defaults while retaining the literal provider; this is not a general config merge.
-
-A missing provider is initialized only from a known agent mapping—never a Claude fallback. If both provider and mapping are missing, set a literal `PROVIDER='your-provider'` in the config path printed by the notice, or select a mapped agent, then rerun `gentle-ai sync`. Dynamic, duplicate, malformed, or unsupported shell assignments leave the whole config unchanged and print manual guidance, including on no-op repeats; Gentle AI never evaluates shell config. Runtime/template refresh can continue. Install notices appear once in CLI output or the TUI completion screen's manual actions. See [GGA behavior](components.md#gga-behavior) for mappings and examples.
+Refresh managed assets to the current version. Run it after replacing or upgrading the `gentle-claude` binary, including with `brew upgrade`, `gentle-claude upgrade`, or `go install`. It does NOT reinstall binaries (engram) — only updates managed prompts, skills, MCP configs, and agent guidance.
 
 When no managed files change but manual actions remain, sync reports `No managed files changed; review the manual actions below.` The listed actions explain what was preserved or skipped; this summary does not imply a native agent was preserved.
 
 Managed reviewer and runtime assets are version-bound to the binary. Until sync succeeds, review lifecycle operations fail closed when managed writer provenance is missing or mismatched.
 
-> **Important:** `gentle-ai sync` updates the agents recorded as installed by Gentle AI™, not every AI agent config directory on your machine.
+> **Important:** `gentle-claude sync` updates the agents recorded as installed by Gentle Claude™, not every AI agent config directory on your machine.
 >
-> Gentle AI stores your selected install targets in `~/.gentle-ai/state.json`. Future `sync` runs use that stored selection so Gentle AI does not accidentally write into tools you did not choose to manage. If you rerun install and select only one agent, that new selection becomes the default sync scope.
+> Gentle Claude stores your selected install targets in `~/.gentle-ai/state.json`. Future `sync` runs use that stored selection so Gentle Claude does not accidentally write into tools you did not choose to manage. If you rerun install and select only one agent, that new selection becomes the default sync scope.
 >
-> Before syncing, you can preview the active scope with `gentle-ai sync --dry-run`. If you want to sync agents outside the stored selection, pass them explicitly with `--agent`.
+> Before syncing, you can preview the active scope with `gentle-claude sync --dry-run`. If you want to sync agents outside the stored selection, pass them explicitly with `--agent`.
 
 ```bash
 # Preview which agents sync will update
-gentle-ai sync --dry-run
+gentle-claude sync --dry-run
 
 # Sync the agents currently registered in ~/.gentle-ai/state.json
-gentle-ai sync
+gentle-claude sync
 
 # Sync specific agents only
-gentle-ai sync --agent claude-code --agent opencode
-
-# Refresh OpenClaw workspace instructions and MCP config
-gentle-ai sync --agent openclaw
+gentle-claude sync --agent claude-code
 ```
 
 Sync is safe and idempotent — running it twice produces no changes the second time. When files change, the summary reports the changed file count and lists the changed file paths.
 
-For Codex, user-global install and sync keep the always-loaded core in `~/.codex/AGENTS.md` and place the referenced on-demand orchestrator modules under `~/.codex/gentle-ai/orchestrator/`. This is the default global layout; there is no extra flag. Workspace-scoped Codex guidance remains one monolithic `<workspace>/.codex/AGENTS.md`. See [Codex orchestrator modules](rollback.md#codex-orchestrator-modules) for ownership and rollback behavior.
-
-OpenCode sync keeps retired SDD prompt files while remaining settings entries still reference them, including customized agents. It validates `{file:...}` references in the selected settings document and, for global sync, both global `opencode.json` and `opencode.jsonc` files. Relative paths resolve beside their settings document; `~/` resolves under your home directory. An empty `{file:}` stays literal text, not a file reference. Windows UNC, device-namespace (`\\.\`, `\\?\`), and NT object-manager (`\??\`) paths are rejected before their targets are inspected. A missing target or rejected reference fails sync and rolls back its managed changes. Restore the named file or correct its reference, then rerun `gentle-ai sync --agent opencode`.
-
 `sync` refreshes the managed component set for the selected agents. It does not support `--component`; use `--include-permissions` or `--include-theme` for the opt-in components that are excluded from the default sync scope.
 
-After upgrading the binary, `gentle-ai sync --dry-run` previews the selected targets; `gentle-ai sync` refreshes their primary remote-authorization guidance. To select a specific managed client, use e.g. `gentle-ai sync --agent opencode`. This behavioral section is delivered with unconditional routing guidance, without requiring persona or `--include-permissions`. It requires explicit destination, operation, and credential/session authorization before remote work or ambient access discovery/reuse.
-
-This update covers the 15 non-Pi primary instruction carriers only. Executor roles and Pi's package-owned instructions require separate behavioral coverage. Existing automation modes and remembered approvals may suppress runtime prompts. The guidance is not a sandbox or a fresh-human-per-execution guarantee. Shared settings merging and historical profile cleanup (compatibility for existing user configurations) preserve existing permission-rule order.
-
-For OpenCode native remote-command asks, opt in separately: `gentle-ai sync --agent opencode --include-permissions` (or `--agent kilocode` for the shared generated configuration). Defaults ask for direct `ssh`, `scp`, `sftp`, and `rsync`, bare or with arguments; local-only rsync also asks conservatively. Existing restrictions and explicit custom allows remain authoritative, so custom configurations may still allow remote commands. Defaults do not rewrite those personal allows. Agent overrides and remembered approvals may also bypass a prompt.
-
-Matcher fixtures follow OpenCode [v1.2.27 wildcard matching](https://github.com/anomalyco/opencode/blob/v1.2.27/packages/opencode/src/util/wildcard.ts) and its last-matching permission evaluation. They do not prove interception of absolute executable paths, env wrappers, interpreters, or arbitrary compound shell syntax; the runtime extracts command nodes separately. Kilocode runtime equivalence is not verified. Issue #4324 remains open for all-client/all-role completion.
-
-For OpenClaw, sync reads the active workspace from `~/.openclaw/openclaw.json` (`agents.defaults.workspace`). It writes `AGENTS.md` / `SOUL.md` into that workspace, while MCP servers stay in the global OpenClaw config under `mcp.servers`.
-
-For Hermes, gentle-ai is detect-only: it cannot install Hermes. Install Hermes manually first. Detection is driven by the Hermes home directory (the binary being on `PATH` is reported separately), resolved the same way Hermes resolves it: `HERMES_HOME` when set, otherwise `%LOCALAPPDATA%\hermes` on native Windows and `~/.hermes` on Linux and macOS. Once Hermes is detected, `gentle-ai install --agent hermes` injects context7 and Engram™ MCP blocks into `config.yaml`, writes ODD guidance and persona into `SOUL.md`, and copies skills to `skills/`, all inside that home. Install, sync, doctor, verification and uninstall use the same resolved directory. Use `gentle-ai sync --agent hermes` to update the managed configuration after upgrades.
+After upgrading the binary, `gentle-claude sync --dry-run` previews the selected targets; `gentle-claude sync` refreshes their primary remote-authorization guidance. To select a specific managed client, use `gentle-claude sync --agent claude-code`. This behavioral section is delivered with unconditional routing guidance, without requiring persona or `--include-permissions`. It requires explicit destination, operation, and credential/session authorization before remote work or ambient access discovery/reuse.
 
 ### uninstall
 
-Remove only the `gentle-ai` managed configuration from one or more agents. This does not uninstall external packages or binaries — it removes managed prompt sections, MCP entries, skills/config fragments, and other managed files, then updates `state.json` accordingly.
+Remove only the `gentle-claude` managed configuration from one or more agents. This does not uninstall external packages or binaries — it removes managed prompt sections, MCP entries, skills/config fragments, and other managed files, then updates `state.json` accordingly.
 
-Before any change is applied, `gentle-ai` creates a backup snapshot of the affected files.
+Before any change is applied, `gentle-claude` creates a backup snapshot of the affected files.
 
 ```bash
 # Partial uninstall for specific agents
-gentle-ai uninstall \
-  --agent claude-code \
-  --agent opencode
+gentle-claude uninstall \
+  --agent claude-code
 
 # Partial uninstall for specific components only
-gentle-ai uninstall \
+gentle-claude uninstall \
   --agent claude-code \
   --component persona,context7
 
 # Complete uninstall of managed config from all supported agents
-gentle-ai uninstall --all
+gentle-claude uninstall --all
 
 # Skip confirmation prompt
-gentle-ai uninstall --agent cursor --component skills --yes
+gentle-claude uninstall --agent claude-code --component skills --yes
 ```
 
-If no `--component` flag is provided for a partial uninstall, `gentle-ai` removes all managed uninstallable components for the selected agent set.
+If no `--component` flag is provided for a partial uninstall, `gentle-claude` removes all managed uninstallable components for the selected agent set.
 
-An uninstall that removes every component of an agent (`--all`, or no `--component` flag) also retires what releases before v4.0.0 installed for the retired SDD workflow, with the same ownership proof as install and sync (see [Components](components.md)): `sdd-*` skills, commands, native agents, Codex profiles, the Kimi module, OpenCode and Kilocode agent entries and prompts, the Claude Code preflight hook, and the `<!-- gentle-ai:sdd-orchestrator -->` block of the agent's prompt files, including its active prompt, since uninstall delivers no routing guidance that would migrate it. Files whose bytes no release wrote are kept and reported: move or delete them yourself. A directory that is a symlink is never entered, Pi files are never touched, and everything uninstall changes is in its backup snapshot.
+An uninstall that removes every component of an agent (`--all`, or no `--component` flag) also retires what releases before v4.0.0 installed for the retired SDD workflow, with the same ownership proof as install and sync (see [Components](components.md)): `sdd-*` skills, commands and native agents, the Claude Code preflight hook, and the `<!-- gentle-ai:sdd-orchestrator -->` block of the agent's prompt files. Files whose bytes no release wrote are kept and reported: move or delete them yourself. A directory that is a symlink is never entered, and everything uninstall changes is in its backup snapshot.
 
-A complete Claude Code uninstall retires the optional orchestrator modules pilot. A complete Codex uninstall retires its default global modules. Both keep module files Gentle AI does not own; component-only uninstall preserves the module layout. See [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-pilot) and [Codex orchestrator modules](rollback.md#codex-orchestrator-modules).
+A complete Claude Code uninstall also retires the orchestrator modules pilot an earlier release may have installed. It keeps module files Gentle Claude does not own; component-only uninstall preserves the module layout. See [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-retired).
 
 ### update / upgrade
 
-Check for and install new versions of `gentle-ai` itself. The pre-upgrade backup snapshot covers only the agents recorded in `state.InstalledAgents` (`~/.gentle-ai/state.json`) — not every agent config directory that exists on your machine.
+Check for and install new versions of `gentle-claude` itself. The pre-upgrade backup snapshot covers only the agents recorded in `state.InstalledAgents` (`~/.gentle-ai/state.json`) — not every agent config directory that exists on your machine.
 
 ```bash
 # Check if a newer version is available
-gentle-ai update
+gentle-claude update
 
 # Upgrade to the latest release (downloads new binary, replaces current)
-gentle-ai upgrade
+gentle-claude upgrade
 ```
 
 A failed check for one tool does not block results or upgrades for the other managed tools. Both commands show failed checks as `[!!]` and keep the partial-check warning visible; `upgrade` only attempts tools with a confirmed available update. When `update` shows an unknown version as `[??]`, the summary says the update state could not be determined instead of claiming everything is up to date. On beta, an unresolved installed release tag shows the same pinned manual install command in `update` and `upgrade`. If `main` is behind the resolved release, has diverged, or cannot be verified to advance it, neither command recommends replacing the installed binary.
 
 Partial checks return exit code `0` when the remaining work succeeds. If every tool check fails, or an attempted upgrade fails, the command returns a non-zero exit code. `upgrade --dry-run` follows the same check policy without executing upgrades.
 
-After any upgrade or manual binary replacement, run `gentle-ai sync` to refresh all managed assets to the new version's content.
+After any upgrade or manual binary replacement, run `gentle-claude sync` to refresh all managed assets to the new version's content.
 
-If GitHub rate-limits update checks, export `GITHUB_TOKEN` or `GH_TOKEN` before running `gentle-ai update`/`upgrade`.
+If GitHub rate-limits update checks, export `GITHUB_TOKEN` or `GH_TOKEN` before running `gentle-claude update`/`upgrade`.
 
 If Homebrew refuses an upgrade from an untrusted tap, trust only the artifact Homebrew names and retry the upgrade:
 
 ```bash
-# Formula tools, for example gentle-ai
-brew trust --formula gentleman-programming/tap/gentle-ai
-brew upgrade gentle-ai
+# Formula tools, for example gentle-claude
+brew trust --formula gentleman-programming/tap/gentle-claude
+brew upgrade gentle-claude
 
 # Cask tools, for example engram
 brew trust --cask gentleman-programming/tap/engram
@@ -327,7 +298,7 @@ If you choose to install several tools from this tap, run `brew trust gentleman-
 |-----------|----------|
 | Interactive terminal (TTY) | Always prompts `Apply now? [Y/n]`. Empty Enter accepts. |
 | Non-TTY (CI, pipe, script) | Auto-declines — never hangs. |
-| `GENTLE_AI_YES=1` | Auto-accepts without prompting (for scripted upgrades). This variable is inherited by subprocesses, so scope it to a single invocation when needed (e.g. `GENTLE_AI_YES=1 gentle-ai …`). |
+| `GENTLE_AI_YES=1` | Auto-accepts without prompting (for scripted upgrades). This variable is inherited by subprocesses, so scope it to a single invocation when needed (e.g. `GENTLE_AI_YES=1 gentle-claude …`). |
 | `GENTLE_AI_NO_SELF_UPDATE=1` | Skips the self-update check entirely. |
 
 `GENTLE_AI_CONFIRM_UPDATE` was removed. It is now ignored if set.
@@ -340,49 +311,35 @@ The TUI **Configure Models** screen lets you assign models to supported agents, 
 
 For Claude Code, the Custom picker offers `default`, `low`, `medium`, `high`, `xhigh`, and `max` for Sonnet, Opus, and Fable. An explicit effort is passed to the in-process reviewer with `--effort` and written to generated agent frontmatter; `default` inherits the runtime default. Haiku offers only `default`.
 
-For Codex, efforts and speed come from the installed runtime (`codex debug models`):
-
-- **Effort.** The Custom picker offers only the reasoning efforts each model advertises. `max` and `ultra` appear only on models that list them. Without discovery, the picker falls back to `low`–`xhigh`.
-- **Speed.** After you choose a preset, the picker asks for speed only when the runtime advertises a service tier for that preset's orchestrator model. Fast is a service tier, not a reasoning effort. Gentle AI writes it once as the top-level `service_tier` in the Codex `config.toml` (under a valid `CODEX_HOME` for the real user home, or `<home>/.codex` for an isolated home or an unset/empty override), and Codex workers inherit that setting.
-- **Standard.** Choosing Standard removes only the `service_tier` value Gentle AI wrote, and only while the config still holds that exact value. A `service_tier` you set yourself is never changed.
-
-For Antigravity, you choose the agy model tier of each Judgment Day agent: `inherit` (the session model, agy's default), `flash_lite`, `flash`, or `pro`. The picker appears in the installer whenever Antigravity is selected, and later under **Configure Models → Configure Antigravity models**. Presets: **inherit**, **performance** (`pro` for every role), **economy** (`flash` judges, `flash_lite` fix agent), and **custom**. Gentle AI writes the tier to the `model:` frontmatter of `~/.gemini/config/agents/jd-*.md` and stores it in `state.json`, so `gentle-ai sync` keeps it. An unknown or missing tier renders `inherit`. agy has no per-agent effort setting, and ODD delegation keeps the session model.
-
-### Codex configuration root
-
-For the real user home, a non-empty `CODEX_HOME` must point to an existing directory. Relative values resolve against the process working directory. Codex mutations reject invalid overrides instead of creating them. Isolated or sandbox homes ignore the ambient override and keep their own `<home>/.codex` configuration.
-
-Keep the same `CODEX_HOME` when installing, syncing, and uninstalling. Changing it selects a different root; it does not migrate managed files or remove assets from the previous root. Those old assets can remain orphaned. To remove them through uninstall, select the previous root again and verify it before running the uninstall; do not assume an uninstall under the new value cleans both roots.
-
 ### doctor
 
 Read-only ecosystem health diagnostics — no changes made to your configuration:
 
 ```bash
-gentle-ai doctor
+gentle-claude doctor
 ```
 
 Checks performed:
 
 | Check | What it verifies |
 |-------|-----------------|
-| Tool binaries | Required tools present on `PATH` and successfully run a non-interactive version probe within five seconds (`--version`, or `version` for Engram); probe failures warn instead of reporting a healthy tool. Probe process trees are terminated before the check returns, including on timeout or cancellation. Shadow detection (wrong binary resolves first). The managed OpenCode launcher and the executable it delegates to count as one installation when the launcher comes first on `PATH`; when the target comes first, doctor warns that it bypasses the launcher |
-| `state.json` validity | Parses `~/.gentle-ai/state.json`, reports schema/corruption issues, and checks installed agents' managed config directories using the same adapters as install/sync. Missing directories suggest sync; unrecognized agent IDs warn and require state inspection. Detection-only agents such as Conductor do not require their own config directory. |
+| Tool binaries | Required tools present on `PATH` and successfully run a non-interactive version probe within five seconds (`--version`, or `version` for Engram); probe failures warn instead of reporting a healthy tool. Probe process trees are terminated before the check returns, including on timeout or cancellation. Shadow detection (wrong binary resolves first). |
+| `state.json` validity | Parses `~/.gentle-ai/state.json`, reports schema/corruption issues, and checks installed agents' managed config directories using the same adapters as install/sync. Missing directories suggest sync; unrecognized agent IDs warn and require state inspection. |
 | Installed asset version | Compares the recorded installation version with the running binary; on a mismatch, recommends `sync` using that binary's absolute path and flags a different copy resolved through `PATH` |
-| OpenCode activation (`opencode:managed_profile`) | With OpenCode background subagents on (POSIX): a new login shell resolves `opencode` to the managed launcher, not to a copy that a later startup file puts first on `PATH`; warns when this cannot be verified |
 | Engram MCP reachability | Confirms the Engram MCP server responds |
 | Disk space | Warns when available space is critically low |
+| Review lifecycle (Claude Code) | Warns when the on-demand `rdd-review` skill or the shared `_shared/review-execution-contract.md` it loads is missing, or the contract is out of date; the remedy is `gentle-claude sync` (run through the absolute executable path `doctor` prints). |
 
 Each check reports **pass**, **warn**, or **fail** with an optional remedy hint. Run `doctor` first when troubleshooting an unexpected install or sync result.
 
-For an asset-version warning, use the exact executable path printed by `doctor`, not a bare `gentle-ai sync` that could select another installation. Paths requiring quoting use POSIX single quotes or Windows cmd.exe double quotes; in PowerShell, prefix a quoted executable with `&`. If the invoked absolute path cannot be determined, `doctor` asks you to supply that path rather than suggesting a potentially different build. Sync refreshes assets for the selected build; it does not make different builds' asset versions agree.
+For an asset-version warning, use the exact executable path printed by `doctor`, not a bare `gentle-claude sync` that could select another installation. Paths requiring quoting use POSIX single quotes or Windows cmd.exe double quotes; in PowerShell, prefix a quoted executable with `&`. If the invoked absolute path cannot be determined, `doctor` asks you to supply that path rather than suggesting a potentially different build. Sync refreshes assets for the selected build; it does not make different builds' asset versions agree.
 
 ### version
 
 ```bash
-gentle-ai version
-gentle-ai --version
-gentle-ai -v
+gentle-claude version
+gentle-claude --version
+gentle-claude -v
 ```
 
 ### Other commands
@@ -395,7 +352,6 @@ gentle-ai -v
 | `codegraph init --cwd <project-root>` | Validate a project root, initialize its CodeGraph index (used by generated agent guidance), and add `.codegraph/` to the worktree's local Git exclude file | [Components](components.md) |
 | `codegraph [--help\|-h]`, `codegraph init [--help\|-h]` | Show local CodeGraph initialization help and exit successfully without initializing an index; other CodeGraph commands are not forwarded | |
 | `skill-registry list [--json]` | List the resolved, deduplicated skill set | [Skill Registry](skill-registry.md) |
-| `uninstall opencode-plugin <id> [--yes]` | Remove `gentle-logo` or a legacy external plugin registration (`sub-agent-statusline`, `sdd-engram-plugin`) left by older installations | — |
 
 ---
 
@@ -410,23 +366,19 @@ gentle-ai -v
 | `--preset`                    | Preset: `full-gentleman`, `ecosystem-only`, `minimal`, `custom` (`custom` means manual component/skill selection) |
 | `--scope`                     | Install scope for agent-scoped files: `global` (default, writes to each selected agent's global config directory) or `workspace` (writes to the current project root). Also settable via `GENTLE_AI_INSTALL_SCOPE` env var for CI/non-interactive use. |
 | `--channel`                   | Release channel: `stable` (default), `beta`, or `nightly` (alias for `beta`). Also settable via `GENTLE_AI_CHANNEL`. |
-| `--opencode-background-subagents` | OpenCode background subagents: `auto`, `on`, or `off`. Also settable via `GENTLE_AI_OPENCODE_BACKGROUND_SUBAGENTS`. See [below](#background-subagent-flags). |
-| `--pi-background-subagents`   | Pi background-subagent policy projected for `gentle-pi`: `auto`, `on`, or `off` (on by default). Also settable via `GENTLE_AI_PI_BACKGROUND_SUBAGENTS`. See [below](#background-subagent-flags). |
-| `--pi-exclude-package`        | Managed Pi package sources to skip during the `pi` install (comma-separated, repeatable), for example `npm:gentle-pi`. Allowed: `npm:gentle-pi`, `npm:pi-web-access`, `npm:pi-btw`; `npm:gentle-engram` cannot be excluded. Requires the `pi` agent. Also settable via `GENTLE_AI_PI_EXCLUDE_PACKAGES`; not saved in state, and an already-installed package is not removed. |
-| `--orchestrator-mode`         | Claude Code orchestrator workflow mode: `organic` (default) or `full-delegation`, where the orchestrator only coordinates and every authorized change goes to a bounded `gentle-ai-worker` agent. Saved in state, so later syncs keep it; `organic` clears it. Only affects Claude Code guidance. In the TUI, use the **Claude Code settings** entry on the welcome menu (right after **Configure models**), which also sets the Claude permission mode (`yolo`, `super-yolo` default, `chuck-norris`); Apply runs a Claude-only sync and Esc leaves everything unchanged. See [Claude permission modes](claude-permission-modes.md). |
-| `--permission-mode`           | Claude Code permission mode: `super-yolo` (default, today's `bypassPermissions` plus the gentle-ai deny list), `yolo` (super-yolo plus a destructive-command guard hook), or `chuck-norris` (`bypassPermissions` with none of the gentle-ai deny entries; your own deny/allow entries stay). Global setting, not per session. An explicit value applies the permissions component for that run, is saved in state (`super-yolo` clears it), and switching back from `chuck-norris` re-adds the missing gentle-ai deny entries. Limits: Claude's own safety net for catastrophic `rm` stays active even in `chuck-norris`, `chuck-norris` exposes `.env`, SSH and cloud credentials to the agent, and the yolo guard is lexical, not a sandbox. |
-| `--claude-orchestrator-modules` | Global Claude Code only: install the orchestrator as an always-loaded core plus on-demand modules in `~/.claude/gentle-ai/orchestrator/`. Off by default; rejected with `--scope workspace` or without `claude-code` in the selection. Sync, uninstall and restore limits: [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-pilot). |
+| `--orchestrator-mode`         | Deprecated and ignored: `organic` and `full-delegation` are still accepted so existing scripts keep working, but a warning is printed on stderr and nothing changes. Organic is the only orchestrator workflow; a `claude_orchestrator_mode` left in `state.json` by an older version is ignored and dropped on the next state write. Any other value is rejected. In the TUI, the **Claude Code settings** entry on the welcome menu (right after **Configure models**) sets the Claude permission mode (`yolo`, `super-yolo` default, `chuck-norris`); Apply runs a Claude-only sync and Esc leaves everything unchanged. See [Claude permission modes](claude-permission-modes.md). |
+| `--permission-mode`           | Claude Code permission mode: `super-yolo` (default, today's `bypassPermissions` plus the gentle-claude deny list), `yolo` (super-yolo plus a destructive-command guard hook), or `chuck-norris` (`bypassPermissions` with none of the gentle-claude deny entries; your own deny/allow entries stay). Global setting, not per session. An explicit value applies the permissions component for that run, is saved in state (`super-yolo` clears it), and switching back from `chuck-norris` re-adds the missing gentle-claude deny entries. Limits: Claude's own safety net for catastrophic `rm` stays active even in `chuck-norris`, `chuck-norris` exposes `.env`, SSH and cloud credentials to the agent, and the yolo guard is lexical, not a sandbox. |
+| `--claude-orchestrator-modules` | Deprecated and ignored: it prints a warning on stderr and changes nothing. The orchestrator is now one minimal block in `~/.claude/CLAUDE.md`; ODD and review live in the `odd-workflow` and `rdd-review` skills. Install and sync retire any orchestrator module pilot an earlier release installed. See [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-retired). |
 | `--dry-run`                   | Preview the install plan without applying changes                                                                 |
 | `--force-community-tools`     | Force community tools (currently CodeGraph) to reinstall at `@latest` and re-run the reconcile, even when the installed CLI is current. Nothing is uninstalled first. Requires CodeGraph in the selection. |
 
 ### Isolated installs
 
-A caller that keeps everything in its own folder, such as a bundled Gentle Shell running `gentle-ai install --agent pi --scope global`, sets these variables. Each one must be an absolute path; an invalid value stops the command before detection or any write, with an error that names the variable. When none is set, nothing changes.
+A caller that keeps everything in its own folder, such as an embedding tool running `gentle-claude install --agent claude-code --scope global`, sets these variables. Each one must be an absolute path; an invalid value stops the command before detection or any write, with an error that names the variable. When none is set, nothing changes.
 
 | Variable | What moves | Path rule |
 | --- | --- | --- |
-| `GENTLE_AI_HOME` | Gentle AI's own state | Replaces `~/.gentle-ai`: `state.json` (and its lock), `managed-assets.manifest.json`, `managed-assets.journal`, `telemetry.json` (and its lock), `backups/`, and `pi-codegraph.json` or `pi-codegraph-<hash>.json`. Install, sync, restore and backup deletion all use it. |
-| `GENTLE_AI_PI_CONFIG_DIR` | gentle-pi's global config folder | The folder itself, the same one gentle-pi reads as `GENTLE_PI_CONFIG_HOME` (default `~/.pi/gentle-ai`). A global install or sync writes `<dir>/persona.json` and `<dir>/background-subagents.json` (with gentle-pi's `background-subagents-default-on.json` marker next to it). It wins over `GENTLE_PI_CONFIG_HOME`, which keeps its current meaning here (`<GENTLE_PI_CONFIG_HOME>/gentle-ai/background-subagents.json`). Workspace installs still write `<workspace>/.pi/gentle-ai/persona.json`. |
+| `GENTLE_AI_HOME` | Gentle Claude's own state | Replaces `~/.gentle-ai`: `state.json` (and its lock), `managed-assets.manifest.json`, `managed-assets.journal`, `telemetry.json` (and its lock), and `backups/`. Install, sync, restore and backup deletion all use it. |
 | `GENTLE_AI_ENGRAM_BIN` | The Engram binary | An existing executable file. Install runs `<file> version` before writing anything, then uses that file for `engram setup` and agent configuration: no `brew`, no download, no `go install`, no PATH or registry change. While it is set, dependency detection runs no `git`, `curl`, `node`, `npm`, `brew` or `go` command and no `npm config get prefix`, because those probes only feed warnings and Engram acquisition. |
 
 Engram's memory data (`~/.engram`) is not moved. Combine these with `GENTLE_AI_NO_SELF_UPDATE=1` so the caller's pinned binary is not replaced.
@@ -440,26 +392,11 @@ Engram's memory data (`~/.engram`) is not moved. Combine these with `GENTLE_AI_N
 | `--include-permissions`  | Include permissions sync (opt-in)                                                                    |
 | `--include-theme`        | Include theme sync (opt-in)                                                                          |
 | `--scope`                | `global` (default) or `workspace`; `workspace` refreshes only workspace-scoped files. Also settable via `GENTLE_AI_INSTALL_SCOPE`. |
-| `--opencode-background-subagents` | Same as install: `auto`, `on`, or `off`                                                     |
-| `--pi-background-subagents` | Same as install: `auto`, `on`, or `off`                                                           |
-| `--orchestrator-mode`    | Same as install: `organic` or `full-delegation`; omitted keeps the saved mode, an explicit value overrides and saves it. `--scope workspace` renders the mode for that run only and does not save it |
+| `--orchestrator-mode`    | Deprecated and ignored, same as install: `organic` or `full-delegation` is accepted with a stderr warning and changes nothing |
 | `--permission-mode`      | Same as install: `yolo`, `super-yolo` or `chuck-norris`; omitted keeps the saved mode, an explicit value overrides, saves it and applies the permissions component for that run |
 | `--dry-run`              | Preview the sync plan without applying changes                                                       |
 
 `--strict-tdd` was retired in v4.0.0: ODD uses applicable test-first development by default, and sync rejects the flag.
-
-### Background-subagent flags
-
-For both flags, the first value set wins: the CLI flag, then a non-empty env var, then the previously saved `on`/`off` choice, then `auto`. `auto` reuses a saved choice and never writes a policy by itself. Only an explicit `on` or `off` is saved for later runs.
-
-When nothing is saved, a non-interactive run resolves `auto` differently per agent:
-
-- OpenCode: `off`.
-- Pi: `on`, which is gentle-pi's own default, so no policy file is written. The interactive installer recommends `on`.
-
-Pi background subagents are on by default. A Pi `off` saved by an earlier version, when they were opt-in, is switched to `on` once, on the first install or global sync of this version that includes Pi, and saved as `on`. Runs without Pi do not switch it; an explicit `on` or `off` is still saved by any run. An `off` you choose after that, with the flag, the env var, or the installer prompt, is kept and never switched again; an explicit `off` in that same first run also wins. If gentle-pi already has its `background-subagents-default-on.json` marker in its config folder, gentle-pi has already switched once, so Gentle AI adopts gentle-pi's current policy instead: `on` if gentle-pi's `background-subagents.json` says `on`, otherwise the saved `off` is kept. Either result is saved. Whenever Gentle AI writes `background-subagents.json` for gentle-pi, it also writes gentle-pi's `background-subagents-default-on.json` marker if missing, so gentle-pi does not switch that policy either.
-
-For OpenCode background execution, see [Native OpenCode background subagents](opencode-profiles.md).
 
 ## CLI Flags (uninstall)
 
@@ -476,35 +413,33 @@ For OpenCode background execution, see [Native OpenCode background subagents](op
 
 ```bash
 # First time: install everything
-brew install gentleman-programming/tap/gentle-ai
-gentle-ai install --agent claude-code,cursor --preset full-gentleman
+brew install gentleman-programming/tap/gentle-claude
+gentle-claude install --agent claude-code --preset full-gentleman
 
 # After a new release: upgrade + sync
-brew upgrade gentle-ai
-gentle-ai sync
+brew upgrade gentle-claude
+gentle-claude sync
 
 # Remove only managed persona config from one agent
-gentle-ai uninstall --agent claude-code --component persona
+gentle-claude uninstall --agent claude-code --component persona
 
-# Adding a new agent later
-gentle-ai install --agent windsurf --preset full-gentleman
 ```
 
 ### Homebrew upgrade troubleshooting
 
 Homebrew 6 can require explicit trust for non-official taps and, on Linux, can
-sandbox builds with Bubblewrap. `gentle-ai upgrade` and `scripts/install.sh`
-auto-trust only the Gentle AI formula. For the broader tap-wide trust option,
+sandbox builds with Bubblewrap. `gentle-claude upgrade` and `scripts/install.sh`
+auto-trust only the Gentle Claude formula. For the broader tap-wide trust option,
 see the [update and upgrade guidance](#update--upgrade). Manual upgrades may
 still need this one-time command:
 
 ```bash
-brew trust --formula gentleman-programming/tap/gentle-ai
-brew upgrade gentle-ai
+brew trust --formula gentleman-programming/tap/gentle-claude
+brew upgrade gentle-claude
 ```
 
 On Linux, if Homebrew reports that Bubblewrap cannot create a rootless sandbox,
-there is nothing for Gentle AI to install: Bubblewrap is already present, but the
+there is nothing for Gentle Claude to install: Bubblewrap is already present, but the
 host blocks the rootless namespace primitives it needs. This is a security
 tradeoff and should be an explicit admin decision. If your policy allows it,
 fix the host namespace policy first:
@@ -515,7 +450,7 @@ sudo sysctl -w user.max_user_namespaces=28633
 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 ```
 
-Use `HOMEBREW_NO_SANDBOX_LINUX=1 brew upgrade gentle-ai` only as a final
+Use `HOMEBREW_NO_SANDBOX_LINUX=1 brew upgrade gentle-claude` only as a final
 workaround when your distro policy forbids the namespace settings; it disables
 Homebrew's Linux sandbox for that command.
 
@@ -524,7 +459,7 @@ Homebrew's Linux sandbox for that command.
 
 ## Dependency Management
 
-`gentle-ai` auto-detects prerequisites before installation and provides platform-specific guidance:
+`gentle-claude` auto-detects prerequisites before installation and provides platform-specific guidance:
 
 - **Detected tools**: git, curl, node, npm, brew, go
 - **Version checks**: validates minimum versions where applicable

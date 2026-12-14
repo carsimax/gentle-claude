@@ -5,8 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	codexagent "github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
+	"github.com/carsimax/gentle-claude/v5/internal/components/engram"
 )
 
 type installedDeliveryGuaranteeInvariant struct {
@@ -20,26 +19,17 @@ type installedDeliveryGuaranteeInvariant struct {
 // whitespace-normalized, lowercased content so assertions survive reformatting
 // and line wraps, unlike golden byte-equality.
 var deliveryGuaranteePhrases = []installedDeliveryGuaranteeInvariant{
-	{"memory-is-bookkeeping", "bookkeeping"},
-	{"saving-never-counts-as-answering", "never counts as answering"},
-	{"turn-ends-with-answer-as-final-message", "final message"},
-	{"save-before-composing-the-reply", "before composing"},
-}
-
-var installedFullFailureContract = []installedDeliveryGuaranteeInvariant{
-	{"failure-delivers-complete-answer", "fails or times out, deliver the complete answer anyway and note the failure briefly"},
-	{"failure-never-blocks-truncates-or-replaces", "failed or slow memory operation never blocks, truncates, or replaces the reply"},
+	{"memory-is-bookkeeping", "bookkeeping, never the reply"},
+	{"save-before-the-final-answer", "save before the final answer"},
+	{"turn-ends-with-the-answer", "end the turn with that answer"},
 }
 
 var installedSlimFailureContract = []installedDeliveryGuaranteeInvariant{
-	{"failure-delivers-answer", "fails or times out, deliver the answer anyway"},
-	{"failure-never-blocks-or-replaces", "memory failures never block or replace the reply"},
+	{"failure-never-blocks", "a failed memory call never blocks it"},
 }
 
-const fullPositiveFailureContract = "If a memory call (`mem_save`, `mem_judge`, `mem_session_summary`) fails or times out, deliver the complete answer anyway and note the failure briefly — a failed or slow memory operation never blocks, truncates, or replaces the reply."
-const fullOppositeFailureContract = "If a memory call (`mem_save`, `mem_judge`, `mem_session_summary`) fails or times out, do not deliver the complete answer anyway; a failed or slow memory operation may block, truncate, or replace the reply."
-const slimPositiveFailureContract = "If a memory call fails or times out, deliver the answer anyway — memory failures never block or replace the reply."
-const slimOppositeFailureContract = "If a memory call fails or times out, do not deliver the answer anyway — memory failures may block or replace the reply."
+const slimPositiveFailureContract = "a failed memory call never blocks it"
+const slimOppositeFailureContract = "a failed memory call may block it"
 
 func normalizeInstalledDeliveryGuarantee(content string) string {
 	return strings.ToLower(strings.Join(strings.Fields(content), " "))
@@ -86,8 +76,6 @@ func assertRejectsOppositeFailureContract(t *testing.T, surface string, content 
 // installed outputs, one per protocol variant:
 //   - Claude Code CLAUDE.md — slim section (engram version above the
 //     Decision 1 floor, the surface where the bug was reproduced)
-//   - Antigravity staged prompt — full section
-//   - Codex engram-instructions.md — full + passive-capture concatenation
 func TestDeliveryGuarantee_InstalledOutputs(t *testing.T) {
 	t.Run("claude-slim", func(t *testing.T) {
 		home := t.TempDir()
@@ -104,40 +92,5 @@ func TestDeliveryGuarantee_InstalledOutputs(t *testing.T) {
 		claudeMD := readTestFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
 		assertDeliveryGuarantee(t, "claude CLAUDE.md (slim)", claudeMD, installedSlimFailureContract)
 		assertRejectsOppositeFailureContract(t, "claude CLAUDE.md (slim)", claudeMD, installedSlimFailureContract, slimPositiveFailureContract, slimOppositeFailureContract)
-	})
-
-	t.Run("antigravity-full", func(t *testing.T) {
-		home := t.TempDir()
-		engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
-
-		result, err := engram.Inject(home, antigravityAdapter())
-		if err != nil {
-			t.Fatalf("engram.Inject(antigravity) error = %v", err)
-		}
-		if !result.Changed {
-			t.Fatal("engram.Inject(antigravity) changed = false")
-		}
-
-		rulesFile := readTestFile(t, antigravityAdapter().SystemPromptFile(home))
-		assertDeliveryGuarantee(t, "antigravity staged prompt (full)", rulesFile, installedFullFailureContract)
-		assertRejectsOppositeFailureContract(t, "antigravity staged prompt (full)", rulesFile, installedFullFailureContract, fullPositiveFailureContract, fullOppositeFailureContract)
-	})
-
-	t.Run("codex-instructions", func(t *testing.T) {
-		home := t.TempDir()
-		engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
-		t.Cleanup(codexagent.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil))
-
-		result, err := engram.Inject(home, codexAdapter())
-		if err != nil {
-			t.Fatalf("engram.Inject(codex) error = %v", err)
-		}
-		if !result.Changed {
-			t.Fatal("engram.Inject(codex) changed = false")
-		}
-
-		instructions := readTestFile(t, filepath.Join(home, ".codex", "engram-instructions.md"))
-		assertDeliveryGuarantee(t, "codex engram-instructions.md (full+passive-capture)", instructions, installedFullFailureContract)
-		assertRejectsOppositeFailureContract(t, "codex engram-instructions.md (full+passive-capture)", instructions, installedFullFailureContract, fullPositiveFailureContract, fullOppositeFailureContract)
 	})
 }

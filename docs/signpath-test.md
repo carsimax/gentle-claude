@@ -2,7 +2,7 @@
 
 Maintainers can use this manual CI pilot to check SignPath setup. Its self-signed artifacts are **TEST only**, not releases or publicly trusted Windows binaries. The existing Windows distribution hold remains in force.
 
-The SignPath scripts and configuration live in the nested module under `.github/signpath/`. Go excludes this directory from the published Gentle AI module ZIP.
+The SignPath scripts and configuration live in the nested module under `.github/signpath/`. Go excludes this directory from the published Gentle Claude module ZIP.
 
 ## Verify before merge
 
@@ -11,7 +11,7 @@ The pull request's secret-free Windows fixture job builds both binaries and exer
 ## Provision once
 
 1. Create your SignPath account and accept the organization invitation **before** confirming the CI user's email address.
-2. In the Gentle AI SignPath organization, keep the existing single-PE configuration. Add `github-test-zip` using the canonical [ZIP configuration](../.github/signpath/github-test-zip.xml), for project `gentle-ai` and policy `test-signing`.
+2. In the Gentle Claude SignPath organization, keep the existing single-PE configuration. Add `github-test-zip` using the canonical [ZIP configuration](../.github/signpath/github-test-zip.xml), for project `gentle-claude` and policy `test-signing`.
 3. Configure the GitHub `signpath-test` environment. A human provisions `SIGNPATH_API_TOKEN` as an environment secret without sharing it in logs or messages. Set the environment variable `SIGNPATH_TEST_CERTIFICATE_SHA256` to the independently obtained SHA256 of the test signer's DER certificate: exactly 64 hexadecimal digits.
 4. Confirm the GitHub trusted-build binding and any environment approvals. After the premerge fixtures pass, obtain separate authorization to merge the reviewed pilot to main. Only then may an authorized manual dispatch of **SignPath TEST signing pilot** on reviewed main submit a test request. No other ref or input is supported.
 

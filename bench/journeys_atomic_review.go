@@ -224,7 +224,7 @@ func atomicReviewJourneys() []Journey {
 	}, {
 		ID: "j1658-native-status-recovery-executes-without-authored-authorization", Review: reviewOptedIn,
 		Title:  "#1658: bound native STATUS recovery runs without authored authorization",
-		Source: "#1658 CLI boundary only, not OpenCode runtime proof: failed criteria over unchanged bytes stop; changed bytes recover with native binding, and explicit wrong/empty/partial inputs and an existing successor fail closed",
+		Source: "#1658 CLI boundary only, not Claude runtime proof: failed criteria over unchanged bytes stop; changed bytes recover with native binding, and explicit wrong/empty/partial inputs and an existing successor fail closed",
 		Steps: []Step{
 			{Name: "fixture: repository", Fixture: baseRepo},
 			{Name: "fixture: high-risk correction candidate", Fixture: stageAtomicHighRiskCorrectionCandidate},
@@ -274,7 +274,7 @@ func requireNativeRecoveryRefusal(r *journeyRun, extra ...string) error {
 		return fmt.Errorf("recovery refusal = exit %d %+v", observation.ExitCode, failure)
 	}
 	_, command, named := strings.Cut(failure.Cause, "re-run: ")
-	if !named || command != "gentle-ai review inspect-authority" {
+	if !named || command != "gentle-claude review inspect-authority" {
 		return fmt.Errorf("refusal has no read-only diagnostic: %+v", failure)
 	}
 	printed, err := printedCommandArguments(command)

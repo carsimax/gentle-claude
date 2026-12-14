@@ -43,7 +43,7 @@
       "required": ["note", "command"],
       "properties": {
         "note": {"type": "string", "minLength": 1},
-        "command": {"const": "gentle-ai review mode disable"}
+        "command": {"enum": ["gentle-claude review mode disable", "gentle-ai review mode disable"]}
       }
     }
   },
@@ -57,7 +57,7 @@
         "answer": {"enum": ["granted", "granted-session", "declined"]},
         "label": {"type": "string", "minLength": 1},
         "effect": {"type": "string", "minLength": 1},
-        "invocation": {"type": "string", "pattern": "^gentle-ai review start --contract gentle-ai\\.review-integration/v2 .+ --consent (granted|granted-session|declined)$"}
+        "invocation": {"type": "string", "pattern": "^gentle-(?:claude|ai) review start --contract gentle-ai\\.review-integration/v2 .+ --consent (granted|granted-session|declined)$"}
       }
     },
     "choice_granted": {

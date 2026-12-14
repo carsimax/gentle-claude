@@ -5,7 +5,7 @@
 
 <- [Back to README](../README.md)
 
-Ask for the outcome. Gentle AI™ keeps already-understood work inline, delegates only
+Ask for the outcome. Gentle Claude™ keeps already-understood work inline, delegates only
 the actions that benefit from fresh context, and uses [Organic Driven Development
 (ODD)](usage.md#organic-driven-development-odd) for every implementation request.
 Native providers own verification, review mechanics, and lifecycle authority; ordinary repository policy owns delivery.
@@ -16,7 +16,7 @@ Native providers own verification, review mechanics, and lifecycle authority; or
 ## Quick path
 
 1. Describe the outcome in natural language.
-2. Gentle AI uses the smallest useful implementation route: direct inline or
+2. Gentle Claude uses the smallest useful implementation route: direct inline or
    delegated direct.
 3. The normal interaction reports **Working**, **Checking**, and **Ready**.
    Work through failures with a permitted route left; report failures without
@@ -32,7 +32,7 @@ verification cost or external side effects, accepted residual risk, or delivery.
 
 ### Asking for a decision
 
-ODD step 3 routes every decision before Gentle AI asks, so a question exists only
+ODD step 3 routes every decision before Gentle Claude asks, so a question exists only
 when the answer belongs to you:
 
 | Situation | What happens |
@@ -66,12 +66,6 @@ large task without a writer reason stays inline, following its logbook. When rec
 decides native review and the agent may only raise it; it never adds an
 independent verifier by itself.
 
-Pi measures two of these limits itself, so its routing names the measured
-values: a one-shot exploration notice past 3 lookups or 40,000 output bytes,
-and a context backstop at the lower of approximately 150k parent-context tokens
-or 15% of the context window. Every other runtime keeps the approximate,
-unmeasured wording; no threshold changes.
-
 A delegation trigger holds only when its condition truly holds; none holds by
 default, and when in doubt the parent works inline. A writer unit is one
 independent piece of behavior with its code, tests, and docs together: one
@@ -92,9 +86,9 @@ artifact handoff.
 | Public state | Meaning |
 |---|---|
 | **Working** | The implementation can still change. |
-| **Checking** | Gentle AI is performing the applicable functional proof and bounded review. |
+| **Checking** | Gentle Claude is performing the applicable functional proof and bounded review. |
 | **Ready** | The exact candidate has sufficient evidence for the selected delivery route. |
-| **Needs your decision** | A real human decision, the user's explicit stop, a denial, missing consent, or an exhausted limit blocks the affected work; Gentle AI presents the exact blocker, its impact, and the concrete choice the human owns, and independent authorized work continues. |
+| **Needs your decision** | A real human decision, the user's explicit stop, a denial, missing consent, or an exhausted limit blocks the affected work; Gentle Claude presents the exact blocker, its impact, and the concrete choice the human owns, and independent authorized work continues. |
 
 The user still asks only for the outcome. Repository identity, route, policy,
 candidate, delivery mechanism, and authority references remain owner-derived.
@@ -109,12 +103,12 @@ reported as decided by `default`:
 
 | Command | Effect |
 |---|---|
-| `gentle-ai review mode status --cwd <repo>` | Report the global source, clone-local source, deciding source, and effective mode without mutation. |
-| `gentle-ai review mode forget-session --cwd <repo>` | Forget this Claude Code session's remembered review grant for the repository (no-op when none). `status` shows `session grant: reviews allowed for this session` while one is held. |
-| `gentle-ai review mode enable --scope global --cwd <repo>` | Explicitly enable receipt-driven development globally for future candidates. |
-| `gentle-ai review mode disable --cwd <repo>` | Disable receipt-driven development globally. |
-| `gentle-ai review mode disable --scope clone --cwd <repo>` | Disable it only for this clone; no other clone inherits the override. |
-| `gentle-ai review mode enable --scope clone --cwd <repo>` | Clear this clone's off-only override. Inherit global mode or default ON; an explicit global OFF still wins. |
+| `gentle-claude review mode status --cwd <repo>` | Report the global source, clone-local source, deciding source, and effective mode without mutation. |
+| `gentle-claude review mode forget-session --cwd <repo>` | Forget this Claude Code session's remembered review grant for the repository (no-op when none). `status` shows `session grant: reviews allowed for this session` while one is held. |
+| `gentle-claude review mode enable --scope global --cwd <repo>` | Explicitly enable receipt-driven development globally for future candidates. |
+| `gentle-claude review mode disable --cwd <repo>` | Disable receipt-driven development globally. |
+| `gentle-claude review mode disable --scope clone --cwd <repo>` | Disable it only for this clone; no other clone inherits the override. |
+| `gentle-claude review mode enable --scope clone --cwd <repo>` | Clear this clone's off-only override. Inherit global mode or default ON; an explicit global OFF still wins. |
 
 Any disabled source wins. A clone may opt out but cannot require review for the
 user. Automation must never toggle the mode automatically or persist the default
@@ -144,11 +138,11 @@ store-reset` is the clone-wide human tool for removing the whole store.
 
 | Command | Effect |
 |---|---|
-| `gentle-ai review store-reset --cwd <repo>` | Report, per category, what a reset would remove and what it would preserve. Removes nothing. |
-| `gentle-ai review store-reset --cwd <repo> --confirm` | Remove this clone's review lineage state. Irreversible. |
-| `gentle-ai review store-reset --cwd <repo> --confirm --include-in-flight` | Also remove reviews that have not reached a terminal state. |
-| `gentle-ai review store-reset --cwd <repo> --confirm --include-adapter-reviews` | Also remove the adapter-written `reviews/` graph store, which the lease and the in-flight refusal do not cover. |
-| `gentle-ai review store-reset --cwd <repo> --json` | The same report, machine-readable. |
+| `gentle-claude review store-reset --cwd <repo>` | Report, per category, what a reset would remove and what it would preserve. Removes nothing. |
+| `gentle-claude review store-reset --cwd <repo> --confirm` | Remove this clone's review lineage state. Irreversible. |
+| `gentle-claude review store-reset --cwd <repo> --confirm --include-in-flight` | Also remove reviews that have not reached a terminal state. |
+| `gentle-claude review store-reset --cwd <repo> --confirm --include-adapter-reviews` | Also remove the adapter-written `reviews/` graph store, which the lease and the in-flight refusal do not cover. |
+| `gentle-claude review store-reset --cwd <repo> --json` | The same report, machine-readable. |
 
 Every sub-action is user-initiated only; no adapter and no automation reaches
 it, because the verb carries no negotiated contract row. Preview is the default
@@ -174,7 +168,7 @@ It **preserves** the receipt-driven-development kill switch in both the
 allowlist, so any path the command does not recognize -- including one a future
 release adds -- is reported and left in place rather than guessed at.
 
-It **withholds** `reviews/`, the review graph store the gentle-pi adapter
+It **withholds** `reviews/`, the review graph store the adapter
 writes, and removes it only when `--include-adapter-reviews` is given. Both
 safeties described below stop at the edge of that directory:
 `REVIEW-MAINTENANCE.lock` does not cover any path under it, so the exclusive
@@ -206,39 +200,34 @@ in-flight work is never one keystroke away.
 
 ## Installation and refresh
 
-`gentle-ai install` and `gentle-ai sync` project the same canonical rules into
-every supported adapter:
+`gentle-claude install` and `gentle-claude sync` deliver the guidance in two parts:
 
-- Standard adapters receive the managed `agent-routing` marker in their
-  adapter-owned system-prompt file.
-- OpenCode and Kilocode receive it inside
-  `agent.gentle-orchestrator.prompt` in their adapter-owned `opencode.json`.
-- Jinja-backed adapters receive an `agent-routing.md` module included by their
-  managed router template.
+- Claude Code receives one minimal `orchestrator` block (safety rules, a few
+  work-approach rules and two pointers) in its adapter-owned system-prompt file.
+  Sync retires the earlier `agent-routing` and `remote-authorization` blocks.
+- The full ODD protocol, delegation triggers and the review lifecycle are the
+  on-demand `odd-workflow` and `rdd-review` skills, installed with the default
+  skills.
 
 ```bash
-gentle-ai install   # full install
-gentle-ai sync      # refresh managed content
+gentle-claude install   # full install
+gentle-claude sync      # refresh managed content
 ```
 
 Refresh is idempotent: the managed projection is replaced without duplication.
 
 ## Source of truth
 
-The rendered projection comes from
-[`internal/components/agentguidance/routing.go`](../internal/components/agentguidance/routing.go),
+The minimal block comes from
+[`internal/assets/claude/minimal-guidance.md`](../internal/assets/claude/minimal-guidance.md),
 and its adapter delivery is owned by
 [`internal/components/agentguidance/inject.go`](../internal/components/agentguidance/inject.go).
+The protocol text lives in the skills under
+[`internal/assets/skills/odd-workflow/`](../internal/assets/skills/odd-workflow/)
+and [`internal/assets/skills/rdd-review/`](../internal/assets/skills/rdd-review/).
 Canonical route facts come from
 [`internal/agents/capabilitymanifest/manifest.go`](../internal/agents/capabilitymanifest/manifest.go).
 Review mode is implemented in
 [`internal/cli/review_mode.go`](../internal/cli/review_mode.go). The current
 authority and recovery behavior is documented in the
 [Organic RDD architecture](architecture/organic-rdd.md).
-
-Pi is the one runtime whose ODD steps differ: it renders Gentle Shell's own
-steps (the visible `todo` projection, routing through its orchestrator's
-Mechanisms, phase reporting, and its asset pointers) in place of the canonical
-ones, and the rest of its block stays canonical. Gentle AI installs nothing
-into Pi's prompt; it publishes the rendered Pi block as `routing/pi.md` in the
-provider contract bundle (contract 1.4.0), for gentle-pi to mirror in a follow-up change.

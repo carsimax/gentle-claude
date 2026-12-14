@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
+	"github.com/carsimax/gentle-claude/v5/internal/system"
+	"github.com/carsimax/gentle-claude/v5/internal/update"
 )
 
 func TestScoopOwnsExecutableWith(t *testing.T) {
@@ -437,7 +437,7 @@ func TestRenderUpgradeReportShowsScoopCommandInDryRun(t *testing.T) {
 	report := UpgradeReport{
 		DryRun: true,
 		Results: []ToolUpgradeResult{{
-			ToolName:   "gentle-ai",
+			ToolName:   "gentle-claude",
 			OldVersion: "2.1.3",
 			NewVersion: "2.1.4",
 			Method:     update.InstallScoop,

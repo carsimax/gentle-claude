@@ -201,12 +201,12 @@ func byDesignOutcome(o Observation, class string) *ByDesignOutcome {
 }
 
 // productName is the literal a suggested command must begin with.
-const productName = "gentle-ai"
+const productName = "gentle-claude"
 
 // commandStart matches the product name where a command could begin: at the
 // start of a line, or after whitespace or an opening quote/bracket, and
 // followed by a delimiter rather than more word characters.
-var commandStart = regexp.MustCompile("(?:^|[\\s'\"`(\\[])gentle-ai(?:[\\s'\"`)\\]]|$)")
+var commandStart = regexp.MustCompile("(?:^|[\\s'\"`(\\[])gentle-claude(?:[\\s'\"`)\\]]|$)")
 
 // placeholderRun matches an unfilled template argument such as <gate>.
 // A command the user still has to fill in is not runnable, so it does not
@@ -388,7 +388,7 @@ func collectDeadExecuteTransitions(node any, dead *[]string) {
 // continuation: it names an operation AND carries a command the reader can run
 // as printed. The command is held to the same standard as prose that suggests
 // one, through the same HasRunnableCommand, so an envelope cannot be in-band on
-// a template like `gentle-ai review validate --gate <gate>` that the identical
+// a template like `gentle-claude review validate --gate <gate>` that the identical
 // text in a message would be refused for.
 func executeIsRunnable(execute map[string]any) bool {
 	operation, named := execute["operation"].(string)

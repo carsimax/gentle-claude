@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -309,7 +310,7 @@ func validateArtifacts(root string, payload []byte, markerTime time.Time, contra
 	if err := requireJSONEOF(decoder); err != nil {
 		return err
 	}
-	expectedCounts := map[string]int{"Metadata": 1, "Binary": 4, "Archive": 6, "Checksum": 1, "Homebrew Formula": 1}
+	expectedCounts := map[string]int{"Metadata": 1, "Binary": 8, "Archive": 6, "Checksum": 1, "Homebrew Formula": 1}
 	byType := make(map[string][]artifact)
 	counts := make(map[string]int)
 	paths := make(map[string]struct{})
@@ -334,6 +335,10 @@ func validateArtifacts(root string, payload []byte, markerTime time.Time, contra
 		"darwin/amd64": "darwin_amd64_v1",
 		"darwin/arm64": "darwin_arm64_v8.0",
 	}
+	// Every platform ships the product binary and the deprecated compatibility
+	// alias, each built by its own build ID. GoReleaser lists the archived
+	// binaries in sorted order.
+	releaseBinaries := []string{"gentle-ai", "gentle-claude"}
 	seenBinaries := make(map[string]struct{})
 	for _, item := range byType["Binary"] {
 		platform := item.GOOS + "/" + item.GOARCH
@@ -341,16 +346,21 @@ func validateArtifacts(root string, payload []byte, markerTime time.Time, contra
 		if !ok || item.Target != target {
 			return fmt.Errorf("resolved binary matrix changed at %s", platform)
 		}
-		expectedPath := fmt.Sprintf("dist/gentle-ai_%s/gentle-ai", target)
-		if item.Name != "gentle-ai" || item.Path != expectedPath || extraString(item.Extra, "Binary") != "gentle-ai" || extraString(item.Extra, "ID") != "gentle-ai" {
+		binary := item.Name
+		if !slices.Contains(releaseBinaries, binary) {
 			return fmt.Errorf("resolved binary identity changed at %s", platform)
 		}
-		if _, exists := seenBinaries[platform]; exists {
-			return fmt.Errorf("resolved binary target is repeated: %s", platform)
+		expectedPath := fmt.Sprintf("dist/%s_%s/%s", binary, target, binary)
+		if item.Path != expectedPath || extraString(item.Extra, "Binary") != binary || extraString(item.Extra, "ID") != binary {
+			return fmt.Errorf("resolved binary identity changed at %s", platform)
 		}
-		seenBinaries[platform] = struct{}{}
+		key := platform + "/" + binary
+		if _, exists := seenBinaries[key]; exists {
+			return fmt.Errorf("resolved binary target is repeated: %s", key)
+		}
+		seenBinaries[key] = struct{}{}
 	}
-	if len(seenBinaries) != len(expectedTargets) {
+	if len(seenBinaries) != len(expectedTargets)*len(releaseBinaries) {
 		return errors.New("resolved binary matrix is incomplete")
 	}
 
@@ -358,15 +368,15 @@ func validateArtifacts(root string, payload []byte, markerTime time.Time, contra
 	snapshotVersion := ""
 	providerArchive, provenanceArchive := false, false
 	for _, item := range byType["Archive"] {
-		if item.Name == "gentle-ai-release-provenance-v1.tar.gz" {
+		if item.Name == "gentle-claude-release-provenance-v1.tar.gz" {
 			if item.Path != "dist/"+item.Name || item.GOOS != "" || item.GOARCH != "" || item.Target != "" || extraString(item.Extra, "Format") != "tar.gz" || extraString(item.Extra, "ID") != "release-provenance" || !reflect.DeepEqual(extraStrings(item.Extra, "Binaries"), []string{}) || provenanceArchive {
 				return errors.New("resolved release provenance archive identity changed")
 			}
 			provenanceArchive = true
 			continue
 		}
-		if strings.HasPrefix(item.Name, "gentle-ai-review-provider-contract-") {
-			artifactSemver := strings.TrimSuffix(strings.TrimPrefix(item.Name, "gentle-ai-review-provider-contract-"), ".tar.gz")
+		if strings.HasPrefix(item.Name, "gentle-claude-review-provider-contract-") {
+			artifactSemver := strings.TrimSuffix(strings.TrimPrefix(item.Name, "gentle-claude-review-provider-contract-"), ".tar.gz")
 			if artifactSemver != contractSemver || item.Path != "dist/"+item.Name || item.GOOS != "" || item.GOARCH != "" || item.Target != "" || extraString(item.Extra, "Format") != "tar.gz" || extraString(item.Extra, "ID") != "review-provider-contract" || !reflect.DeepEqual(extraStrings(item.Extra, "Binaries"), []string{}) || providerArchive {
 				return errors.New("resolved provider contract archive identity changed")
 			}
@@ -379,8 +389,8 @@ func validateArtifacts(root string, payload []byte, markerTime time.Time, contra
 			return fmt.Errorf("resolved archive matrix changed at %s", platform)
 		}
 		suffix := fmt.Sprintf("_%s_%s.tar.gz", item.GOOS, item.GOARCH)
-		version := strings.TrimSuffix(strings.TrimPrefix(item.Name, "gentle-ai_"), suffix)
-		if !strings.HasPrefix(item.Name, "gentle-ai_") || !strings.HasSuffix(item.Name, suffix) || !validSnapshotVersion(version) {
+		version := strings.TrimSuffix(strings.TrimPrefix(item.Name, "gentle-claude_"), suffix)
+		if !strings.HasPrefix(item.Name, "gentle-claude_") || !strings.HasSuffix(item.Name, suffix) || !validSnapshotVersion(version) {
 			return fmt.Errorf("resolved archive name changed at %s", platform)
 		}
 		if snapshotVersion == "" {
@@ -388,7 +398,7 @@ func validateArtifacts(root string, payload []byte, markerTime time.Time, contra
 		} else if version != snapshotVersion {
 			return errors.New("resolved archives do not share one snapshot version")
 		}
-		if item.Path != "dist/"+item.Name || extraString(item.Extra, "Format") != "tar.gz" || extraString(item.Extra, "ID") != "default" || !reflect.DeepEqual(extraStrings(item.Extra, "Binaries"), []string{"gentle-ai"}) {
+		if item.Path != "dist/"+item.Name || extraString(item.Extra, "Format") != "tar.gz" || extraString(item.Extra, "ID") != "default" || !reflect.DeepEqual(extraStrings(item.Extra, "Binaries"), releaseBinaries) {
 			return fmt.Errorf("resolved archive identity changed at %s", platform)
 		}
 		if _, exists := seenArchives[platform]; exists {
@@ -413,12 +423,12 @@ func validateArtifacts(root string, payload []byte, markerTime time.Time, contra
 		return errors.New("resolved metadata output changed")
 	}
 	formula := byType["Homebrew Formula"][0]
-	if formula.Name != "gentle-ai.rb" || formula.Path != "dist/homebrew/Formula/gentle-ai.rb" {
+	if formula.Name != "gentle-claude.rb" || formula.Path != "dist/homebrew/Formula/gentle-claude.rb" {
 		return errors.New("resolved Homebrew formula output changed")
 	}
 	brewConfig := extraMap(formula.Extra, "BrewConfig")
 	repository := extraMap(brewConfig, "repository")
-	if extraString(brewConfig, "name") != "gentle-ai" || extraString(brewConfig, "directory") != "Formula" ||
+	if extraString(brewConfig, "name") != "gentle-claude" || extraString(brewConfig, "directory") != "Formula" ||
 		extraString(repository, "owner") != "Gentleman-Programming" || extraString(repository, "name") != "homebrew-tap" || extraString(repository, "token") != "{{ .Env.HOMEBREW_TAP_TOKEN }}" {
 		return errors.New("resolved Homebrew publisher changed")
 	}
@@ -550,7 +560,7 @@ func validateSnapshotFile(root, artifactPath string, markerTime time.Time) error
 }
 
 const expectedGoReleaserYAML = `version: 2
-project_name: gentle-ai
+project_name: gentle-claude
 before:
   hooks:
     - go run ./internal/providercontractbundlecmd generate --out .goreleaser-provider-contract
@@ -558,7 +568,26 @@ before:
     - mkdir -p .goreleaser-provenance
     - go run ./internal/releaseprovenancecmd --out .goreleaser-provenance/manifest.json --config .goreleaser.yaml --goreleaser-version v2.15.2
 builds:
-  - main: ./cmd/gentle-ai
+  - id: gentle-claude
+    main: ./cmd/gentle-claude
+    binary: gentle-claude
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - >-
+        -s -w
+        -X main.version={{ .Version }}
+        -X github.com/carsimax/gentle-claude/v5/internal/update/upgrade.releaseMinisignPublicKeys={{ .Env.MINISIGN_PUBLIC_KEYS_CANONICAL }}
+  - id: gentle-ai
+    main: ./cmd/gentle-ai
     binary: gentle-ai
     env:
       - CGO_ENABLED=0
@@ -574,7 +603,7 @@ builds:
       - >-
         -s -w
         -X main.version={{ .Version }}
-        -X github.com/gentleman-programming/gentle-ai/v5/internal/update/upgrade.releaseMinisignPublicKeys={{ .Env.MINISIGN_PUBLIC_KEYS_CANONICAL }}
+        -X github.com/carsimax/gentle-claude/v5/internal/update/upgrade.releaseMinisignPublicKeys={{ .Env.MINISIGN_PUBLIC_KEYS_CANONICAL }}
 archives:
   - formats:
       - tar.gz
@@ -592,7 +621,7 @@ archives:
     meta: true
     formats:
       - tar.gz
-    name_template: "gentle-ai-review-provider-contract-{{ .Env.PROVIDER_CONTRACT_SEMVER }}"
+    name_template: "gentle-claude-review-provider-contract-{{ .Env.PROVIDER_CONTRACT_SEMVER }}"
     files:
       - src: .goreleaser-provider-contract/README.md
         strip_parent: true
@@ -632,7 +661,7 @@ archives:
     meta: true
     formats:
       - tar.gz
-    name_template: "gentle-ai-release-provenance-v1"
+    name_template: "gentle-claude-release-provenance-v1"
     files:
       - src: .goreleaser-provenance/manifest.json
         strip_parent: true
@@ -655,7 +684,7 @@ signs:
       - "-x"
       - "${signature}"
       - "-c"
-      - "signature from gentle-ai release"
+      - "signature from gentle-claude release"
       - "-t"
       - "repo=Gentleman-Programming/gentle-ai;tag={{ .Tag }}"
     output: true
@@ -672,11 +701,11 @@ brews:
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     directory: Formula
-    name: gentle-ai
+    name: gentle-claude
     homepage: "https://github.com/Gentleman-Programming/gentle-ai"
-    description: "Gentle-AI — Ecosystem, Frameworks, Workflows for AI coding agents."
+    description: "Gentle-Claude — Ecosystem, Frameworks, Workflows for Claude Code."
     license: "MIT"
-    commit_msg_template: "chore: update gentle-ai formula to {{ .Tag }}"
+    commit_msg_template: "chore: update gentle-claude formula to {{ .Tag }}"
 `
 
 const expectedReleaseWorkflowYAML = `name: Release
@@ -718,7 +747,7 @@ jobs:
         run: |
           set -euo pipefail
           run_id="${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}:${GITHUB_JOB}"
-          marker="$RUNNER_TEMP/gentle-ai-release-policy-snapshot-start"
+          marker="$RUNNER_TEMP/gentle-claude-release-policy-snapshot-start"
           rm -f -- "$marker"
           umask 077
           printf '%s\n' "$run_id" >"$marker"
@@ -737,7 +766,7 @@ jobs:
       - name: Verify release distribution policy
         run: ./scripts/verify-release-distribution-policy.sh
       - name: Verify provider contract bundle
-        run: go run ./internal/providercontractbundlecmd verify --archive "dist/gentle-ai-review-provider-contract-${PROVIDER_CONTRACT_SEMVER}.tar.gz"
+        run: go run ./internal/providercontractbundlecmd verify --archive "dist/gentle-claude-review-provider-contract-${PROVIDER_CONTRACT_SEMVER}.tar.gz"
       - name: Verify tag, main, trust anchors, and module immutability
         run: ./scripts/release-preflight.sh
       - name: Unit tests
@@ -778,8 +807,8 @@ jobs:
           printf 'canonical=%s\n' "$canonical" >>"$GITHUB_OUTPUT"
       - name: Configure ephemeral signing paths
         run: |
-          printf 'MINISIGN_SECRET_KEY_FILE=%s/gentle-ai-release.key\n' "$RUNNER_TEMP" >>"$GITHUB_ENV"
-          printf 'MINISIGN_SIGNING_PUBLIC_KEY_FILE=%s/gentle-ai-release-signing.pub\n' "$RUNNER_TEMP" >>"$GITHUB_ENV"
+          printf 'MINISIGN_SECRET_KEY_FILE=%s/gentle-claude-release.key\n' "$RUNNER_TEMP" >>"$GITHUB_ENV"
+          printf 'MINISIGN_SIGNING_PUBLIC_KEY_FILE=%s/gentle-claude-release-signing.pub\n' "$RUNNER_TEMP" >>"$GITHUB_ENV"
           PROVIDER_CONTRACT_SEMVER=$(tr -d '\n' < contracts/review-provider-contract/CONTRACT_SEMVER)
           [[ "$PROVIDER_CONTRACT_SEMVER" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           printf 'PROVIDER_CONTRACT_SEMVER=%s\n' "$PROVIDER_CONTRACT_SEMVER" >>"$GITHUB_ENV"

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/carsimax/gentle-claude/v5/internal/reviewtransaction"
 )
 
 func TestRepositoryContextCaptureFromUnrelatedCWDClosesOnLastCapture(t *testing.T) {
@@ -193,7 +193,6 @@ func TestNativeNextTransitionCarriesRepositoryContextCaptureBinding(t *testing.T
 
 func TestNegotiatedStatusReturnsProviderOwnedTargetedValidationRequest(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo := initReviewCLIRepo(t)
 	writeReviewStartCandidate(t, repo, "candidate.go", "package candidate\n\nfunc corrected() int { return 1 }\n", 0o644)
 	started := runNegotiatedReviewStart(t, repo, "typed-validation-request")
@@ -220,7 +219,7 @@ func TestNegotiatedStatusReturnsProviderOwnedTargetedValidationRequest(t *testin
 	var statusOutput bytes.Buffer
 	if err := RunReview([]string{
 		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2,
-		"--lineage", started.LineageID, "--agent", "pi", "--next-transition",
+		"--lineage", started.LineageID, "--agent", "claude-code", "--next-transition",
 	}, &statusOutput); err != nil {
 		t.Fatalf("status after correction: %v\n%s", err, statusOutput.String())
 	}
@@ -275,22 +274,11 @@ func TestNegotiatedStatusReturnsProviderOwnedTargetedValidationRequest(t *testin
 		t.Fatalf("validation transition = %#v", status.NextTransition)
 	}
 
-	// The pi host relay submits through its rendered submission descriptor
-	// instead of --execute (#4611): Go never spawns anything here either.
-	submission := status.NextTransition.Collect.Inputs[0].Submission
-	if submission == nil {
-		t.Fatal("pi host relay validation transition rendered no submission descriptor")
-	}
-	captureArgs := append([]string{submission.OperationToken, "--cwd", repo}, submission.ArgumentTokens...)
-	captureArgs = replaceReviewContextToken(t, captureArgs, rctx2ReviewRepositoryContextForTest(t, repo, reviewtransaction.ReviewRepositoryContextBinding{
-		LineageID: started.LineageID, TargetIdentity: request.CorrectionTargetIdentity, Revision: request.ExpectedRevision,
-	}))
+	// The compiled Claude route runs the rendered execute vector through a stub
+	// adapter that returns the validator's raw result.
 	resultFile := writeReviewCLIRawInput(t, providerTargetedValidationPayload(t, *request))
-	for index := range captureArgs {
-		captureArgs[index] = strings.ReplaceAll(captureArgs[index], reviewSubmissionValuePlaceholder, resultFile)
-	}
 	var output bytes.Buffer
-	if err := RunReview(captureArgs, &output); err != nil {
+	if err := runReviewVerbRawAsClaude(t, "capture-validation", rawCaptureArgsFromInput(repo, status.NextTransition.Collect.Inputs[0], resultFile), &output); err != nil {
 		t.Fatalf("capture exact targeted-validator transition: %v\n%s", err, output.String())
 	}
 	var closure reviewLastEventClosureResult
@@ -537,17 +525,6 @@ func rctx2ReviewRepositoryContextForTest(t *testing.T, repo string, binding revi
 	// the managed shim starts in place -- verify the digest against process
 	// cwd, so a test holding this handle stands where a real host stands.
 	t.Chdir(repo)
-	return handle
-}
-
-// openCodeReviewRepositoryContextForTest issues the sealed rctx3 handle OpenCode
-// collect inputs carry; the relay resolves it from any process cwd.
-func openCodeReviewRepositoryContextForTest(t *testing.T, repo string, binding reviewtransaction.ReviewRepositoryContextBinding) string {
-	t.Helper()
-	handle, err := reviewtransaction.DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), repo, binding)
-	if err != nil {
-		t.Fatal(err)
-	}
 	return handle
 }
 
