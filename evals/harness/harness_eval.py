@@ -10,11 +10,13 @@ import io
 import json
 import os
 import shutil
+import socket
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from collections import Counter
 from pathlib import Path
 
@@ -28,12 +30,18 @@ def _sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+GENTLE_BINARIES = ("gentle-claude", "gentle-ai")  # the fork renamed gentle-ai to gentle-claude
+
+
 def _is_gentle_hook(hook):
-    return isinstance(hook, dict) and "gentle-ai" in str(hook.get("command", ""))
+    if not isinstance(hook, dict):
+        return False
+    command = str(hook.get("command", ""))
+    return any(name in command for name in GENTLE_BINARIES)
 
 
 def filter_hooks(hooks):
-    """Keep only hooks whose command invokes gentle-ai, preserving event/matcher structure."""
+    """Keep only hooks whose command invokes gentle-claude or gentle-ai, preserving event/matcher structure."""
     out = {}
     if not isinstance(hooks, dict):
         return out
@@ -99,7 +107,63 @@ def snapshot_home(out_dir, home=None):
     return manifest
 
 
+def isolate_hook_commands(hooks, home):
+    """Return a copy of `hooks` whose commands run with HOME=<home>.
+
+    The claude process keeps the real HOME (macOS keeps its OAuth in the user
+    keychain, which a scratch HOME cannot reach), so the hooks' per-session state
+    (`~/.gentle-ai/...`) is redirected by exporting HOME inside each command.
+    """
+    quoted = "'" + str(home).replace("'", "'\\''") + "'"
+    prefix = "export HOME=" + quoted + "; "
+    out = {}
+    for event, groups in (hooks or {}).items():
+        new_groups = []
+        for group in groups:
+            new_group = dict(group)
+            new_group["hooks"] = [
+                {**h, "command": prefix + str(h.get("command", ""))} if isinstance(h, dict) and "command" in h else h
+                for h in group.get("hooks", [])]
+            new_groups.append(new_group)
+        out[event] = new_groups
+    return out
+
+
 # ------------------------------------------------------------ stream parsing
+def hook_stats(lines):
+    """Count hook lifecycle events in a stream-json run (needs --include-hook-events).
+
+    `hook_blocks` counts hook responses whose stdout is a JSON object with
+    decision "block" (a Stop hook pushing the model to keep working);
+    `results_seen` counts result messages, so extra turns after the first
+    result are visible even without hook events.
+    """
+    events, blocks, results = Counter(), 0, 0
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(msg, dict):
+            continue
+        if msg.get("type") == "result":
+            results += 1
+            continue
+        if msg.get("type") != "system" or msg.get("subtype") != "hook_response":
+            continue
+        events[str(msg.get("hook_event", "unknown"))] += 1
+        try:
+            out = json.loads(msg.get("stdout") or "")
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if isinstance(out, dict) and out.get("decision") == "block":
+            blocks += 1
+    return {"hook_events": sum(events.values()), "hook_blocks": blocks,
+            "hook_events_by_type": dict(events), "results_seen": results}
+
 def parse_stream(lines):
     """Parse stream-json lines into a metrics dict. Tolerant of unknown shapes."""
     tools = Counter()
@@ -532,7 +596,12 @@ def child_env(scratch):
     return env
 
 
-def install_variant(variant_dir, fixture):
+def install_variant(variant_dir, fixture, hooks_home=None):
+    """Install a variant at project level.
+
+    Hooks in the variant's settings.json are dropped unless `hooks_home` is
+    given; then they are kept and each command runs with HOME=<hooks_home>.
+    """
     dest = Path(fixture) / ".claude"
     dest.mkdir(exist_ok=True)
     src = Path(variant_dir)
@@ -546,7 +615,17 @@ def install_variant(variant_dir, fixture):
     if (src / "skills").is_dir():
         shutil.copytree(src / "skills", dest / "skills", dirs_exist_ok=True)
     if (src / "settings.json").is_file():
-        shutil.copyfile(src / "settings.json", dest / "settings.json")
+        try:
+            settings = json.loads((src / "settings.json").read_text())
+        except json.JSONDecodeError:
+            settings = {}
+        if not isinstance(settings, dict):
+            settings = {}
+        if hooks_home is None:
+            settings.pop("hooks", None)
+        elif isinstance(settings.get("hooks"), dict):
+            settings["hooks"] = isolate_hook_commands(settings["hooks"], hooks_home)
+        (dest / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
 
 
 def prepare_fixture(root):
@@ -567,36 +646,116 @@ def task_prompt(task, prefix):
 
 
 def build_record(task, vname, rep, model, timed_out, metrics, check, artifacts, prompt_prefix="",
-                 max_budget_usd=None):
+                 max_budget_usd=None, hooks=None):
     ok = metrics["has_result"]
     return {"task": task["id"], "variant": vname, "rep": rep, "model": model,
             "prompt_prefix": prompt_prefix or "", "max_budget_usd": max_budget_usd,
             "timed_out": timed_out, "passed": bool(check["passed"] and ok),
             "check_details": check["details"] if ok else "no result message in stream; " + check["details"],
             "harness_artifacts": artifacts, **({"parts": check["parts"]} if "parts" in check else {}),
-            **metrics}
+            **(hooks or {}), **metrics}
+
+
+def claude_command(task, args, prompt_prefix, hook_events=False, plugin_dir=None):
+    cmd = ["claude", "-p", task_prompt(task, prompt_prefix), "--setting-sources", "project,local",
+           "--strict-mcp-config", "--dangerously-skip-permissions",
+           "--output-format", "stream-json", "--verbose", "--model", args.model]
+    if hook_events:
+        cmd.append("--include-hook-events")
+    if plugin_dir:
+        cmd += ["--plugin-dir", str(plugin_dir)]
+    if args.max_budget_usd:
+        cmd += ["--max-budget-usd", str(args.max_budget_usd)]
+    return cmd
+
+
+def find_engram_plugin_dir(cache=None):
+    """Newest installed Engram plugin version that ships hooks/hooks.json, or None."""
+    base = Path(cache or Path.home() / ".claude" / "plugins" / "cache" / "engram") / "engram"
+    if not base.is_dir():
+        return None
+    versions = [d for d in base.iterdir() if (d / "hooks" / "hooks.json").is_file()]
+
+    def key(d):
+        return tuple(int(p) if p.isdigit() else 0 for p in d.name.split("."))
+    return max(versions, key=key) if versions else None
+
+
+def engram_env(env, data_dir, port, tmpdir):
+    """Point the Engram plugin hooks at a scratch data dir and a private server port.
+
+    The real Engram daemon (default port 7437, ~/.engram) is never addressed:
+    ENGRAM_URL and ENGRAM_SOCKET from the caller are dropped.
+    """
+    out = {k: v for k, v in env.items() if k not in ("ENGRAM_URL", "ENGRAM_SOCKET")}
+    out.update(ENGRAM_DATA_DIR=str(data_dir), ENGRAM_PORT=str(port), TMPDIR=str(tmpdir))
+    return out
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def start_engram_server(env, port, log_path):
+    """Start a private `engram serve` on `port` (scratch data dir from env); None if unavailable."""
+    try:
+        log = open(log_path, "ab")
+        proc = subprocess.Popen(["engram", "serve", str(port)], env=env, stdin=subprocess.DEVNULL,
+                                stdout=log, stderr=log)
+    except OSError:
+        return None
+    for _ in range(50):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=0.5).read()
+            return proc
+        except OSError:
+            time.sleep(0.1)
+    proc.terminate()
+    return None
 
 
 def run_one(task, vname, vdir, rep, args, raw_dir):
     root = tempfile.mkdtemp(prefix="harness-eval-")
     scratch = Path(root) / "gentle-home"
     scratch.mkdir()
+    hooks_on = vname in args.hooks_variant or vname in args.engram_variant
+    engram_on = vname in args.engram_variant
+    hooks_home = Path(root) / "hook-home"
+    if hooks_on:
+        hooks_home.mkdir()
     fx, baseline, golden = prepare_fixture(root)
-    install_variant(vdir, fx)
-    cmd = ["claude", "-p", task_prompt(task, args.prompt_prefix), "--setting-sources", "project,local",
-           "--strict-mcp-config", "--dangerously-skip-permissions",
-           "--output-format", "stream-json", "--verbose", "--model", args.model]
-    if args.max_budget_usd:
-        cmd += ["--max-budget-usd", str(args.max_budget_usd)]
+    install_variant(vdir, fx, hooks_home=str(hooks_home) if hooks_on else None)
+    env = child_env(scratch)
+    plugin_dir, server = None, None
+    if engram_on:
+        plugin_dir = Path(args.engram_plugin_dir) if args.engram_plugin_dir else find_engram_plugin_dir()
+        if plugin_dir is None:
+            sys.exit("--engram-variant needs the Engram plugin (--engram-plugin-dir or ~/.claude/plugins/cache/engram)")
+        data_dir, tmpdir = Path(root) / "engram-data", Path(root) / "tmp"
+        data_dir.mkdir()
+        tmpdir.mkdir()
+        port = free_port()
+        env = engram_env(env, data_dir, port, tmpdir)
+        server = start_engram_server(env, port, Path(root) / "engram-serve.log")
+    cmd = claude_command(task, args, args.prompt_prefix, hook_events=hooks_on, plugin_dir=plugin_dir)
     raw_path = raw_dir / f"{task['id']}-{vname}-{rep}.jsonl"
     timed_out = False
     try:
-        p = subprocess.run(cmd, cwd=fx, env=child_env(scratch), capture_output=True,
+        p = subprocess.run(cmd, cwd=fx, env=env, capture_output=True,
                            text=True, timeout=args.timeout_s, stdin=subprocess.DEVNULL)
         stream = p.stdout
     except subprocess.TimeoutExpired as e:
         timed_out = True
         stream = e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")
+    finally:
+        if server is not None:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
     raw_path.write_text(stream)
     metrics = parse_stream(stream.splitlines())
     ctx = {"cwd": str(fx), "baseline": baseline, "golden": golden,
@@ -604,8 +763,13 @@ def run_one(task, vname, vdir, rep, args, raw_dir):
            "go_test_args": task.get("go_test_args", [])}
     check = run_checker(task, ctx)
     _, artifacts = working_tree_changes(str(fx))
+    hooks = None
+    if hooks_on:
+        hooks = {"hooks_active": True, "engram_plugin": engram_on,
+                 "engram_server_started": server is not None if engram_on else False,
+                 **hook_stats(stream.splitlines())}
     record = build_record(task, vname, rep, args.model, timed_out, metrics, check, artifacts,
-                          prompt_prefix=args.prompt_prefix, max_budget_usd=args.max_budget_usd)
+                          prompt_prefix=args.prompt_prefix, max_budget_usd=args.max_budget_usd, hooks=hooks)
     if args.keep:
         print(f"kept: {root}", file=sys.stderr)
     else:
@@ -724,6 +888,14 @@ def build_parser():
     r.add_argument("--max-budget-usd", type=float, default=None)
     r.add_argument("--prompt-prefix", default=None, metavar="TEXT",
                    help="text prepended verbatim to every task prompt (recorded in each result row)")
+    r.add_argument("--hooks-variant", action="append", default=[], metavar="NAME",
+                   help="keep the hooks of this variant's settings.json, each command run with a scratch HOME "
+                        "(default: hooks are dropped); records hook events and decision:block counts")
+    r.add_argument("--engram-variant", action="append", default=[], metavar="NAME",
+                   help="also load the installed Engram plugin hooks (implies hooks) against a scratch "
+                        "Engram data dir and a private server; the real ~/.engram and daemon are not used")
+    r.add_argument("--engram-plugin-dir", default=None, metavar="DIR",
+                   help="Engram plugin dir (default: newest under ~/.claude/plugins/cache/engram/engram)")
     r.add_argument("--keep", action="store_true", help="keep temp fixtures and print their paths")
     g = sub.add_parser("report", help="summarize a results.jsonl as markdown")
     g.add_argument("--in", dest="inp", required=True)

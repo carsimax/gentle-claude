@@ -424,5 +424,138 @@ class MultiFeatureTest(unittest.TestCase):
         self.assertEqual(he._expected_report(entries, "2026-05"), "report 2026-05\ntotal: 0.00\n")
 
 
+SETTINGS_WITH_HOOKS = {
+    "outputStyle": "Gentleman",
+    "hooks": {
+        "Stop": [{"hooks": [
+            {"type": "command", "command": "gentle-claude review stop-hook --agent claude-code"},
+            {"type": "command", "command": "other-tool"}]}],
+        "UserPromptSubmit": [{"hooks": [
+            {"type": "command", "command": "gentle-ai skill-registry refresh || true", "timeout": 5}]}],
+    },
+}
+
+
+class HooksTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.var, self.fx = self.tmp / "var", self.tmp / "fx"
+        self.var.mkdir()
+        self.fx.mkdir()
+        (self.var / "settings.json").write_text(json.dumps(SETTINGS_WITH_HOOKS))
+
+    def test_is_gentle_hook_accepts_both_binary_names(self):
+        self.assertTrue(he._is_gentle_hook({"command": "gentle-claude review stop-hook"}))
+        self.assertTrue(he._is_gentle_hook({"command": "gentle-ai review stop-hook"}))
+        self.assertFalse(he._is_gentle_hook({"command": "other-tool run"}))
+        self.assertFalse(he._is_gentle_hook("gentle-claude"))
+
+    def test_filter_hooks_keeps_gentle_claude_hooks(self):
+        kept = he.filter_hooks(SETTINGS_WITH_HOOKS["hooks"])
+        self.assertEqual([h["command"] for h in kept["Stop"][0]["hooks"]],
+                         ["gentle-claude review stop-hook --agent claude-code"])
+        self.assertEqual(set(kept), {"Stop", "UserPromptSubmit"})
+
+    def test_isolate_hook_commands_prefixes_home_and_keeps_the_rest(self):
+        hooks = he.filter_hooks(SETTINGS_WITH_HOOKS["hooks"])
+        out = he.isolate_hook_commands(hooks, "/scratch/it's home")
+        cmd = out["UserPromptSubmit"][0]["hooks"][0]
+        self.assertEqual(cmd["command"],
+                         "export HOME='/scratch/it'\\''s home'; gentle-ai skill-registry refresh || true")
+        self.assertEqual(cmd["timeout"], 5)
+        self.assertEqual(cmd["type"], "command")
+        # the input is not mutated
+        self.assertEqual(hooks["UserPromptSubmit"][0]["hooks"][0]["command"],
+                         "gentle-ai skill-registry refresh || true")
+
+    def test_install_variant_strips_hooks_by_default(self):
+        he.install_variant(self.var, self.fx)
+        s = json.loads((self.fx / ".claude" / "settings.json").read_text())
+        self.assertEqual(s, {"outputStyle": "Gentleman"})
+
+    def test_install_variant_with_hooks_home_keeps_isolated_hooks(self):
+        he.install_variant(self.var, self.fx, hooks_home="/scratch/home")
+        s = json.loads((self.fx / ".claude" / "settings.json").read_text())
+        self.assertEqual(s["outputStyle"], "Gentleman")
+        commands = [h["command"] for g in s["hooks"]["Stop"] for h in g["hooks"]]
+        self.assertEqual(commands, ["export HOME='/scratch/home'; gentle-claude review stop-hook --agent claude-code",
+                                    "export HOME='/scratch/home'; other-tool"])
+        self.assertTrue(s["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"].startswith("export HOME='/scratch/home'; "))
+
+    def test_hook_stats_counts_events_and_blocks(self):
+        def resp(event, out):
+            return json.dumps({"type": "system", "subtype": "hook_response", "hook_event": event,
+                               "stdout": out, "exit_code": 0})
+        lines = [
+            resp("SessionStart", ""),
+            resp("Stop", json.dumps({"schema": "x", "decision": "disabled"})),
+            resp("Stop", json.dumps({"schema": "gentle-ai.review-stop-hook/v1", "decision": "block", "reason": "r"})),
+            resp("Stop", "not json"),
+            json.dumps({"type": "system", "subtype": "hook_started", "hook_event": "Stop"}),
+            json.dumps({"type": "result", "subtype": "success"}),
+            json.dumps({"type": "result", "subtype": "success"}),
+        ]
+        st = he.hook_stats(lines)
+        self.assertEqual(st["hook_events"], 4)
+        self.assertEqual(st["hook_blocks"], 1)
+        self.assertEqual(st["hook_events_by_type"], {"SessionStart": 1, "Stop": 3})
+        self.assertEqual(st["results_seen"], 2)
+        empty = he.hook_stats([])
+        self.assertEqual((empty["hook_events"], empty["hook_blocks"], empty["results_seen"]), (0, 0, 0))
+
+    def test_record_carries_hook_fields_only_when_given(self):
+        m = he.parse_stream([])
+        check = {"passed": True, "details": "ok"}
+        rec = he.build_record({"id": "t"}, "v", 0, "m", False, m, check, [],
+                              hooks={"hooks_active": True, "engram_plugin": False, "hook_blocks": 2})
+        self.assertTrue(rec["hooks_active"])
+        self.assertEqual(rec["hook_blocks"], 2)
+        rec = he.build_record({"id": "t"}, "v", 0, "m", False, m, check, [])
+        self.assertNotIn("hooks_active", rec)
+
+    def test_run_parser_hook_options(self):
+        base = ["run", "--variant", "a=/x", "--model", "m", "--out", "/o"]
+        args = he.build_parser().parse_args(base)
+        self.assertEqual((args.hooks_variant, args.engram_variant, args.engram_plugin_dir), ([], [], None))
+        args = he.build_parser().parse_args(base + ["--hooks-variant", "a", "--engram-variant", "a",
+                                                    "--engram-plugin-dir", "/p"])
+        self.assertEqual((args.hooks_variant, args.engram_variant, args.engram_plugin_dir), (["a"], ["a"], "/p"))
+
+    def test_claude_command_adds_hook_events_and_plugin_dir_only_when_asked(self):
+        class A:
+            model, max_budget_usd = "m", None
+        task = {"prompt": "p"}
+        base = he.claude_command(task, A, "")
+        self.assertNotIn("--include-hook-events", base)
+        self.assertNotIn("--plugin-dir", base)
+        self.assertEqual(base[:2], ["claude", "-p"])
+        hooked = he.claude_command(task, A, "", hook_events=True, plugin_dir="/p")
+        self.assertIn("--include-hook-events", hooked)
+        self.assertEqual(hooked[hooked.index("--plugin-dir") + 1], "/p")
+
+    def test_engram_env_isolates_data_dir_port_tmpdir_and_url(self):
+        old = {k: os.environ.get(k) for k in ("ENGRAM_URL", "ENGRAM_SOCKET", "ENGRAM_PORT")}
+        os.environ["ENGRAM_URL"] = "http://real:7437"
+        os.environ["ENGRAM_SOCKET"] = "/real.sock"
+        self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+                                 for k, v in old.items()])
+        env = he.engram_env(he.child_env("/scratch"), "/scratch/engram", 48123, "/scratch/tmp")
+        self.assertEqual(env["ENGRAM_DATA_DIR"], "/scratch/engram")
+        self.assertEqual(env["ENGRAM_PORT"], "48123")
+        self.assertEqual(env["TMPDIR"], "/scratch/tmp")
+        self.assertNotIn("ENGRAM_URL", env)
+        self.assertNotIn("ENGRAM_SOCKET", env)
+
+    def test_find_engram_plugin_dir_picks_newest_version(self):
+        base = self.tmp / "engram" / "engram"
+        for v in ("0.1.9", "0.1.28"):
+            (base / v / "hooks").mkdir(parents=True)
+            (base / v / "hooks" / "hooks.json").write_text("{}")
+        (base / "0.2.0").mkdir()  # no hooks.json: ignored
+        self.assertEqual(he.find_engram_plugin_dir(self.tmp / "engram"), base / "0.1.28")
+        self.assertIsNone(he.find_engram_plugin_dir(self.tmp / "missing"))
+
+
 if __name__ == "__main__":
     unittest.main()

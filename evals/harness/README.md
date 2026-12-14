@@ -26,6 +26,23 @@ python3 -I harness_eval.py report --in /tmp/results/results.jsonl --baseline non
 `--prompt-prefix TEXT` prepends TEXT verbatim to every task prompt (for example
 to force a skill to load) and records it in each result row.
 
+Hooks. A variant's `settings.json` hooks are dropped by default (every measurement
+before T16 ran without hooks). `--hooks-variant NAME` keeps them: the hook commands
+(`gentle-claude` or `gentle-ai`, kept by `snapshot-home`) each run with
+`export HOME=<scratch>;` so the stop hook's per-session state (`~/.gentle-ai/review-stop-hook`)
+and the review mode lookup never touch your real home. claude itself keeps the real
+HOME: on macOS its OAuth lives in the user keychain and a scratch HOME gives
+"Not logged in". Put the build under test first on `PATH`, because hooks call
+`gentle-claude` by name. `--engram-variant NAME` (implies hooks) also loads the
+installed Engram plugin (`--plugin-dir`, newest under
+`~/.claude/plugins/cache/engram/engram` or `--engram-plugin-dir`) against a scratch
+`ENGRAM_DATA_DIR`, `TMPDIR` and a private `engram serve` on a free port that the harness
+stops after each run; the real `~/.engram` and its daemon are not addressed. Engram MCP
+tools stay unloaded (`--strict-mcp-config`), so only the plugin hooks are measured.
+Runs with hooks pass `--include-hook-events` and their records gain `hooks_active`,
+`engram_plugin`, `hook_events`, `hook_events_by_type`, `hook_blocks` (hook responses whose
+stdout is `decision: block`) and `results_seen` (result messages).
+
 Raw streams are saved to `raw/` beside the results file. `--keep` keeps the
 temp fixtures and prints their paths.
 
@@ -62,7 +79,7 @@ Defined in `tasks.json`, each with a programmatic checker:
 - `GENTLE_AI_HOME` points to a per-run scratch dir; `CLAUDE_CODE*` and
   `CLAUDECODE` env vars are stripped from the child.
 - `snapshot-home` reads only CLAUDE.md, agents/*.md, output-styles/*.md, the
-  regular files under skills/ (symlinks are skipped) and the `outputStyle` and gentle-ai hooks from settings.json. Nothing else.
+  regular files under skills/ (symlinks are skipped) and the `outputStyle` and gentle-claude/gentle-ai hooks from settings.json. Nothing else.
 - This is not a sandbox. The child keeps your real HOME and every credential
   in its environment, and `--dangerously-skip-permissions` lets the model run
   commands unsandboxed with your privileges. Only settings, MCP servers and
