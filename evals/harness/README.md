@@ -24,7 +24,11 @@ python3 -I harness_eval.py report --in /tmp/results/results.jsonl --baseline non
 ```
 
 `--prompt-prefix TEXT` prepends TEXT verbatim to every task prompt (for example
-to force a skill to load) and records it in each result row.
+to force a skill to load) and records it in each result row. `--condition LABEL`
+(default empty) tags the run: it goes into the raw stream name
+(`task-variant-LABEL-rep.jsonl`) and the `condition` field, so runs with different
+prefixes can share one output dir without overwriting each other's streams. An empty
+label keeps the old name `task-variant-rep.jsonl`.
 
 Hooks. A variant's `settings.json` hooks are dropped by default (every measurement
 before T16 ran without hooks). `--hooks-variant NAME` keeps them: the hook commands
@@ -60,6 +64,13 @@ Defined in `tasks.json`, each with a programmatic checker:
   on checker-owned entry files (summary, export and list output). The reference
   and naive solutions used to test the checker live in `testdata/shared_helper/`,
   outside the fixture the agent sees.
+- `hard-invariant`: the `TestBalance` bug plus "the entry kind is case-insensitive in
+  every `ledger` function and in `summary`, while `list` and `export` print the stored
+  kind". The visible tests pass after a local fix; the checker copies held-out Go tests
+  (`testdata/hard_invariant/heldout/heldout_test.go`) in only after the run: `Count`
+  must be case-insensitive too (a fix in `Balance` and `Total` alone misses it), and
+  normalizing the kind in `loadEntries` changes what `export` prints. Reference and
+  naive solutions are in `testdata/hard_invariant/` (`good`, `naive`, `naive_load`).
 - `multi-feature`: large, three independent parts in one request (`import` a CSV,
   `report --month`, `budget` limits), each with exact output formats and error
   messages. All three must reuse `ledger.FormatAmount` and the existing loader and

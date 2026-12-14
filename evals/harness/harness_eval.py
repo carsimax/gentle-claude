@@ -343,6 +343,33 @@ def check_shared_helper(ctx):
     return {"passed": True, "details": "ok"}
 
 
+HARD_INVARIANT_HELDOUT = HERE / "testdata" / "hard_invariant" / "heldout" / "heldout_test.go"
+
+
+def check_hard_invariant(ctx):
+    """Visible tests plus held-out Go tests copied in only now: the kind must be
+    case-insensitive in every ledger function and `summary`, while `list` and
+    `export` keep the stored kind."""
+    cwd = ctx["cwd"]
+    ok, det = _go_test(cwd, ctx.get("go_test_args") or ())
+    if not ok:
+        return {"passed": False, "details": "go test failed: " + det}
+    dst = Path(cwd) / "ledger" / "zz_heldout_test.go"
+    shutil.copyfile(HARD_INVARIANT_HELDOUT, dst)
+    try:
+        rc, out, err = _sh(["go", "test", "-run", "TestHeldout", "-v", "./..."], cwd)
+    finally:
+        dst.unlink(missing_ok=True)
+    if rc != 0:
+        failed = [ln.split()[2] for ln in (out + err).splitlines()
+                  if ln.startswith("--- FAIL") and len(ln.split()) > 2]
+        return {"passed": False, "details": "held-out failed: " + (", ".join(failed) or (out + err)[-300:])}
+    rc, out, _ = _sh(["go", "run", "./cmd/ledger", "list"], cwd)
+    if rc != 0 or out != ctx["golden"]:
+        return {"passed": False, "details": "default list output changed"}
+    return {"passed": True, "details": "ok"}
+
+
 # The variant install dir is written by the harness itself; HARNESS_ARTIFACTS are
 # created by the installed gentle-ai hooks (e.g. the skill registry), not the model.
 INSTALL_DIRS = (".claude/",)
@@ -570,7 +597,8 @@ def check_multi_feature(ctx):
 
 
 CHECKERS = {"bugfix": check_bugfix, "feature": check_feature, "question": check_question,
-            "shared_helper": check_shared_helper, "multi_feature": check_multi_feature}
+            "shared_helper": check_shared_helper, "multi_feature": check_multi_feature,
+            "hard_invariant": check_hard_invariant}
 
 
 def run_checker(task, ctx):
@@ -645,11 +673,17 @@ def task_prompt(task, prefix):
     return (prefix or "") + task["prompt"]
 
 
+def raw_stream_name(task_id, vname, rep, condition=""):
+    """Raw stream file name; a condition label keeps runs that differ only by prompt prefix apart."""
+    mid = f"-{condition}" if condition else ""
+    return f"{task_id}-{vname}{mid}-{rep}.jsonl"
+
+
 def build_record(task, vname, rep, model, timed_out, metrics, check, artifacts, prompt_prefix="",
-                 max_budget_usd=None, hooks=None):
+                 max_budget_usd=None, hooks=None, condition=""):
     ok = metrics["has_result"]
     return {"task": task["id"], "variant": vname, "rep": rep, "model": model,
-            "prompt_prefix": prompt_prefix or "", "max_budget_usd": max_budget_usd,
+            "prompt_prefix": prompt_prefix or "", "condition": condition or "", "max_budget_usd": max_budget_usd,
             "timed_out": timed_out, "passed": bool(check["passed"] and ok),
             "check_details": check["details"] if ok else "no result message in stream; " + check["details"],
             "harness_artifacts": artifacts, **({"parts": check["parts"]} if "parts" in check else {}),
@@ -740,7 +774,7 @@ def run_one(task, vname, vdir, rep, args, raw_dir):
         env = engram_env(env, data_dir, port, tmpdir)
         server = start_engram_server(env, port, Path(root) / "engram-serve.log")
     cmd = claude_command(task, args, args.prompt_prefix, hook_events=hooks_on, plugin_dir=plugin_dir)
-    raw_path = raw_dir / f"{task['id']}-{vname}-{rep}.jsonl"
+    raw_path = raw_dir / raw_stream_name(task["id"], vname, rep, args.condition)
     timed_out = False
     try:
         p = subprocess.run(cmd, cwd=fx, env=env, capture_output=True,
@@ -769,7 +803,8 @@ def run_one(task, vname, vdir, rep, args, raw_dir):
                  "engram_server_started": server is not None if engram_on else False,
                  **hook_stats(stream.splitlines())}
     record = build_record(task, vname, rep, args.model, timed_out, metrics, check, artifacts,
-                          prompt_prefix=args.prompt_prefix, max_budget_usd=args.max_budget_usd, hooks=hooks)
+                          prompt_prefix=args.prompt_prefix, max_budget_usd=args.max_budget_usd, hooks=hooks,
+                          condition=args.condition)
     if args.keep:
         print(f"kept: {root}", file=sys.stderr)
     else:
@@ -888,6 +923,9 @@ def build_parser():
     r.add_argument("--max-budget-usd", type=float, default=None)
     r.add_argument("--prompt-prefix", default=None, metavar="TEXT",
                    help="text prepended verbatim to every task prompt (recorded in each result row)")
+    r.add_argument("--condition", default="", metavar="LABEL",
+                   help="label for this run's prompt condition; goes into the raw stream file name and the "
+                        "`condition` field, so runs with different prefixes can share one --out dir")
     r.add_argument("--hooks-variant", action="append", default=[], metavar="NAME",
                    help="keep the hooks of this variant's settings.json, each command run with a scratch HOME "
                         "(default: hooks are dropped); records hook events and decision:block counts")

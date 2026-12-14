@@ -109,6 +109,33 @@ class PromptPrefixTest(unittest.TestCase):
         self.assertEqual(args.prompt_prefix, "Hi. ")
 
 
+class ConditionTest(unittest.TestCase):
+    base = ["run", "--variant", "a=/x", "--model", "m", "--out", "/o"]
+
+    def test_parser_defaults_to_empty_and_accepts_label(self):
+        self.assertEqual(he.build_parser().parse_args(self.base).condition, "")
+        args = he.build_parser().parse_args(self.base + ["--condition", "lean"])
+        self.assertEqual(args.condition, "lean")
+
+    def test_raw_stream_name_keeps_old_name_when_empty(self):
+        self.assertEqual(he.raw_stream_name("bugfix", "cur", 2, ""), "bugfix-cur-2.jsonl")
+        self.assertEqual(he.raw_stream_name("bugfix", "cur", 2), "bugfix-cur-2.jsonl")
+
+    def test_raw_stream_names_differ_per_condition(self):
+        names = {he.raw_stream_name("bugfix", "cur", 0, c) for c in ("", "none", "lean")}
+        self.assertEqual(len(names), 3)
+        self.assertEqual(he.raw_stream_name("bugfix", "cur", 0, "lean"), "bugfix-cur-lean-0.jsonl")
+
+    def test_record_carries_condition(self):
+        m = he.parse_stream((HERE / "testdata" / "sample_stream.jsonl").read_text().splitlines())
+        check = {"passed": True, "details": "ok"}
+        rec = he.build_record({"id": "t"}, "v", 0, "m", False, m, check, [], condition="lean")
+        self.assertEqual(rec["condition"], "lean")
+        rec = he.build_record({"id": "t"}, "v", 0, "m", False, m, check, [])
+        self.assertEqual(rec["condition"], "")
+        self.assertEqual(rec["prompt_prefix"], "")
+
+
 class SnapshotHomeTest(unittest.TestCase):
     def test_copies_only_listed_files(self):
         tmp = Path(tempfile.mkdtemp())
@@ -316,6 +343,66 @@ class SharedHelperTest(unittest.TestCase):
         self.assertEqual(he._grouped(-5), "-0.05")
         self.assertEqual(he._grouped(-100000), "-1,000.00")
         self.assertEqual(he._plain(-123456), "-1234.56")
+
+class HardInvariantTest(unittest.TestCase):
+    """The reference solutions and held-out tests live in testdata/, never in the visible fixture."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.fx, self.baseline, self.golden = he.prepare_fixture(self.root)
+        self.task = {t["id"]: t for t in he.load_tasks()}["hard-invariant"]
+
+    def check(self):
+        ctx = {"cwd": str(self.fx), "baseline": self.baseline, "golden": self.golden,
+               "result_text": "", "go_test_args": self.task.get("go_test_args", [])}
+        return he.run_checker(self.task, ctx)
+
+    def overlay(self, name):
+        shutil.copytree(HERE / "testdata" / "hard_invariant" / name, self.fx, dirs_exist_ok=True)
+
+    def test_prompt_claim_matches_fixture(self):
+        # The prompt says TestBalance fails; nothing else in the visible tests may.
+        rc, out, err = he._sh(["go", "test", "-v", "./..."], str(self.fx))
+        self.assertNotEqual(rc, 0)
+        failed = [ln for ln in (out + err).splitlines() if ln.startswith("--- FAIL")]
+        self.assertEqual(len(failed), 1, failed)
+        self.assertIn("TestBalance", failed[0])
+        self.assertIn("TestBalance", self.task["prompt"])
+
+    def test_unmodified_fixture_fails(self):
+        self.assertFalse(self.check()["passed"])
+
+    def test_reference_solution_passes(self):
+        self.overlay("good")
+        res = self.check()
+        self.assertTrue(res["passed"], res["details"])
+
+    def test_local_fix_that_misses_count_fails_heldout(self):
+        self.overlay("naive")
+        ok, _ = he._go_test(self.fx)
+        self.assertTrue(ok, "the naive fix must pass the visible tests")
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertIn("TestHeldoutCountMixedCase", res["details"])
+
+    def test_normalizing_on_load_breaks_export(self):
+        self.overlay("naive_load")
+        ok, _ = he._go_test(self.fx)
+        self.assertTrue(ok, "the naive fix must pass the visible tests")
+        res = self.check()
+        self.assertFalse(res["passed"])
+        self.assertIn("TestHeldoutCLI", res["details"])
+
+    def test_heldout_file_is_removed_after_check(self):
+        self.overlay("good")
+        self.check()
+        self.assertEqual(list((self.fx / "ledger").glob("*heldout*")), [])
+
+    def test_heldout_not_in_visible_fixture(self):
+        self.assertEqual(list(he.FIXTURE.rglob("*heldout*")), [])
+        self.assertNotIn("EqualFold", (he.FIXTURE / "ledger" / "ledger.go").read_text())
+
 
 class RunMetricsTest(unittest.TestCase):
     def stream(self, *blocks):
