@@ -14,12 +14,13 @@ const ClaudeSettingsWelcomeOption = "Claude Code settings"
 // Row indexes of the Claude Code settings screen.
 const (
 	ClaudeSettingsRowPermission = iota
+	ClaudeSettingsRowOrchestrator
 	ClaudeSettingsRowApply
 	ClaudeSettingsRowBack
 )
 
 // ClaudeSettingsRowCount is the number of selectable rows.
-const ClaudeSettingsRowCount = 3
+const ClaudeSettingsRowCount = 4
 
 // ClaudePermissionModes lists the permission modes in cycling order.
 var ClaudePermissionModes = []model.ClaudePermissionMode{
@@ -28,12 +29,23 @@ var ClaudePermissionModes = []model.ClaudePermissionMode{
 	model.ClaudePermissionChuckNorris,
 }
 
+// ClaudeOrchestratorModes lists the orchestrator modes in cycling order.
+var ClaudeOrchestratorModes = []model.ClaudeOrchestratorMode{
+	model.ClaudeOrchestratorOrganic,
+	model.ClaudeOrchestratorFullDelegation,
+}
+
 // NormalizeClaudePermissionMode maps an empty or unknown value to the default.
 func NormalizeClaudePermissionMode(mode model.ClaudePermissionMode) model.ClaudePermissionMode {
 	if mode.Valid() {
 		return mode
 	}
 	return model.ClaudePermissionSuperYolo
+}
+
+// NormalizeClaudeOrchestratorMode maps an empty or unknown value to organic.
+func NormalizeClaudeOrchestratorMode(mode model.ClaudeOrchestratorMode) model.ClaudeOrchestratorMode {
+	return mode.Normalized()
 }
 
 // NextClaudePermissionMode returns the mode after the given one, wrapping.
@@ -55,6 +67,14 @@ func NextClaudePermissionMode(mode model.ClaudePermissionMode, allowUnmanaged bo
 	return model.ClaudePermissionSuperYolo
 }
 
+// NextClaudeOrchestratorMode returns the other orchestrator mode.
+func NextClaudeOrchestratorMode(mode model.ClaudeOrchestratorMode) model.ClaudeOrchestratorMode {
+	if NormalizeClaudeOrchestratorMode(mode) == model.ClaudeOrchestratorFullDelegation {
+		return model.ClaudeOrchestratorOrganic
+	}
+	return model.ClaudeOrchestratorFullDelegation
+}
+
 // ClaudePermissionModeDescription returns the one-line description of a mode.
 func ClaudePermissionModeDescription(mode model.ClaudePermissionMode) string {
 	if mode == "" {
@@ -70,13 +90,22 @@ func ClaudePermissionModeDescription(mode model.ClaudePermissionMode) string {
 	}
 }
 
+// ClaudeOrchestratorModeDescription returns the one-line description of a mode.
+func ClaudeOrchestratorModeDescription(mode model.ClaudeOrchestratorMode) string {
+	if NormalizeClaudeOrchestratorMode(mode) == model.ClaudeOrchestratorFullDelegation {
+		return "you coordinate; every repository change goes to gentle-ai-worker"
+	}
+	return "default; the orchestrator may implement inline"
+}
+
 // RenderClaudeSettings renders the Claude Code settings screen.
-func RenderClaudeSettings(permission model.ClaudePermissionMode, cursor int) string {
+func RenderClaudeSettings(permission model.ClaudePermissionMode, orchestrator model.ClaudeOrchestratorMode, cursor int) string {
 	permissionLabel := "not managed (Claude asks for permissions)"
 	if permission != "" {
 		permission = NormalizeClaudePermissionMode(permission)
 		permissionLabel = string(permission)
 	}
+	orchestrator = NormalizeClaudeOrchestratorMode(orchestrator)
 
 	var b strings.Builder
 	b.WriteString(styles.TitleStyle.Render("Claude Code settings"))
@@ -86,6 +115,7 @@ func RenderClaudeSettings(permission model.ClaudePermissionMode, cursor int) str
 
 	rows := []string{
 		"Permission mode: " + permissionLabel,
+		"Orchestrator mode: " + string(orchestrator),
 		"Apply",
 		"← Back",
 	}
@@ -94,6 +124,8 @@ func RenderClaudeSettings(permission model.ClaudePermissionMode, cursor int) str
 	switch cursor {
 	case ClaudeSettingsRowPermission:
 		b.WriteString(styles.SubtextStyle.Render(permissionLabel + ": " + ClaudePermissionModeDescription(permission)))
+	case ClaudeSettingsRowOrchestrator:
+		b.WriteString(styles.SubtextStyle.Render(string(orchestrator) + ": " + ClaudeOrchestratorModeDescription(orchestrator)))
 	}
 	b.WriteString("\n\n")
 	b.WriteString(styles.HelpStyle.Render("j/k: navigate • enter: change/select • esc: back"))

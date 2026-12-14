@@ -70,6 +70,14 @@ func NormalizeInstallFlags(flags InstallFlags, detection system.DetectionResult)
 	if err != nil {
 		return InstallInput{}, err
 	}
+	if flags.ClaudeOrchestratorMode != "" {
+		mode, err := model.ParseClaudeOrchestratorMode(flags.ClaudeOrchestratorMode)
+		if err != nil {
+			return InstallInput{}, err
+		}
+		selection.ClaudeOrchestratorMode = mode
+	}
+
 	if flags.ClaudePermissionMode != "" {
 		mode, err := model.ParseClaudePermissionMode(flags.ClaudePermissionMode)
 		if err != nil {
@@ -286,30 +294,16 @@ func unique[T comparable](items []T) []T {
 	return result
 }
 
-// orchestratorModeNotice is printed once when the retired --orchestrator-mode
-// flag is passed.
-const orchestratorModeNotice = "--orchestrator-mode is deprecated and ignored: organic is the only orchestrator workflow"
-
-// orchestratorModeNoticeWriter is swappable in tests.
+// orchestratorModeNoticeWriter receives the one-time deprecation notices of
+// the retired flags; it is swappable in tests.
 var orchestratorModeNoticeWriter io.Writer = os.Stderr
 
 // claudeOrchestratorModulesNotice is printed once when the retired
 // --claude-orchestrator-modules flag is passed.
 const claudeOrchestratorModulesNotice = "--claude-orchestrator-modules is deprecated and ignored: the orchestrator is one minimal block, and install and sync retire any installed module pilot"
 
-// warnDeprecatedClaudeOrchestratorModules reports the retired flag on the same
-// writer the retired --orchestrator-mode flag uses.
+// warnDeprecatedClaudeOrchestratorModules reports the retired flag on the
+// deprecation notice writer.
 func warnDeprecatedClaudeOrchestratorModules() {
 	fmt.Fprintln(orchestratorModeNoticeWriter, claudeOrchestratorModulesNotice)
-}
-
-// acceptDeprecatedOrchestratorMode keeps the retired --orchestrator-mode flag
-// parsing for existing scripts: both former values are accepted, ignored, and
-// warned about on stderr; any other value is still rejected.
-func acceptDeprecatedOrchestratorMode(raw string) error {
-	if raw != "organic" && raw != "full-delegation" {
-		return fmt.Errorf("invalid Claude orchestrator mode %q (valid values: organic, full-delegation); the flag is deprecated and ignored, so omit it or run `gentle-claude help` for the supported flags", raw)
-	}
-	fmt.Fprintln(orchestratorModeNoticeWriter, orchestratorModeNotice)
-	return nil
 }

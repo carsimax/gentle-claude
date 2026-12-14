@@ -93,6 +93,12 @@ type InstallState struct {
 	// written before the switch existed.
 	RDDModeRecordedAt *time.Time `json:"rdd_mode_recorded_at,omitempty"`
 
+	// ClaudeOrchestratorMode is the persisted Claude Code orchestrator workflow
+	// mode. Only the non-default full-delegation value is stored: organic is
+	// the empty value, so state files written before the mode existed (or with
+	// it off) serialize identically.
+	ClaudeOrchestratorMode model.ClaudeOrchestratorMode `json:"claude_orchestrator_mode,omitempty"`
+
 	// ClaudePermissionMode is the persisted Claude Code permission mode. Only
 	// the non-default yolo and chuck-norris values are stored: super-yolo is
 	// the empty value, so state files written before the mode existed (or with
@@ -182,6 +188,11 @@ func Read(homeDir string) (InstallState, error) {
 	if err := json.Unmarshal(data, &s); err != nil {
 		return InstallState{}, err
 	}
+	// Only full-delegation is stored; organic and a hand-edited value mean the
+	// default, so a rewrite omits the key.
+	if s.ClaudeOrchestratorMode != model.ClaudeOrchestratorFullDelegation {
+		s.ClaudeOrchestratorMode = ""
+	}
 	return s, nil
 }
 
@@ -269,8 +280,21 @@ func MergeAgents(existing InstallState, newAgents []string) InstallState {
 		RDDMode:                  existing.RDDMode,
 		RDDModeRecordedAt:        existing.RDDModeRecordedAt,
 
-		ClaudePermissionMode: existing.ClaudePermissionMode,
-		LastSyncedAt:         existing.LastSyncedAt,
+		ClaudeOrchestratorMode: existing.ClaudeOrchestratorMode,
+		ClaudePermissionMode:   existing.ClaudePermissionMode,
+		LastSyncedAt:           existing.LastSyncedAt,
+	}
+}
+
+// RecordClaudeOrchestratorMode stores a resolved Claude orchestrator mode.
+// Organic is the default and is stored as empty; an empty mode (not chosen)
+// leaves the current value untouched.
+func (s *InstallState) RecordClaudeOrchestratorMode(mode model.ClaudeOrchestratorMode) {
+	switch mode {
+	case model.ClaudeOrchestratorFullDelegation:
+		s.ClaudeOrchestratorMode = mode
+	case model.ClaudeOrchestratorOrganic:
+		s.ClaudeOrchestratorMode = ""
 	}
 }
 

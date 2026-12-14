@@ -130,6 +130,30 @@ const (
 	CommunityToolCodeGraph CommunityToolID = "codegraph"
 )
 
+// ClaudeOrchestratorMode selects the Claude Code orchestrator workflow mode.
+// Organic is the default; full-delegation appends one short section to the
+// always-loaded guidance that routes every repository change to a bounded
+// gentle-ai-worker agent. The empty value means "not chosen": installers then
+// keep the persisted mode.
+type ClaudeOrchestratorMode string
+
+const (
+	ClaudeOrchestratorOrganic        ClaudeOrchestratorMode = "organic"
+	ClaudeOrchestratorFullDelegation ClaudeOrchestratorMode = "full-delegation"
+)
+
+func (m ClaudeOrchestratorMode) Valid() bool {
+	return m == ClaudeOrchestratorOrganic || m == ClaudeOrchestratorFullDelegation
+}
+
+// Normalized maps an empty or unknown value to organic.
+func (m ClaudeOrchestratorMode) Normalized() ClaudeOrchestratorMode {
+	if m.Valid() {
+		return m
+	}
+	return ClaudeOrchestratorOrganic
+}
+
 // ClaudePermissionMode selects how Claude Code permissions are configured.
 // Super-yolo is the default and today's overlay: bypassPermissions plus the
 // gentle-ai deny list. Yolo adds a destructive-command guard hook on top, and
@@ -156,4 +180,14 @@ func ParseClaudePermissionMode(raw string) (ClaudePermissionMode, error) {
 		return mode, nil
 	}
 	return "", fmt.Errorf("invalid Claude permission mode %q (valid values: yolo, super-yolo, chuck-norris)", raw)
+}
+
+// ParseClaudeOrchestratorMode validates the user-supplied and persisted
+// vocabulary without selecting a runtime behavior.
+func ParseClaudeOrchestratorMode(raw string) (ClaudeOrchestratorMode, error) {
+	mode := ClaudeOrchestratorMode(raw)
+	if mode.Valid() {
+		return mode, nil
+	}
+	return "", fmt.Errorf("invalid Claude orchestrator mode %q (valid values: organic, full-delegation)", raw)
 }

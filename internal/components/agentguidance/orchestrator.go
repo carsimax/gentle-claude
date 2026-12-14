@@ -30,6 +30,10 @@ var retiredGuidanceSectionIDs = []string{RoutingSectionID, "remote-authorization
 
 const minimalGuidanceAsset = "claude/minimal-guidance.md"
 
+// fullDelegationAsset is the one section full-delegation appends to the
+// minimal block, inside the same managed marker pair.
+const fullDelegationAsset = "claude/delegation-full-delegation.md"
+
 // ClaudeReviewContractFile is the path, relative to the runtime's skills
 // directory, of the installed file that carries the full Claude Code review
 // execution contract.
@@ -41,6 +45,13 @@ var errUnsupportedRuntime = errors.New("unsupported runtime: only claude-code is
 // RenderOrchestrator returns the minimal always-loaded working guidance of the
 // Claude Code runtime. Any other runtime is rejected.
 func RenderOrchestrator(agent model.AgentID) (string, error) {
+	return RenderOrchestratorForMode(agent, model.ClaudeOrchestratorOrganic)
+}
+
+// RenderOrchestratorForMode renders the minimal block for an orchestrator mode.
+// Organic, empty and unknown modes render the block alone; full-delegation
+// appends one short delegation section after a blank line.
+func RenderOrchestratorForMode(agent model.AgentID, mode model.ClaudeOrchestratorMode) (string, error) {
 	if agent != model.AgentClaudeCode {
 		return "", fmt.Errorf("render orchestrator for %q: %w", agent, errUnsupportedRuntime)
 	}
@@ -48,7 +59,15 @@ func RenderOrchestrator(agent model.AgentID) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
 	}
-	return strings.TrimSpace(content) + "\n", nil
+	rendered := strings.TrimSpace(content) + "\n"
+	if mode.Normalized() == model.ClaudeOrchestratorFullDelegation {
+		section, err := assets.Read(fullDelegationAsset)
+		if err != nil {
+			return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
+		}
+		rendered += "\n" + strings.TrimSpace(section) + "\n"
+	}
+	return rendered, nil
 }
 
 // removeRetiredGuidanceSections drops the blocks the minimal harness no longer

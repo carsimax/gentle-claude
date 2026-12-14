@@ -2093,32 +2093,79 @@ func TestRunArgs_UpgradeUnsupportedOptionStopsBeforeAnyEffect(t *testing.T) {
 	}
 }
 
-func TestTuiSyncDropsLegacyClaudeOrchestratorModeFromState(t *testing.T) {
+func TestApplyOverridesClaudeOrchestratorMode(t *testing.T) {
+	sel := model.Selection{ClaudeOrchestratorMode: model.ClaudeOrchestratorFullDelegation}
+	applyOverrides(&sel, &model.SyncOverrides{})
+	if sel.ClaudeOrchestratorMode != model.ClaudeOrchestratorFullDelegation {
+		t.Fatalf("empty override changed mode to %q", sel.ClaudeOrchestratorMode)
+	}
+	applyOverrides(&sel, &model.SyncOverrides{ClaudeOrchestratorMode: model.ClaudeOrchestratorOrganic})
+	if sel.ClaudeOrchestratorMode != model.ClaudeOrchestratorOrganic {
+		t.Fatalf("mode = %q, want organic", sel.ClaudeOrchestratorMode)
+	}
+}
+
+func TestTuiSyncClaudeWorkflowModeToggleRendersAndPersists(t *testing.T) {
 	home := t.TempDir()
 	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentID("pi"))}}); err != nil {
 		t.Fatal(err)
 	}
-	legacy, err := os.ReadFile(state.Path(home))
-	if err != nil {
+	const marker = "### Delegation mode: full-delegation"
+	claudeMD := filepath.Join(home, ".claude", "CLAUDE.md")
+	run := func(mode model.ClaudeOrchestratorMode) {
+		t.Helper()
+		if _, err := tuiSync(home)(&model.SyncOverrides{
+			TargetAgents:           []model.AgentID{model.AgentClaudeCode},
+			ClaudeModelAssignments: map[string]model.ClaudeModelAlias{"default": model.ClaudeModelSonnet},
+			ClaudeOrchestratorMode: mode,
+		}); err != nil {
+			t.Fatalf("tuiSync: %v", err)
+		}
+	}
+	run(model.ClaudeOrchestratorFullDelegation)
+	body, err := os.ReadFile(claudeMD)
+	if err != nil || !strings.Contains(string(body), marker) {
+		t.Fatalf("CLAUDE.md lacks full delegation section (err=%v)", err)
+	}
+	if s, _ := state.Read(home); s.ClaudeOrchestratorMode != model.ClaudeOrchestratorFullDelegation {
+		t.Fatalf("state mode = %q", s.ClaudeOrchestratorMode)
+	}
+	run("") // no override keeps it
+	if s, _ := state.Read(home); s.ClaudeOrchestratorMode != model.ClaudeOrchestratorFullDelegation {
+		t.Fatalf("state mode after plain sync = %q", s.ClaudeOrchestratorMode)
+	}
+	run(model.ClaudeOrchestratorOrganic)
+	body, _ = os.ReadFile(claudeMD)
+	if strings.Contains(string(body), marker) {
+		t.Fatal("organic left the full delegation section")
+	}
+	if s, _ := state.Read(home); s.ClaudeOrchestratorMode != "" {
+		t.Fatalf("state mode after organic = %q, want cleared", s.ClaudeOrchestratorMode)
+	}
+}
+
+func TestTuiExecuteExplicitClaudeWorkflowModeWinsAndPersists(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := state.Write(home, state.InstallState{ClaudeOrchestratorMode: model.ClaudeOrchestratorFullDelegation}); err != nil {
 		t.Fatal(err)
 	}
-	legacy = bytes.Replace(legacy, []byte("{"), []byte("{\"claude_orchestrator_mode\":\"full-delegation\","), 1)
-	if err := os.WriteFile(state.Path(home), legacy, 0o644); err != nil {
-		t.Fatal(err)
+	selection := model.Selection{
+		Agents:                 []model.AgentID{model.AgentClaudeCode},
+		Components:             []model.ComponentID{model.ComponentSDD},
+		CommunityTools:         []model.CommunityToolID{},
+		ClaudeOrchestratorMode: model.ClaudeOrchestratorOrganic,
 	}
-	if _, err := tuiSync(home)(&model.SyncOverrides{
-		TargetAgents:           []model.AgentID{model.AgentClaudeCode},
-		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{"default": model.ClaudeModelSonnet},
-	}); err != nil {
-		t.Fatalf("tuiSync: %v", err)
+	resolved := planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components}
+	result := tuiExecute(selection, resolved, system.DetectionResult{}, nil)
+	if result.Err != nil {
+		t.Fatalf("tuiExecute: %v", result.Err)
 	}
-	body, err := os.ReadFile(filepath.Join(home, ".claude", "CLAUDE.md"))
-	if err != nil || strings.Contains(strings.ToLower(string(body)), "full delegation") {
-		t.Fatalf("CLAUDE.md must stay organic (err=%v)", err)
+	if s, _ := state.Read(home); s.ClaudeOrchestratorMode != "" {
+		t.Fatalf("explicit organic must clear the saved mode, got %q", s.ClaudeOrchestratorMode)
 	}
-	raw, err := os.ReadFile(state.Path(home))
-	if err != nil || strings.Contains(string(raw), "claude_orchestrator_mode") {
-		t.Fatalf("state must drop the legacy key (err=%v):\n%s", err, raw)
+	if body, _ := os.ReadFile(filepath.Join(home, ".claude", "CLAUDE.md")); strings.Contains(string(body), "### Delegation mode: full-delegation") {
+		t.Fatal("CLAUDE.md still has the full delegation section")
 	}
 }
 
