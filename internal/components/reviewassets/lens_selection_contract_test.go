@@ -53,6 +53,9 @@ func TestReviewContractsEnterReviewOnlyWhenDue(t *testing.T) {
 				}
 			}
 			escalation := "--escalate-item <1-6> --escalate-reason"
+			if !strings.Contains(contract, "Use the returned `next_transition.command` for STATUS") || !strings.Contains(contract, "never repeat the pair on STATUS or START") {
+				t.Fatalf("%s entry rule loses or duplicates the assessed escalation", agent)
+			}
 			if !strings.Contains(contract, escalation) {
 				t.Fatalf("%s entry rule does not carry the agent's escalation on assess (%q)", agent, escalation)
 			}
