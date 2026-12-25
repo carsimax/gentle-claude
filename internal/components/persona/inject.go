@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/carsimax/gentle-claude/v5/internal/agents"
 	"github.com/carsimax/gentle-claude/v5/internal/assets"
@@ -98,13 +97,7 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 
 		settingsPath := adapter.SettingsPath(homeDir)
 		if selectedStyle && settingsPath != "" {
-			var settingsResult filemerge.WriteResult
-			var err error
-			if persona == model.PersonaNeutral {
-				settingsResult, err = mergeJSONFileToleratingMalformed(settingsPath, outputStyleOverlayJSON(style.Name))
-			} else {
-				settingsResult, err = mergeJSONFile(settingsPath, outputStyleOverlayJSON(style.Name))
-			}
+			settingsResult, err := mergeJSONFile(settingsPath, outputStyleOverlayJSON(style.Name))
 			if err != nil {
 				return InjectionResult{}, err
 			}
@@ -201,17 +194,6 @@ func mergeJSONFile(path string, overlay []byte) (filemerge.WriteResult, error) {
 		return filemerge.WriteResult{}, err
 	}
 	return filemerge.WriteFileAtomic(path, merged, filemerge.ExistingFileMode(path, 0o644))
-}
-
-func mergeJSONFileToleratingMalformed(path string, overlay []byte) (filemerge.WriteResult, error) {
-	result, err := mergeJSONFile(path, overlay)
-	if err == nil {
-		return result, nil
-	}
-	if strings.Contains(err.Error(), "invalid character") || strings.Contains(err.Error(), "unexpected end of JSON") {
-		return filemerge.WriteResult{}, nil
-	}
-	return filemerge.WriteResult{}, err
 }
 
 var osReadFile = func(path string) ([]byte, error) {

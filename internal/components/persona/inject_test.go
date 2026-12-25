@@ -23,9 +23,10 @@ func TestPersonaNonOpenCodeSymlinkedSettingsKeepBaseBehavior(t *testing.T) {
 	for _, tc := range []struct {
 		name, content string
 		persona       model.PersonaID
+		wantErr       string
 	}{
-		{"neutral with malformed target", "{not json\n", model.PersonaNeutral},
-		{"gentleman with valid target", "{\"theme\":\"user\"}\n", model.PersonaGentleman},
+		{"neutral with malformed target", "{not json\n", model.PersonaNeutral, "refuse to overwrite a file that is not valid JSON"},
+		{"gentleman with valid target", "{\"theme\":\"user\"}\n", model.PersonaGentleman, "refusing to read symlink"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
@@ -46,8 +47,8 @@ func TestPersonaNonOpenCodeSymlinkedSettingsKeepBaseBehavior(t *testing.T) {
 			}
 
 			_, err := Inject(home, adapter, tc.persona)
-			if err == nil || !strings.Contains(err.Error(), "refusing to read symlink") || strings.Contains(err.Error(), "select a regular settings file") {
-				t.Fatalf("Inject() error = %v; want base writer symlink error, not the OpenCode refusal", err)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) || strings.Contains(err.Error(), "select a regular settings file") {
+				t.Fatalf("Inject() error = %v; want %q, not the OpenCode refusal", err, tc.wantErr)
 			}
 			if link, err := os.Readlink(settings); err != nil || link != target {
 				t.Fatalf("settings symlink changed: %q, %v", link, err)
@@ -743,21 +744,28 @@ func TestInjectClaude_SwitchGentlemanToNeutral_IsIdempotent(t *testing.T) {
 	}
 }
 
-func TestInjectClaude_MalformedJSON_DoesNotPanic(t *testing.T) {
-	home := t.TempDir()
+// A settings file that does not parse belongs to the user: every persona refuses
+// it by name and keeps its bytes.
+func TestInjectClaudeRefusesMalformedSettings(t *testing.T) {
+	for _, persona := range []model.PersonaID{model.PersonaGentleman, model.PersonaNeutral} {
+		t.Run(string(persona), func(t *testing.T) {
+			home := t.TempDir()
+			settingsPath := filepath.Join(home, ".claude", "settings.json")
+			if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
+				t.Fatalf("MkdirAll() error = %v", err)
+			}
+			malformed := `{ "outputStyle": "Gentleman", invalid`
+			if err := os.WriteFile(settingsPath, []byte(malformed), 0o644); err != nil {
+				t.Fatalf("WriteFile() error = %v", err)
+			}
 
-	settingsDir := filepath.Join(home, ".claude")
-	if err := os.MkdirAll(settingsDir, 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	malformed := `{ "outputStyle": "Gentleman", invalid`
-	if err := os.WriteFile(filepath.Join(settingsDir, "settings.json"), []byte(malformed), 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	_, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
-	if err != nil {
-		t.Fatalf("Inject(neutral) with malformed settings.json must not error, got: %v", err)
+			if _, err := Inject(home, claudeAdapter(), persona); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("%q", settingsPath)) {
+				t.Fatalf("Inject() error = %v, want a refusal naming %q", err, settingsPath)
+			}
+			if raw, err := os.ReadFile(settingsPath); err != nil || string(raw) != malformed {
+				t.Fatalf("malformed settings changed: %q, %v", raw, err)
+			}
+		})
 	}
 }
 
@@ -1108,73 +1116,6 @@ func TestReconciledStylesCarryAllMovedPersonaRules(t *testing.T) {
 	})
 	t.Run("claude-neutral", func(t *testing.T) {
 		assertMovedPersonaRules(t, "claude/output-style-neutral.md", neutralMovedRules)
-	})
-}
-
-func TestMergeJSONFileToleratingMalformed(t *testing.T) {
-	home := t.TempDir()
-
-	t.Run("merges valid json", func(t *testing.T) {
-		path := filepath.Join(home, "valid.json")
-		if err := os.WriteFile(path, []byte(`{"permissions":{"allow":["Read"]}}`), 0o644); err != nil {
-			t.Fatalf("WriteFile(valid): %v", err)
-		}
-
-		result, err := mergeJSONFileToleratingMalformed(path, []byte(`{"outputStyle":"Neutral"}`))
-		if err != nil {
-			t.Fatalf("mergeJSONFileToleratingMalformed(valid) error = %v", err)
-		}
-		if !result.Changed {
-			t.Fatal("mergeJSONFileToleratingMalformed(valid) changed = false")
-		}
-
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("ReadFile(valid): %v", err)
-		}
-		text := string(raw)
-		if !strings.Contains(text, `"outputStyle": "Neutral"`) {
-			t.Fatalf("merged JSON missing outputStyle; got:\n%s", text)
-		}
-		if !strings.Contains(text, `"permissions"`) {
-			t.Fatalf("merged JSON lost existing permissions; got:\n%s", text)
-		}
-	})
-
-	t.Run("ignores malformed overlay to avoid data loss", func(t *testing.T) {
-		path := filepath.Join(home, "malformed-overlay.json")
-		original := `{"outputStyle":"Gentleman"}`
-		if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
-			t.Fatalf("WriteFile(malformed overlay): %v", err)
-		}
-
-		result, err := mergeJSONFileToleratingMalformed(path, []byte(`{"outputStyle":"Neutral"`))
-		if err != nil {
-			t.Fatalf("mergeJSONFileToleratingMalformed(malformed overlay) error = %v", err)
-		}
-		if result.Changed {
-			t.Fatal("mergeJSONFileToleratingMalformed(malformed overlay) changed = true")
-		}
-
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("ReadFile(malformed overlay): %v", err)
-		}
-		if string(raw) != original {
-			t.Fatalf("JSON was modified after malformed overlay; got %q, want %q", string(raw), original)
-		}
-	})
-
-	t.Run("returns non-json read errors", func(t *testing.T) {
-		originalReadFile := osReadFile
-		t.Cleanup(func() { osReadFile = originalReadFile })
-		osReadFile = func(string) ([]byte, error) {
-			return nil, fmt.Errorf("permission denied")
-		}
-
-		if _, err := mergeJSONFileToleratingMalformed(filepath.Join(home, "denied.json"), []byte(`{}`)); err == nil {
-			t.Fatal("mergeJSONFileToleratingMalformed(non-json error) error = nil")
-		}
 	})
 }
 

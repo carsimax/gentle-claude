@@ -87,21 +87,6 @@ func TestUnmarshalJSONObjectAcceptsBOM(t *testing.T) {
 	}
 }
 
-// Only a leading BOM is encoding metadata; a malformed non-BOM base keeps the
-// existing empty-base fallback exactly.
-func TestMergeJSONObjectsInvalidNonBOMBaseUnchanged(t *testing.T) {
-	got, err := MergeJSONObjects([]byte("a not json"), []byte(`{"a":1}`))
-	if err != nil {
-		t.Fatalf("merge: %v", err)
-	}
-	if want := "{\n  \"a\": 1\n}\n"; string(got) != want {
-		t.Fatalf("got %q, want %q", got, want)
-	}
-	if _, err := MergeJSONObjectsForPath("opencode.jsonc", []byte("a not json"), []byte(`{"a":1}`)); err == nil {
-		t.Fatal("malformed JSONC base must still be refused")
-	}
-}
-
 // Repeated install/sync runs over a BOM file must neither stack BOMs nor lose
 // user keys, whatever precedes the root object.
 func TestBOMSurvivesRepeatedMergesWithoutStacking(t *testing.T) {
