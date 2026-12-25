@@ -14,8 +14,8 @@ b7fcdde986b97bcb0b703b74af347c8123588033e2cdd0305ba2e601dbf5f16b  644  .claude/s
 20fbec9cde3291aedc14819999f089ab8ac53ef4be9993a2d7b16b1c1d673cb0  644  .claude/skills/_shared/persistence-contract.md
 ab83a2e4d804b0f25cf0168a2252397c268250b75ee458f11f74af1825ac90ec  644  .claude/skills/_shared/provider-defect-report.md
 4afd4f329a5da9beab1c559a37bc9809607bcdf350eaa7da52b04518311eaada  644  .claude/skills/_shared/research-lifecycle.md
-2b0b280762ed47545af02492875e60bf39ecdceb1aadcac3c8865898b715de2a  644  .claude/skills/_shared/review-execution-contract.md
-cfcc4d2065ac8aab2fd233d5a03362d3fe8f14788778f0ed593e29d34ceae19d  644  .claude/skills/_shared/review-ledger-contract.md
+5fe100cf89f509764178cb9c232242f165c907b3fc2875bdeaa0c9a977ff0fd5  644  .claude/skills/_shared/review-execution-contract.md
+5d69849bb6e584168e9cb2de30c5e3ea3ebd512c4310924a4fd1a85796d7028f  644  .claude/skills/_shared/review-ledger-contract.md
 93ea3b42670418d3620e7261b7b817ac21f74964a2183e7d1008e8453f45bae4  644  .claude/skills/_shared/skill-resolver.md
 3f85280bdaf8097b0382da5eebe25be3d2e1507f8a71da2099caad2a18645857  644  .claude/skills/_shared/verify-method.md
 8aba3c6ec9411851f5687aa9e42ebf9618f7dd8566acc9a64eb025f54db2244f  644  .claude/skills/chained-pr/SKILL.md
