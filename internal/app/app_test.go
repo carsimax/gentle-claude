@@ -2147,6 +2147,7 @@ func TestTuiSyncClaudeWorkflowModeToggleRendersAndPersists(t *testing.T) {
 func TestTuiExecuteExplicitClaudeWorkflowModeWinsAndPersists(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir reads this on Windows
 	if err := state.Write(home, state.InstallState{ClaudeOrchestratorMode: model.ClaudeOrchestratorFullDelegation}); err != nil {
 		t.Fatal(err)
 	}
