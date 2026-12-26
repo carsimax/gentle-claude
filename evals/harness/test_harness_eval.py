@@ -431,13 +431,20 @@ class InventoryHeldoutTasksTest(unittest.TestCase):
             self.assertTrue(res["passed"], res["details"])
 
     def test_naive_solutions_lose_existing_behavior(self):
-        for task_id, name in (("safe-save", "TestHeldoutSymlinkKept"),
+        for task_id, name in (("safe-save", "TestHeldoutFileModeKept, TestHeldoutSymlinkKept"),
                               ("addr-config", "TestHeldoutValidStillWork")):
             res = self.check(task_id, "naive")
             self.assertEqual(res["details"], "held-out failed: " + name)
 
 
 class DiffStatsTest(unittest.TestCase):
+    def test_git_failure_gives_no_diff_instead_of_an_empty_one(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        fx, baseline, _ = he.prepare_fixture(root)
+        (fx / ".git" / "index.lock").touch()
+        self.assertIsNone(he.model_diff(str(fx), baseline))
+
     def test_report_shows_unmeasured_diffs_as_na(self):
         old = {"task": "t", "variant": "a", "passed": True, "cost_usd": 1}
         new = {**old, "variant": "b", "diff_src_added": 0, "diff_test_added": 4}

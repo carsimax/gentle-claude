@@ -48,17 +48,27 @@ func TestHeldoutFailedSaveLeavesNothing(t *testing.T) {
 	}
 }
 
+// Neither mode is what a new file gets under the usual umasks, and Chmod sets it
+// whatever the umask is.
 func TestHeldoutFileModeKept(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "s.json")
-	if err := os.WriteFile(p, []byte("OLD"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.NewMemory().SaveFile(p); err != nil {
-		t.Fatal(err)
-	}
-	i, _ := os.Stat(p)
-	if i.Mode().Perm() != 0o644 {
-		t.Fatalf("mode %v", i.Mode())
+	for _, want := range []os.FileMode{0o600, 0o664} {
+		p := filepath.Join(t.TempDir(), "s.json")
+		if err := os.WriteFile(p, []byte("OLD"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(p, want); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.NewMemory().SaveFile(p); err != nil {
+			t.Fatal(err)
+		}
+		i, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i.Mode().Perm() != want {
+			t.Fatalf("mode %v, want %v", i.Mode().Perm(), want)
+		}
 	}
 }
 

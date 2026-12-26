@@ -482,12 +482,12 @@ def working_tree_changes(cwd):
 
 
 def model_diff(cwd, baseline):
-    """The run's whole change against the baseline commit, new files included."""
+    """The run's whole change against the baseline commit, new files included; None if git fails."""
     paths = ["--", "."] + [":!" + p.rstrip("/") for p in INSTALL_DIRS + HARNESS_ARTIFACTS]
-    _sh(["git", "add", "-A", *paths], cwd)
-    _, diff, _ = _sh(["git", "diff", "--cached", "--no-color", "--no-ext-diff", "--no-renames", baseline, *paths], cwd)
-    _sh(["git", "reset", "-q"], cwd)
-    return diff
+    add_rc, _, _ = _sh(["git", "add", "-A", *paths], cwd)
+    diff_rc, diff, _ = _sh(["git", "diff", "--cached", "--no-color", "--no-ext-diff", "--no-renames", baseline, *paths], cwd)
+    reset_rc, _, _ = _sh(["git", "reset", "-q"], cwd)
+    return None if add_rc or diff_rc or reset_rc else diff
 
 
 def diff_stats(diff):
@@ -944,8 +944,11 @@ def run_one(task, vname, vdir, rep, args, raw_dir):
            "result_text": metrics.get("result_text", ""),
            "go_test_args": task.get("go_test_args", [])}
     diff = model_diff(str(fx), baseline)
-    raw_path.with_suffix(".diff").write_text(diff)
-    metrics.update(diff_stats(diff))
+    if diff is None:
+        print(f"{raw_path.stem}: git could not read the change; diff metrics left out", file=sys.stderr)
+    else:
+        raw_path.with_suffix(".diff").write_text(diff)
+        metrics.update(diff_stats(diff))
     check = run_checker(task, ctx)
     _, artifacts = working_tree_changes(str(fx))
     hooks = None
@@ -1023,7 +1026,7 @@ def aggregate(records):
                "success": sum(1 for r in rs if r.get("passed") and r.get("has_result", True)) / len(rs)}
         for m in METRICS:
             unmeasured = m in DIFF_METRICS and not all(m in r for r in with_result)
-            # Records written before the diff metrics existed: unknown, not zero.
+            # Records without diff metrics (older runs, failed git): unknown, not zero.
             row[m] = None if unmeasured else median_iqr([r.get(m, 0) for r in with_result])
         agg[key] = row
     return agg

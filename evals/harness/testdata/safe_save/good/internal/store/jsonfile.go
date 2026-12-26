@@ -37,6 +37,12 @@ func (m *Memory) SaveFile(path string) error {
 		return err
 	}
 	defer os.Remove(tmp)
+	if info, err := os.Stat(path); err == nil {
+		if err := f.Chmod(info.Mode().Perm()); err != nil {
+			f.Close()
+			return err
+		}
+	}
 	if err := m.Save(f); err != nil {
 		f.Close()
 		return err
