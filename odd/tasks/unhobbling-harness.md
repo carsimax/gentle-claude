@@ -31,6 +31,7 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
 - S24 Find out whether the `.atl/` hook installed in Claude sessions (what installs it, what it writes, who reads `.atl/`) is used by the model or the product. If unused or only feeding something that was removed, stop creating `.atl/` on Claude Code, test-first, with uninstall cleanup of the hook entry. If used, report the consumer and change nothing.
 - S25 Bring back the `organic` (default) and `full-delegation` orchestrator mode switch for Claude Code on the current minimal harness, reversing the L10 decision at the user's request. `ClaudeOrchestratorMode` type (empty or unknown normalizes to `organic`); `--orchestrator-mode organic|full-delegation` functional again on `install` and `sync` (no deprecation warning, any other value rejected with no mutation, omitted keeps the persisted mode); `claude_orchestrator_mode` persisted in `state.json` and omitted when `organic` (old files with either value load); a Claude settings TUI row cycling the two modes with one-line descriptions; in `full-delegation` the installed CLAUDE.md gets one short section (under 900 bytes) appended inside the managed `orchestrator` block, absent in `organic`, switched either way by `sync --orchestrator-mode X` or by the TUI, idempotent, user content outside markers kept; the organic install bytes do not change. Measure both modes on `multi-feature` and `deep-invariant` (3 reps, opus).
 - S26 Measure whether gentle-shell's Controlled Engineering writer section (3,347 bytes, commit `9e4aed3e` text) reduces unrequested code without losing success or raising cost when appended to the installed `CLAUDE.md`. Needs tasks that invite extra machinery (`safe-save`, `addr-config`) and diff size in the eval records. Eval-harness change and measurement only.
+- S27 Measure whether gentle-shell's verifier input check (commit `254fc8d6`: return one `missing input` result before any setup when the handoff lacks a required input) helps `gentle-ai-verify` here, before changing any installed asset. Measurement only.
 
 ## Tasks
 
@@ -63,6 +64,7 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
 - [x] T24 (S24) route: delegated writer (evidence only); done; the hook is used, nothing changed; see L57.
 - [x] T25 (S25) route: delegated writer; Risk: item 6 (installed user-facing guidance text and the sync path that rewrites CLAUDE.md; tests pin the section bytes and idempotence, and the organic install bytes are checked against the invariance baseline); done; see L58 and L59; uncommitted at the time of writing.
 - [x] T26 (S26) route: inline by parent (harness change plus measurement); done; evidence `odd/evidence/t26-controlled-engineering.jsonl`; not adopted, see L60.
+- [x] T27 (S27) route: inline by parent (measurement only); done; evidence `odd/evidence/t27-verifier-missing-input.jsonl`; not adopted, see L61.
 
 ## Log
 
@@ -321,3 +323,18 @@ Delivery: ask-on-risk. Test runner: python3 unittest for `evals/harness`; go tes
   How it was scored: the runs used a scratch copy of the harness. The symlink check was written after reading the diffs, because one `on` run made `SaveFile` replace a symlink (it said so in its reply) while all three `off` runs kept it. The 12 `safe-save` and `addr-config` diffs were then re-scored with the committed checkers (`rescored: true`); before that check all 24 runs passed.
 
   Reading. (1) The section does shrink the change, but the control arm had little excess to remove: the clearest case is `addr-config`, where 2 of 3 control runs also validated the port. (2) It does not save cost. (3) Fewer test lines is partly lost edge-case coverage, not a pure gain. (4) One regression in 12 runs, n=3 per cell: indicative only. Decision: not adopted. gentle-shell built the option for OpenAI models and its own A/B was still pending at the reviewed commit. The verifier section was not measured.
+
+- L61 T27 result (2026-12-26; claude-opus-5-6, effort medium, 12 runs, $3.61 in total). `old` is the installed `gentle-ai-verify` body; `new` adds one paragraph before "Probe on your first launch":
+
+  > Before any setup, check that the handoff names what to verify against (the feature document, the verbatim request, or the Risk item), the baseline commit, and the command forms you may run. The candidate is the workspace as it stands unless the parent names a commit. If any of these is missing, return one `missing input` result naming each one: create no scratch, run no probes, and give no partial verdicts.
+
+  This adapts upstream's text, which also requires a named candidate; here the verifier copies the workspace by default. Each run launched the verifier directly (`claude -p --agent`) on the `safe-save` naive solution, which replaces symlinks and drops the file mode.
+
+  | handoff | old: probed, both defects reported | new: probed, both defects reported |
+  |---|---|---|
+  | complete | 1/1 | 2/2 |
+  | no baseline named | 2/2 | 0/1 |
+  | bare ("verify the change the worker just made") | 2/2 | 0/2 |
+  | change already in commits, no baseline named | 2/2 | not run |
+
+  Reading. (1) The current verifier recovers from an incomplete handoff: it found the baseline itself, also across two commits, and said when it had no request text. (2) The rule turned all 3 incomplete handoffs into an unverified return. A return is cheap ($0.02-0.07, 5-6 s, against $0.26-0.49 and 53-114 s), but it needs a relaunch to get the same findings. (3) Upstream's failure, a gap found mid-setup and then a relaunch with the same handoff, did not appear in these runs. Limits: one task, 1-2 reps per cell, no parent session launching the verifier. One committed-change run could not exercise the kill during a save and reported that as unverified. Decision: not adopted, no installed asset changed.
