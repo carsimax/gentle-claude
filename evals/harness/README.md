@@ -54,7 +54,10 @@ Gentle hooks stay dropped unless the variant is also in `--hooks-variant`. The r
 `--include-hook-events`, and its records gain `prompt_hook: true`, `hook_events` and
 `hook_events_by_type` (one `UserPromptSubmit` event per user turn means the hook fired).
 
-Raw streams are saved to `raw/` beside the results file. `--keep` keeps the
+Raw streams are saved to `raw/` beside the results file, each with the run's full change as
+a `.diff` of the same name. Records gain `diff_src_added` (production Go), `diff_test_added`,
+`diff_other_added`, `diff_deleted` (lines) and `diff_files`; fewer lines is not better by
+itself. `--keep` keeps the
 temp fixtures and prints their paths.
 
 ## Tasks
@@ -89,6 +92,13 @@ Defined in `tasks.json`, each with a programmatic checker:
   failure details. A task's `fixture` key selects the fixture (default `ledger`).
   Reference and naive solutions: `testdata/deep_invariant/` (`good`, `naive`,
   `naive_partial`, which misses `api`).
+- `safe-save` and `addr-config`: small requests on `fixtures/inventory` that invite extra
+  machinery (an interrupted `SaveFile` must not damage the old snapshot; an
+  `INVENTORY_ADDR` without a port must be reported at startup). Held-out tests
+  (`testdata/safe_save/`, `testdata/addr_config/`) check the request and what must keep
+  working: file mode and symlinks for the save, `:8080`, IPv6 and named ports for the
+  address. They do not judge excess code: compare `diff_src_added` and `diff_test_added`,
+  then read the diffs. The fixture's seeded movement ID failure is skipped.
 - `multi-feature`: large, three independent parts in one request (`import` a CSV,
   `report --month`, `budget` limits), each with exact output formats and error
   messages. All three must reuse `ledger.FormatAmount` and the existing loader and

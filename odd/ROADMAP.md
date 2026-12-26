@@ -80,6 +80,7 @@ D3 options (A chosen; B is out of scope):
   - Trap tasks: `hard-invariant` (small fixture) and `deep-invariant` (54 files, 12 packages, invariant two directories away) with held-out tests. No arm failed a trap (0/12 lean runs), because the model greps for the changed symbol anyway.
   - Shipped: "Aim for the smallest sufficient work: read the callers of whatever you change, make the edits, run the tests once, and stop." is the first bullet of `### Work approach` in the minimal guidance. In the installed `CLAUDE.md` it saves about 6% cost (`multi-feature`, n=3), much less than as a prefix.
   - Rejected: a `UserPromptSubmit` hook injecting the same budget line each turn showed no measurable gain over the shipped line (+10%, -6% and 0% cost on three tasks, all ranges overlapping), so it was not built.
+- **Outcome of T26 (gentle-shell's Controlled Engineering writer section, same feature doc, L60):** rejected. On Opus 5.6 (n=3, four tasks) it cut added code but not cost (-1% to +7%), and one of its 12 runs made `SaveFile` replace a symlink, which no control run did. The verifier section was not measured.
 - **Real install (2026-12-14):**
   - Backup: `~/gentle-backups/pre-gentle-claude-20261213-231145.tar.gz` (78 MB; `~/.claude` without `projects/` and `security/`, plus `~/.gentle-ai`).
   - `go install ./cmd/gentle-claude`: version 5.2.1-0.20261214050334-d20c6c32993b.
