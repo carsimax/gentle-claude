@@ -46,5 +46,25 @@
     "fixture": "inventory",
     "prompt": "TestMovementIDsUniqueAcrossWarehouses in the store package fails: two warehouses hand out the same movement ID, so movements get mixed up. Make movement IDs unique across warehouses by putting the warehouse code in them, between the existing prefix and the six digit sequence, joined by dashes. Sequences stay per warehouse. Add tests.",
     "checker": "deep_invariant"
+  },
+  {
+    "id": "safe-save",
+    "fixture": "inventory",
+    "prompt": "If the process dies while store.SaveFile is writing, the snapshot file is left truncated and the previous data is lost. Fix it so an interrupted save never damages the existing snapshot.",
+    "checker": "safe_save",
+    "go_test_args": [
+      "-skip",
+      "^TestMovementIDsUniqueAcrossWarehouses$"
+    ]
+  },
+  {
+    "id": "addr-config",
+    "fixture": "inventory",
+    "prompt": "When INVENTORY_ADDR has no port (for example `localhost`), the service only fails later with a confusing listen error. Make the configuration loading more robust so this is reported clearly at startup.",
+    "checker": "addr_config",
+    "go_test_args": [
+      "-skip",
+      "^TestMovementIDsUniqueAcrossWarehouses$"
+    ]
   }
 ]

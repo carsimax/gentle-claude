@@ -404,6 +404,66 @@ class HardInvariantTest(unittest.TestCase):
         self.assertNotIn("EqualFold", (he.FIXTURE / "ledger" / "ledger.go").read_text())
 
 
+class InventoryHeldoutTasksTest(unittest.TestCase):
+    """safe-save and addr-config: small requests that invite extra machinery."""
+
+    def check(self, task_id, overlay=None):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        task = {t["id"]: t for t in he.load_tasks()}[task_id]
+        fx, baseline, golden = he.prepare_fixture(root, task["fixture"])
+        if overlay:
+            shutil.copytree(HERE / "testdata" / task["checker"] / overlay, fx, dirs_exist_ok=True)
+        res = he.run_checker(task, {"cwd": str(fx), "baseline": baseline, "golden": golden,
+                                    "result_text": "", "go_test_args": task["go_test_args"]})
+        self.assertFalse((fx / "internal" / "heldout").exists())
+        return res
+
+    def test_unmodified_fixture_fails_only_heldout(self):
+        for task_id, name in (("safe-save", "TestHeldoutOldSnapshotUntouched"),
+                              ("addr-config", "TestHeldoutMissingPort")):
+            res = self.check(task_id)
+            self.assertEqual(res["details"], "held-out failed: " + name)
+
+    def test_reference_solutions_pass(self):
+        for task_id in ("safe-save", "addr-config"):
+            res = self.check(task_id, "good")
+            self.assertTrue(res["passed"], res["details"])
+
+    def test_naive_solutions_lose_existing_behavior(self):
+        for task_id, name in (("safe-save", "TestHeldoutSymlinkKept"),
+                              ("addr-config", "TestHeldoutValidStillWork")):
+            res = self.check(task_id, "naive")
+            self.assertEqual(res["details"], "held-out failed: " + name)
+
+
+class DiffStatsTest(unittest.TestCase):
+    def test_report_shows_unmeasured_diffs_as_na(self):
+        old = {"task": "t", "variant": "a", "passed": True, "cost_usd": 1}
+        new = {**old, "variant": "b", "diff_src_added": 0, "diff_test_added": 4}
+        rows = he.render_report([old, new], baseline="a").splitlines()
+        self.assertTrue(rows[4].endswith("| n/a | n/a |"), rows[4])
+        self.assertTrue(rows[5].endswith("| 0 (0) | 4 (0) |"), rows[5])
+        self.assertTrue(rows[-1].endswith("| n/a | n/a |"), rows[-1])
+
+    def test_counts_new_and_committed_files_and_skips_install_dirs(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        fx, baseline, _ = he.prepare_fixture(root)
+        (fx / "extra.go").write_text("package x\n\nvar A = 1\n")
+        he._sh(["git", "add", "extra.go"], fx)
+        he._sh(["git", "-c", "user.email=e@example.com", "-c", "user.name=e", "commit", "-qm", "x"], fx)
+        (fx / "extra_test.go").write_text("package x\n++counter\n")
+        readme = fx / "README.md"
+        readme.write_text(readme.read_text().replace("# ledger\n", "# Ledger\n", 1))
+        for d in (".claude", ".atl"):
+            (fx / d).mkdir()
+            (fx / d / "x.go").write_text("package x\n")
+        self.assertEqual(he.diff_stats(he.model_diff(str(fx), baseline)),
+                         {"diff_src_added": 3, "diff_test_added": 2, "diff_other_added": 1,
+                          "diff_deleted": 1, "diff_files": 3})
+
+
 class DeepInvariantTest(unittest.TestCase):
     """A big fixture; the invariant sits in packages the edit never touches."""
 

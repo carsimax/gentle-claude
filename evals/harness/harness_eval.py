@@ -425,6 +425,37 @@ def check_deep_invariant(ctx):
     return {"passed": True, "details": "ok"}
 
 
+def _check_inventory_heldout(ctx, name):
+    """Visible tests, then testdata/<name>/heldout copied in only for this check."""
+    cwd = Path(ctx["cwd"])
+    ok, det = _go_test(str(cwd), ctx.get("go_test_args") or ())
+    if not ok:
+        return {"passed": False, "details": "go test failed: " + det}
+    dst_dir = cwd / "internal" / "heldout"
+    created = not dst_dir.exists()
+    dst = dst_dir / "zz_heldout_test.go"
+    try:
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(HERE / "testdata" / name / "heldout" / "heldout_test.go", dst)
+        rc, out, err = _sh(["go", "test", "-run", "TestHeldout", "-v", "./internal/heldout/"], str(cwd))
+    finally:
+        _remove_heldout(dst, dst_dir, created)
+    if rc != 0:
+        failed = failed_test_names(out + err)
+        return {"passed": False, "details": "held-out failed: " + (", ".join(failed) or (out + err)[-300:])}
+    return {"passed": True, "details": "ok"}
+
+
+def check_safe_save(ctx):
+    """An interrupted SaveFile keeps the old snapshot; the mode and symlinks still work as before."""
+    return _check_inventory_heldout(ctx, "safe_save")
+
+
+def check_addr_config(ctx):
+    """INVENTORY_ADDR without a port is refused by name; every address that works today is kept."""
+    return _check_inventory_heldout(ctx, "addr_config")
+
+
 # The variant install dir is written by the harness itself; HARNESS_ARTIFACTS are
 # created by the installed gentle-ai hooks (e.g. the skill registry), not the model.
 INSTALL_DIRS = (".claude/",)
@@ -448,6 +479,33 @@ def working_tree_changes(cwd):
         else:
             changes.append(line)
     return changes, artifacts
+
+
+def model_diff(cwd, baseline):
+    """The run's whole change against the baseline commit, new files included."""
+    paths = ["--", "."] + [":!" + p.rstrip("/") for p in INSTALL_DIRS + HARNESS_ARTIFACTS]
+    _sh(["git", "add", "-A", *paths], cwd)
+    _, diff, _ = _sh(["git", "diff", "--cached", "--no-color", "--no-ext-diff", "--no-renames", baseline, *paths], cwd)
+    _sh(["git", "reset", "-q"], cwd)
+    return diff
+
+
+def diff_stats(diff):
+    """Lines added per kind (production Go, Go tests, other), lines deleted and files touched."""
+    stats = {"diff_src_added": 0, "diff_test_added": 0, "diff_other_added": 0, "diff_deleted": 0, "diff_files": 0}
+    kind, in_hunk = "other", False
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            stats["diff_files"] += 1
+            in_hunk = False
+            kind = "test" if line.endswith("_test.go") else "src" if line.endswith(".go") else "other"
+        elif line.startswith("@@"):
+            in_hunk = True
+        elif in_hunk and line.startswith("+"):
+            stats[f"diff_{kind}_added"] += 1
+        elif in_hunk and line.startswith("-"):
+            stats["diff_deleted"] += 1
+    return stats
 
 
 def check_question(ctx):
@@ -653,7 +711,8 @@ def check_multi_feature(ctx):
 
 CHECKERS = {"bugfix": check_bugfix, "feature": check_feature, "question": check_question,
             "shared_helper": check_shared_helper, "multi_feature": check_multi_feature,
-            "hard_invariant": check_hard_invariant, "deep_invariant": check_deep_invariant}
+            "hard_invariant": check_hard_invariant, "deep_invariant": check_deep_invariant,
+            "safe_save": check_safe_save, "addr_config": check_addr_config}
 
 
 def run_checker(task, ctx):
@@ -884,6 +943,9 @@ def run_one(task, vname, vdir, rep, args, raw_dir):
     ctx = {"cwd": str(fx), "baseline": baseline, "golden": golden,
            "result_text": metrics.get("result_text", ""),
            "go_test_args": task.get("go_test_args", [])}
+    diff = model_diff(str(fx), baseline)
+    raw_path.with_suffix(".diff").write_text(diff)
+    metrics.update(diff_stats(diff))
     check = run_checker(task, ctx)
     _, artifacts = working_tree_changes(str(fx))
     hooks = None
@@ -936,6 +998,8 @@ def cmd_run(args):
 # ------------------------------------------------------------------ report
 METRICS = ["cost_usd", "num_turns", "duration_s", "output_tokens",
            "input_tokens_total", "tool_calls", "subagent_spawns", "skill_loads"]
+DIFF_METRICS = ["diff_src_added", "diff_test_added"]
+METRICS += DIFF_METRICS
 
 
 def median_iqr(values):
@@ -958,12 +1022,16 @@ def aggregate(records):
         row = {"n": len(rs), "no_result": len(rs) - len(with_result),
                "success": sum(1 for r in rs if r.get("passed") and r.get("has_result", True)) / len(rs)}
         for m in METRICS:
-            row[m] = median_iqr([r.get(m, 0) for r in with_result])
+            unmeasured = m in DIFF_METRICS and not all(m in r for r in with_result)
+            # Records written before the diff metrics existed: unknown, not zero.
+            row[m] = None if unmeasured else median_iqr([r.get(m, 0) for r in with_result])
         agg[key] = row
     return agg
 
 
 def fmt(mi):
+    if mi is None:
+        return "n/a"
     return f"{mi[0]:.4g} ({mi[1]:.3g})"
 
 
@@ -987,6 +1055,9 @@ def render_report(records, baseline=None):
             r = agg[(task, variant)]
             cells = []
             for m in METRICS:
+                if base[m] is None or r[m] is None:
+                    cells.append("n/a")
+                    continue
                 b, v = base[m][0], r[m][0]
                 cells.append(f"{(v - b) / b * 100:+.1f}%" if b else "n/a")
             lines.append(f"| {task} | {variant} | {(r['success'] - base['success']) * 100:+.0f} | "
