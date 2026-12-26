@@ -445,6 +445,19 @@ class DiffStatsTest(unittest.TestCase):
         (fx / ".git" / "index.lock").touch()
         self.assertIsNone(he.model_diff(str(fx), baseline))
 
+    def test_gitignored_install_dir_still_gives_a_diff(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        fx, baseline, _ = he.prepare_fixture(root)
+        (fx / ".gitignore").write_text(".claude/\n")
+        for name in (".claude", ".atl"):
+            (fx / name).mkdir(exist_ok=True)
+            (fx / name / "installed.md").write_text("x\n")
+        diff = he.model_diff(str(fx), baseline)
+        self.assertIsNotNone(diff)
+        self.assertIn("+.claude/", diff)
+        self.assertNotIn("installed.md", diff)
+
     def test_report_shows_unmeasured_diffs_as_na(self):
         old = {"task": "t", "variant": "a", "passed": True, "cost_usd": 1}
         new = {**old, "variant": "b", "diff_src_added": 0, "diff_test_added": 4}

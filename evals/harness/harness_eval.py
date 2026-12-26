@@ -484,7 +484,8 @@ def working_tree_changes(cwd):
 def model_diff(cwd, baseline):
     """The run's whole change against the baseline commit, new files included; None if git fails."""
     paths = ["--", "."] + [":!" + p.rstrip("/") for p in INSTALL_DIRS + HARNESS_ARTIFACTS]
-    add_rc, _, _ = _sh(["git", "add", "-A", *paths], cwd)
+    # Exclusions go on the diff only: `git add` exits 1 when an excluded path is also gitignored.
+    add_rc, _, _ = _sh(["git", "add", "-A"], cwd)
     diff_rc, diff, _ = _sh(["git", "diff", "--cached", "--no-color", "--no-ext-diff", "--no-renames", baseline, *paths], cwd)
     reset_rc, _, _ = _sh(["git", "reset", "-q"], cwd)
     return None if add_rc or diff_rc or reset_rc else diff
